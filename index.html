@@ -54,6 +54,8 @@ h2{font-family:"Shippori Mincho",serif;font-size:1.7rem;font-weight:800;color:va
 .card{background:#fff;border:1px solid var(--linea);border-radius:8px;padding:16px;margin-bottom:14px}
 .fila{display:flex;align-items:center;gap:12px}
 .av{flex:none;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:1.05rem;letter-spacing:.5px}
+.av.av-f{overflow:hidden;background:#DAD8D0;padding:0}
+.av.av-f img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
 .nombre{font-weight:700}
 .meta{color:var(--suave);font-size:.84rem}
 .btn{border:0;border-radius:6px;padding:12px 24px;font-weight:700;font-size:1rem;cursor:pointer;min-height:52px}
@@ -624,6 +626,8 @@ nav::before{width:16.6667%}
 .igp-volver:hover{color:var(--rojo)}
 .igp{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"av st" "nm nm" "bio bio" "acc acc";column-gap:22px;align-items:center;padding:4px 2px 18px}
 .igp-av{grid-area:av}
+.igp-avb{position:relative;border:0;padding:3px;cursor:pointer;border-radius:50%;font:inherit}
+.igp-cam{position:absolute;right:2px;bottom:2px;width:30px;height:30px;border-radius:50%;background:#fff;display:grid;place-items:center;font-size:15px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .igp-av .ring{padding:3px}
 .igp-av .av{width:88px;height:88px;font-size:1.8rem;border:3px solid var(--papel)}
 .igp-nm{grid-area:nm;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
@@ -967,7 +971,9 @@ const LOC=()=>({es:'es-PE',en:'en-US',pt:'pt-BR',ja:'ja-JP',fr:'fr-FR'}[LANG]);
 const ini=n=>n.split(' ').map(w=>w[0]).slice(0,2).join('');
 const col=n=>COLORES[[...n].reduce((a,c)=>a+c.charCodeAt(0),0)%COLORES.length];
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const av=n=>`<div class="av" style="background:${col(n)}">${esc(ini(n))}</div>`;
+/* Fotos de perfil por nombre (las llena firebase-app.js). Sin foto, se ven las iniciales. */
+const FOTO_AV={};
+const av=n=>FOTO_AV[n]?`<div class="av av-f"><img src="${FOTO_AV[n]}" alt="" loading="lazy"></div>`:`<div class="av" style="background:${col(n)}">${esc(ini(n))}</div>`;
 function aviso(t){const e=$('#toast');e.textContent=t;e.classList.add('ver');clearTimeout(aviso.t);aviso.t=setTimeout(()=>e.classList.remove('ver'),2200)}
 
 /* Deslizar entre secciones */
@@ -1799,7 +1805,7 @@ pintaPerfil=async function(){
   col.innerHTML=`
   ${propio?'':`<button type="button" class="igp-volver" data-pf="yo">‹ Volver a mi perfil</button>`}
   <section class="igp">
-    <div class="igp-av"><span class="ring">${av(y.nombre)}</span></div>
+    <div class="igp-av">${propio?`<button type="button" class="ring igp-avb" data-pf-acc="editar" title="Cambiar foto de perfil" aria-label="Cambiar foto de perfil">${av(y.nombre)}<span class="igp-cam" aria-hidden="true">📷</span></button>`:`<span class="ring">${av(y.nombre)}</span>`}</div>
     <div class="igp-nm"><h2>${esc(y.nombre)}</h2><span class="gr ${tipo(y.grado)}">${y.grado}</span></div>
     <div class="igp-acc${!propio&&y.reclamado===false?' solo':''}">${propio
       ?`<button type="button" class="btn claro" data-pf-acc="editar">Editar perfil</button><button type="button" class="btn claro" data-pf-acc="compartir">Compartir</button>`
