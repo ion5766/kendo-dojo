@@ -111,7 +111,7 @@ main{max-width:980px;margin:0 auto;padding:24px}
 <noscript><div style="padding:20px;font:18px/1.5 Arial,sans-serif;background:#fff;color:#000">Kendo Dojo necesita JavaScript. Act&iacute;valo en tu navegador o abre la p&aacute;gina en Chrome, Safari o Firefox.</div></noscript>
 <script type="module">
 import { firebaseConfig } from './firebase-config.js';
-import { NOMBRES_PAIS, bandera, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, datosFusionados } from './datos-kendo.js';
+import { NOMBRES_PAIS, bandera, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, datosFusionados, crearEditorFoto, fotoCuadrada } from './datos-kendo.js';
 window.KENDO_OK = true;
 activaVisor();
 const CDN = 'https://www.gstatic.com/firebasejs/11.10.0/';
@@ -130,7 +130,7 @@ if (window.KENDO_VIEJO) {
   const [{ initializeApp }, A, F] = await Promise.all([import(CDN + 'firebase-app.js'), import(CDN + 'firebase-auth.js'), import(CDN + 'firebase-firestore.js')]);
   const app = initializeApp(firebaseConfig), auth = A.getAuth(app), db = F.getFirestore(app);
   const { doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, deleteField, writeBatch, collection, query, where, onSnapshot, serverTimestamp } = F;
-  let selDojo = null, CUENTAS = null, parar = [], TAB = 'pendiente', UID = null, YO_NOMBRE = 'Moderador', edCrear = null, edLogo = null, EDIT = null, VOLVER = 'aprobado';
+  let selDojo = null, edFotoU = null, CUENTAS = null, parar = [], TAB = 'pendiente', UID = null, YO_NOMBRE = 'Moderador', edCrear = null, edLogo = null, EDIT = null, VOLVER = 'aprobado';
   const FOTOS = new Map();
   const DATOS = { pendiente: [], aprobado: [], solicitudes: [], perfiles: [] };
   const GRADOS = ['Shoshinsha','6º kyu','5º kyu','4º kyu','3º kyu','2º kyu','1º kyu','1º dan','2º dan','3º dan','4º dan','5º dan','6º dan','7º dan','8º dan'];
@@ -222,6 +222,7 @@ if (window.KENDO_VIEJO) {
     const l = DATOS.perfiles;
     return `<div class="caja" style="margin:0 0 20px;max-width:560px">
       <h2>Crear perfil</h2><p class="nota">Queda «sin reclamar». Si el kendoka se registra, puede pedirlo enviando la foto de su documento.</p>
+      <label>Foto de perfil (opcional)</label><div id="uFoto"></div>
       <label for="uNom">Nombre completo (nombres y apellidos)</label><input id="uNom" maxlength="60" placeholder="Ej.: Nayeli López Quispe">
       <label for="uPais">País</label><select id="uPais" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${paisesOpc('PE')}</select>
       <label for="uGrado">Grado</label><select id="uGrado" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${GRADOS.map(g => `<option value="${g}">${g === 'Shoshinsha' ? 'Shoshinsha (no tengo grado)' : g}</option>`).join('')}</select>
@@ -235,11 +236,11 @@ if (window.KENDO_VIEJO) {
       <button type="button" class="btn rojo" id="uOk">Crear perfil</button><p class="err" id="uErr"></p></div>
       <h3 style="margin-bottom:10px">Perfiles sin reclamar (${l.length})</h3>
       <div class="lista">${l.length ? l.map(({ id, d }) => { const dup = (CUENTAS || []).filter(c => nombresParecidos(c.d.nombre, d.nombre));
-        return `<article class="dj" style="grid-template-columns:1fr"><div><h3>${h(nombreBonito(d.nombre))}</h3>
+        return `<article class="dj" style="grid-template-columns:1fr"><div><h3 style="display:flex;align-items:center;gap:10px">${d.foto ? `<img src="${d.foto}" alt="" style="width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none">` : ''}${h(nombreBonito(d.nombre))}</h3>
         <p class="meta">${bandera(d.pais)}${h(pais(d.pais))} · ${h(d.grado || '')}${d.dojo ? ' · ' + h(d.dojo) : ''}</p>
         ${dup.map(c => `<div class="dup" style="margin:10px 0">Posible duplicado: ya existe la cuenta <b>${h(nombreBonito(c.d.nombre))}</b> (${bandera(c.d.pais)}${h(pais(c.d.pais))} · ${h(c.d.grado || '')}${c.d.dojo ? ' · ' + h(c.d.dojo) : ''}).
           <div class="acc" style="margin-top:8px"><button type="button" class="btn rojo" data-fusion="${h(id)}|${h(c.id)}">Unir con esa cuenta</button></div></div>`).join('')}
-        <div class="acc"><button type="button" class="btn" data-borraperfil="${h(id)}">Eliminar perfil</button></div></div></article>`; }).join('') : '<p class="vacio">No hay perfiles sin reclamar.</p>'}</div>`;
+        <div class="acc"><label class="btn">${d.foto ? 'Cambiar foto' : 'Poner foto'}<input type="file" accept="image/*" hidden data-fotoperfil="${h(id)}"></label>${d.foto ? `<button type="button" class="btn" data-quitafoto="${h(id)}">Quitar foto</button>` : ''}<button type="button" class="btn" data-borraperfil="${h(id)}">Eliminar perfil</button></div></div></article>`; }).join('') : '<p class="vacio">No hay perfiles sin reclamar.</p>'}</div>`;
   }
 
   function pinta() {
@@ -261,6 +262,7 @@ if (window.KENDO_VIEJO) {
     if (TAB === 'pendiente' || TAB === 'aprobado') main.querySelectorAll('[data-dojo]').forEach(a => cargaFotos(a.dataset.dojo).then(f => pintaFotosSedes(a, f)).catch(() => {}));
     if (TAB === 'perfiles') {
       if (CUENTAS === null) { CUENTAS = []; cargaCuentas(); }
+      edFotoU = crearEditorFoto($('#uFoto'), '');
       const est = 'width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff';
       selDojo = crearSelectorDojo($('#uDojoW'), { lista: () => DATOS.aprobado.map(({ id, d }) => ({ id, nombre: d.nombre, pais: d.pais })), pais: $('#uPais').value, estilo: est });
       $('#uPais').onchange = () => selDojo.setPais($('#uPais').value);
@@ -322,7 +324,8 @@ if (window.KENDO_VIEJO) {
     const gd = !sho && gm && ga ? ga + '-' + gm : '', desde = da ? da + (dm ? '-' + dm : '') : '';
     $('#uOk').disabled = true;
     try {
-      await addDoc(collection(db, 'usuarios'), { nombre, pais: p, grado: $('#uGrado').value, ...selDojo.leer(), gradoDesde: gd, desde, edad: 0,
+      const foto = await edFotoU.leer().catch(() => undefined);
+      await addDoc(collection(db, 'usuarios'), { ...(foto ? { foto } : {}), nombre, pais: p, grado: $('#uGrado').value, ...selDojo.leer(), gradoDesde: gd, desde, edad: 0,
         pts: 0, combates: 0, logros: [], reclamado: false, creadoPor: UID, creado: serverTimestamp() });
       aviso('Perfil creado'); pinta();
     } catch (e) { $('#uOk').disabled = false; err('No se pudo: ' + (e.code || e.message)); }
@@ -362,12 +365,18 @@ if (window.KENDO_VIEJO) {
     await b.commit();
   }
 
+  /* Poner o cambiar la foto de un perfil sin dueño */
+  main.addEventListener('change', async e => {
+    const inp = e.target.closest('[data-fotoperfil]'); if (!inp || !inp.files[0]) return;
+    try { const foto = await fotoCuadrada(inp.files[0]); await updateDoc(doc(db, 'usuarios', inp.dataset.fotoperfil), { foto }); aviso('Foto guardada'); }
+    catch (err) { aviso('No se pudo: ' + (err.code || err.message)); }
+  });
   main.addEventListener('click', async e => {
     const t = e.target.closest('[data-tab]'); if (t) { TAB = t.dataset.tab; if (TAB === 'perfiles') CUENTAS = null; pinta(); return; }
     const v = e.target.closest('[data-verdoc]');
     if (v) { e.preventDefault(); const s = DATOS.solicitudes.find(x => x.id === v.dataset.verdoc);
       const w = window.open('', '_blank'); if (w && s) w.document.write(`<title>Documento</title><body style="margin:0;background:#111"><img src="${s.d.docFoto}" style="max-width:100%;display:block;margin:auto">`); return; }
-    const b = e.target.closest('[data-ok],[data-no],[data-editar],[data-ocultar],[data-sinadmin],[data-solok],[data-solno],[data-solborrafoto],[data-borraperfil],[data-fusion]'); if (!b) return;
+    const b = e.target.closest('[data-ok],[data-no],[data-editar],[data-ocultar],[data-sinadmin],[data-solok],[data-solno],[data-solborrafoto],[data-borraperfil],[data-fusion],[data-quitafoto]'); if (!b) return;
     const k = b.dataset; b.disabled = true;
     try {
       if (k.ok) { await updateDoc(doc(db, 'dojos', k.ok), { estado: 'aprobado', revisadoPor: UID, revisado: serverTimestamp() }); aviso('Dojo aprobado: ya aparece en el mapa'); }
@@ -381,6 +390,7 @@ if (window.KENDO_VIEJO) {
       else if (k.fusion) { const [pid, cid] = k.fusion.split('|');
         if (confirm('¿Unir este perfil con esa cuenta? La cuenta conserva sus datos, recibe los puntos, combates y logros del perfil, y el perfil sin dueño se borra.')) {
           await (await fusionar(pid, cid)).commit(); CUENTAS = null; aviso('Perfil unido con la cuenta'); pinta(); } else b.disabled = false; }
+      else if (k.quitafoto) { await updateDoc(doc(db, 'usuarios', k.quitafoto), { foto: deleteField() }); aviso('Foto quitada'); }
       else if (k.borraperfil) { if (confirm('¿Eliminar este perfil sin reclamar?')) { await deleteDoc(doc(db, 'usuarios', k.borraperfil)); aviso('Perfil eliminado'); } else b.disabled = false; }
     } catch (err) { b.disabled = false; aviso('No se pudo: ' + (err.code || err.message)); }
   });
