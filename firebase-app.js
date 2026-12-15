@@ -9,7 +9,7 @@
    demostración y este archivo no hace nada.
    ============================================================ */
 import { firebaseConfig } from './firebase-config.js';
-import { FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, bandera } from './datos-kendo.js';
+import { FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, bandera, crearEditorFoto } from './datos-kendo.js';
 window.KENDO_OK = true; // la app cargó: el aviso de «no terminó de cargar» no hace falta
 window.htmlSedes = htmlSedes;
 activaVisor();
@@ -173,6 +173,7 @@ async function iniciar() {
     const op = (lista, sel) => lista.map(([v, t]) => `<option value="${h(v)}" ${v === sel ? 'selected' : ''}>${h(t)}</option>`).join('');
     capaAbre(`
       <p><b>${editar ? 'Editar mi perfil' : 'Completa tu perfil de kendoka'}</b></p>
+      <label>Foto de perfil</label><div id="pfFoto"></div>
       <label for="pfNom">Nombre completo (nombres y apellidos)</label><input id="pfNom" maxlength="60" autocomplete="name" placeholder="Ej.: Nayeli López Quispe" value="${h(d.nombre || (user && user.displayName) || '')}">
       <div class="fb-dos">
         <div><label for="pfPais">País</label><select id="pfPais">${op(paisesOrden(), d.pais || 'PE')}</select></div>
@@ -201,6 +202,7 @@ async function iniciar() {
       <div id="pfSimil"></div>
       <p class="fb-err" id="pfErr" role="alert"></p>`);
     let preguntado = false, reclamar = null;
+    const edFoto = crearEditorFoto(e$('#pfFoto'), d.foto || '', (nombreBonito(d.nombre || (user && user.displayName) || '').split(' ').map(w => w[0] || '').slice(0, 2).join('')).toUpperCase());
     let porTocado = !!d.gradoPorTipo;
     let fedTocada = !!fedGuardada;
     const verSho = () => { const s = e$('#pfGrado').value === SHO; e$('#pfGradoW').hidden = s; e$('#pfShoN').hidden = !s; };
@@ -258,6 +260,8 @@ async function iniciar() {
       }
       e$('#pfOk').disabled = true;
       try {
+        const foto = await edFoto.leer().catch(() => undefined);
+        if (foto !== undefined && (editar || foto)) campos.foto = foto;
         if (editar) await updateDoc(doc(db, 'usuarios', UID), campos);
         else await setDoc(doc(db, 'usuarios', UID), { ...campos, pts: 0, combates: 0, logros: [], creado: serverTimestamp() });
         aplicaYo({ ...d, ...campos });
@@ -272,9 +276,10 @@ async function iniciar() {
       id: 'yo', uid: UID, nombre: nombreBonito(d.nombre) || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '',
       grado: d.grado || '6º kyu', gradoDesde: d.gradoDesde || '', desde: d.desde || '',
       edad: Number(d.edad) || 0, pts: Number(d.pts) || 0, combates: Number(d.combates) || 0, logros: d.logros || [],
-      gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || ''
+      gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', foto: d.foto || ''
     });
     USERS[UID] = YO;
+    if (YO.foto) FOTO_AV[YO.nombre] = YO.foto; else delete FOTO_AV[YO.nombre];
     const me = e$('#sbMe');
     if (me) me.innerHTML = `${av(YO.nombre)}<span><b>${h(YO.nombre)}</b><small>${h(YO.grado)}${YO.dojo ? ' · ' + h(YO.dojo) : ''}</small></span>`;
   }
@@ -595,10 +600,12 @@ async function iniciar() {
         const j = { id: s.id, uid: s.id, nombre: nombreBonito(d.nombre) || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '', grado: d.grado || '6º kyu',
           gradoDesde: d.gradoDesde || '', desde: d.desde || '', edad: Number(d.edad) || 0, pts: Number(d.pts) || 0,
           combates: Number(d.combates) || 0, logros: d.logros || [],
-          gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', reclamado: d.reclamado !== false };
+          gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', reclamado: d.reclamado !== false, foto: d.foto || '' };
         USERS[s.id] = j; otros.push(j);
       });
       JUGADORES.splice(0, JUGADORES.length, ...otros, YO);
+      Object.keys(FOTO_AV).forEach(k => delete FOTO_AV[k]);
+      [...otros, YO].forEach(j => { if (j.foto) FOTO_AV[j.nombre] = j.foto; });
       armaPosts(); armaDojos(); repinta();
       if (primeraVez) {
         primeraVez = false;
