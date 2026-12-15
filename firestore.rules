@@ -52,14 +52,17 @@ service cloud.firestore {
         && request.resource.data.pais is string && request.resource.data.pais.size() == 2
         && request.resource.data.desc is string && request.resource.data.desc.size() <= 600
         && (!('direccion' in request.resource.data) || (request.resource.data.direccion is string && request.resource.data.direccion.size() <= 150))
+        && (!('sedes' in request.resource.data) || (request.resource.data.sedes is list && request.resource.data.sedes.size() <= 10))
         && request.resource.data.lat is number && request.resource.data.lon is number
         && request.resource.data.fotos is list && request.resource.data.fotos.size() <= 4
         && request.resource.data.creado == request.time;
       // Los moderadores aprueban o cambian un dojo (sin cambiarle el nombre ni el país).
-      // Los administradores del dojo (sensei aprobados) solo pueden cambiar ciudad, dirección y descripción.
+      // Los administradores del dojo (sensei aprobados) solo pueden cambiar ciudad, descripción, sedes y horarios.
       allow update: if (esMod() && !cambia().hasAny(['nombre', 'clave', 'pais', 'uid']))
         || (conectado() && request.auth.uid in resource.data.get('admins', [])
-            && cambia().hasOnly(['ubic', 'desc', 'direccion'])
+            && cambia().hasOnly(['ubic', 'desc', 'direccion', 'sedes', 'lat', 'lon'])
+            && request.resource.data.lat is number && request.resource.data.lon is number
+            && (!('sedes' in request.resource.data) || (request.resource.data.sedes is list && request.resource.data.sedes.size() <= 10))
             && (!('direccion' in request.resource.data) || (request.resource.data.direccion is string && request.resource.data.direccion.size() <= 150))
             && request.resource.data.desc is string && request.resource.data.desc.size() <= 600
             && request.resource.data.ubic is string && request.resource.data.ubic.size() <= 60);
