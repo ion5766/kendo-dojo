@@ -140,6 +140,91 @@ export const sedesDe = d => (d.sedes && d.sedes.length) ? d.sedes
   : [{ nombre: 'Sede principal', direccion: d.direccion || '', lat: d.lat, lon: d.lon, horarios: [] }];
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const nuevoId = () => Math.random().toString(36).slice(2, 10);
+
+/* Reduce una imagen (File, Blob o URL) y la devuelve como dataURL.
+   formato 'image/webp' conserva la transparencia (útil para logos). */
+export function comprimeImagen(fuente, lado = 800, calidad = 0.72, formato = 'image/jpeg', maxBytes = 260000) {
+  return new Promise((ok, mal) => {
+    const url = typeof fuente === 'string' ? fuente : URL.createObjectURL(fuente);
+    const img = new Image();
+    img.onload = () => {
+      const f = Math.min(1, lado / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * f)); c.height = Math.max(1, Math.round(img.height * f));
+      const g = c.getContext('2d');
+      if (formato === 'image/jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); }
+      g.drawImage(img, 0, 0, c.width, c.height);
+      let q = calidad, out = c.toDataURL(formato, q);
+      while (out.length > maxBytes && q > 0.35) { q -= 0.1; out = c.toDataURL(formato, q); }
+      if (typeof fuente !== 'string') URL.revokeObjectURL(url);
+      ok(out);
+    };
+    img.onerror = () => { if (typeof fuente !== 'string') URL.revokeObjectURL(url); mal(new Error('No se pudo leer la imagen')); };
+    img.src = url;
+  });
+}
+
+/* ---------- Logo del dojo ---------- */
+export function crearEditorLogo(el, logoActual) {
+  ponCss();
+  let logo = logoActual || '', archivo = null, previa = '';
+  const pinta = () => {
+    const src = previa || logo;
+    el.innerHTML = `<div class="lg-ed"><span class="lg-prev">${src ? `<img src="${src}" alt="Logo">` : '道場'}</span>
+      <div><label class="sd-mas lg-btn">${src ? 'Cambiar logo' : 'Subir logo del dojo'}<input type="file" accept="image/*" hidden data-logo-in></label>
+      ${src ? '<button type="button" class="sd-x" data-logo-quita>Quitar logo</button>' : ''}<p class="sd-ayuda">Se ve en la lista de dojos y en la ficha.</p></div></div>`;
+  };
+  el.addEventListener('change', e => { if (!e.target.matches('[data-logo-in]')) return; const f = e.target.files[0]; if (!f) return;
+    if (previa) URL.revokeObjectURL(previa); archivo = f; previa = URL.createObjectURL(f); pinta(); });
+  el.addEventListener('click', e => { if (!e.target.closest('[data-logo-quita]')) return; e.preventDefault();
+    if (previa) URL.revokeObjectURL(previa); archivo = null; previa = ''; logo = ''; pinta(); });
+  pinta();
+  return {
+    /* undefined = sin cambios · '' = quitado · dataURL = nuevo */
+    async leer() {
+      if (archivo) return comprimeImagen(archivo, 320, 0.85, 'image/webp', 90000);
+      return logo === (logoActual || '') ? undefined : logo;
+    }
+  };
+}
+
+/* ---------- Visor de fotos (toca una foto para verla grande) ---------- */
+let visorListo = false;
+export function activaVisor() {
+  if (visorListo) return; visorListo = true; ponCss();
+  document.addEventListener('click', e => {
+    const im = e.target.closest && e.target.closest('[data-visor]'); if (!im) return;
+    e.preventDefault(); e.stopPropagation();
+    const v = document.createElement('div'); v.className = 'visor'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Foto');
+    v.innerHTML = `<img src="${im.getAttribute('src')}" alt=""><button type="button" aria-label="Cerrar">✕</button>`;
+    const cierra = () => { v.remove(); removeEventListener('keydown', tecla, true); };
+    const tecla = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); cierra(); } };
+    v.onclick = cierra; addEventListener('keydown', tecla, true); document.body.appendChild(v);
+  }, true);
+}
+
+/* ---------- Fotos de las sedes (subcolección dojos/{id}/fotos) ---------- */
+export async function cargaFotosDojo(F, db, dojoId) {
+  const snap = await F.getDocs(F.collection(db, 'dojos', dojoId, 'fotos'));
+  return snap.docs.map(x => ({ id: x.id, ...x.data() }));
+}
+/* Aplica lo que devolvió leer().fotos: borra las quitadas y sube las nuevas */
+export async function guardaFotosDojo(F, db, dojoId, plan) {
+  if (!plan) return;
+  for (const id of plan.borrar) await F.deleteDoc(F.doc(db, 'dojos', dojoId, 'fotos', id));
+  for (const n of plan.nuevas) {
+    const img = await comprimeImagen(n.file, 900, 0.72, 'image/jpeg', 300000);
+    await F.addDoc(F.collection(db, 'dojos', dojoId, 'fotos'), { sede: n.sede, img, creado: F.serverTimestamp() });
+  }
+}
+/* Rellena los huecos [data-sede-fotos] de una ficha con las fotos ya cargadas */
+export function pintaFotosSedes(raiz, fotos) {
+  raiz.querySelectorAll('[data-sede-fotos]').forEach(c => {
+    const l = fotos.filter(f => f.sede === c.dataset.sedeFotos);
+    c.innerHTML = l.map(f => `<img src="${f.img}" alt="Foto de la sede" data-visor loading="lazy">`).join('');
+    c.hidden = !l.length;
+  });
+}
 
 let cssListo = false;
 function ponCss() {
@@ -162,7 +247,20 @@ function ponCss() {
 .sd-hh label{margin:0 0 3px}
 .sd-x{border:0;background:none;color:#9A2A24;font-weight:700;cursor:pointer;padding:6px;font-size:.8rem}
 .sd-mas{border:1px dashed #9A9AA3;background:none;border-radius:6px;padding:8px 12px;cursor:pointer;font:600 .82rem inherit;color:#14161C;margin-top:8px;width:100%}
-@media(max-width:520px){.sd-hh{grid-template-columns:1fr 1fr}}`;
+@media(max-width:520px){.sd-hh{grid-template-columns:1fr 1fr}}
+.sd-fotos{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.sd-f{position:relative;width:86px;height:64px}
+.sd-f img{width:100%;height:100%;object-fit:cover;border-radius:6px}
+.sd-f button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:#14161C;color:#fff;cursor:pointer;font-size:.7rem}
+.lg-ed{display:flex;gap:12px;align-items:center;margin:6px 0}
+.lg-prev{flex:none;width:76px;height:76px;border-radius:12px;background:#14161C;color:#8E0E18;display:grid;place-items:center;font:800 1.2rem "Shippori Mincho",serif;overflow:hidden}
+.lg-prev img{width:100%;height:100%;object-fit:contain;background:#fff}
+.lg-btn{display:inline-block;width:auto;text-align:center}
+.dj-fotos{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.dj-fotos img{width:104px;height:78px;object-fit:cover;border-radius:6px;cursor:zoom-in}
+.visor{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.88);display:grid;place-items:center;padding:20px;cursor:zoom-out}
+.visor img{max-width:100%;max-height:92vh;border-radius:6px}
+.visor button{position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:50%;border:0;background:#fff;font-size:1.1rem;cursor:pointer}`;
   document.head.appendChild(st);
 }
 
@@ -170,8 +268,12 @@ function ponCss() {
    Devuelve { leer() } → { sedes } o { error } */
 export function crearEditorSedes(el, iniciales, opciones = {}) {
   ponCss();
-  let sedes = (iniciales && iniciales.length ? iniciales : [{ nombre: 'Sede principal', direccion: '', horarios: [] }])
-    .map(s => ({ nombre: s.nombre || '', direccion: s.direccion || '', coord: s.lat != null && s.lon != null ? `${s.lat}, ${s.lon}` : '',
+  const existentes = opciones.fotos || [];   /* [{id, sede, img}] ya guardadas */
+  const borrar = [];
+  const sedesIni = (iniciales && iniciales.length ? iniciales : [{ nombre: 'Sede principal', direccion: '', horarios: [] }]);
+  let sedes = sedesIni.map(s => ({ id: s.id || nuevoId(),
+      fotos: existentes.filter(f => f.sede === s.id).map(f => ({ id: f.id, img: f.img })),
+      nombre: s.nombre || '', direccion: s.direccion || '', coord: s.lat != null && s.lon != null ? `${s.lat}, ${s.lon}` : '',
       horarios: (s.horarios || []).map(h => ({ dias: [...(h.dias || [])], desde: h.desde || '', hasta: h.hasta || '', tipo: h.tipo || '' })) }));
   const guarda = () => {
     el.querySelectorAll('[data-s]').forEach(i => { const [k, si, hi] = i.dataset.s.split(':'); const s = sedes[+si];
@@ -184,6 +286,9 @@ export function crearEditorSedes(el, iniciales, opciones = {}) {
       <label>Dirección exacta</label><input type="text" data-s="direccion:${si}" maxlength="150" value="${esc(s.direccion)}" placeholder="Ej.: Av. Arequipa 1234, Miraflores (2.º piso)">
       <label>Ubicación en el mapa${opciones.coordsOpcional && opciones.coordsOpcional(si) ? ' (opcional)' : ''}</label><input type="text" data-s="coord:${si}" value="${esc(s.coord)}" placeholder="Pega aquí el enlace de Google Maps o las coordenadas">
       <p class="sd-ayuda">${opciones.ayudaCoord ? opciones.ayudaCoord(si) : 'En Google Maps haz clic derecho sobre la sede y pulsa las coordenadas para copiarlas (o copia el enlace de la barra del navegador).'}</p>
+      <div class="sd-hor"><b style="font-size:.85rem">Fotos de la sede (máx. 3)</b>
+        <div class="sd-fotos">${s.fotos.map((f, fi) => `<div class="sd-f"><img src="${f.img || f.url}" alt=""><button type="button" data-quita-foto="${si}:${fi}" aria-label="Quitar foto">✕</button></div>`).join('')}</div>
+        ${s.fotos.length < 3 ? `<label class="sd-mas" style="display:block;text-align:center">+ Añadir fotos<input type="file" accept="image/*" multiple hidden data-fotos-sede="${si}"></label>` : ''}</div>
       <div class="sd-hor"><b style="font-size:.85rem">Horarios de práctica</b>
         ${s.horarios.map((h, hi) => `<div class="sd-h">
           <div class="sd-dias" role="group" aria-label="Días">${DIAS.map((d, di) => `<button type="button" data-dia="${si}:${hi}:${di + 1}" aria-pressed="${h.dias.includes(di + 1)}" title="${DIAS_LARGOS[di]}">${d}</button>`).join('')}</div>
@@ -194,15 +299,23 @@ export function crearEditorSedes(el, iniciales, opciones = {}) {
         <button type="button" class="sd-mas" data-mas-hor="${si}">+ Añadir horario</button></div></div>`).join('')}
       <button type="button" class="sd-mas" data-mas-sede>+ Añadir otra sede</button></div>`;
   };
+  el.addEventListener('change', e => {
+    const inp = e.target.closest('[data-fotos-sede]'); if (!inp) return;
+    guarda(); const s = sedes[+inp.dataset.fotosSede];
+    for (const f of inp.files) { if (!f.type.startsWith('image')) continue; if (s.fotos.length >= 3) break; s.fotos.push({ file: f, url: URL.createObjectURL(f) }); }
+    pinta();
+  });
+  const sueltaFoto = f => { if (f.id) borrar.push(f.id); if (f.url) URL.revokeObjectURL(f.url); };
   el.addEventListener('click', e => {
-    const t = e.target.closest('[data-dia],[data-mas-hor],[data-quita-hor],[data-mas-sede],[data-quita-sede]'); if (!t) return;
+    const t = e.target.closest('[data-dia],[data-mas-hor],[data-quita-hor],[data-mas-sede],[data-quita-sede],[data-quita-foto]'); if (!t) return;
     e.preventDefault(); guarda();
     const k = t.dataset;
     if (k.dia) { const [si, hi, d] = k.dia.split(':').map(Number); const l = sedes[si].horarios[hi].dias; const i = l.indexOf(d); i < 0 ? l.push(d) : l.splice(i, 1); }
     else if (k.masHor !== undefined) sedes[+k.masHor].horarios.push({ dias: [], desde: '', hasta: '', tipo: '' });
     else if (k.quitaHor) { const [si, hi] = k.quitaHor.split(':').map(Number); sedes[si].horarios.splice(hi, 1); }
-    else if (k.masSede !== undefined) { if (sedes.length >= 10) return; sedes.push({ nombre: '', direccion: '', coord: '', horarios: [] }); }
-    else if (k.quitaSede !== undefined) sedes.splice(+k.quitaSede, 1);
+    else if (k.masSede !== undefined) { if (sedes.length >= 10) return; sedes.push({ id: nuevoId(), fotos: [], nombre: '', direccion: '', coord: '', horarios: [] }); }
+    else if (k.quitaSede !== undefined) { sedes[+k.quitaSede].fotos.forEach(sueltaFoto); sedes.splice(+k.quitaSede, 1); }
+    else if (k.quitaFoto) { const [si, fi] = k.quitaFoto.split(':').map(Number); sueltaFoto(sedes[si].fotos[fi]); sedes[si].fotos.splice(fi, 1); }
     pinta();
   });
   pinta();
@@ -223,21 +336,24 @@ export function crearEditorSedes(el, iniciales, opciones = {}) {
           if (!/^\d{2}:\d{2}$/.test(h.desde) || !/^\d{2}:\d{2}$/.test(h.hasta) || h.desde >= h.hasta) return { error: `Revisa las horas de un horario de ${n} (la hora de inicio debe ser antes que la de fin).` };
           horarios.push({ dias: [...h.dias].sort((a, b) => a - b), desde: h.desde, hasta: h.hasta, tipo: h.tipo.trim().slice(0, 40) });
         }
-        out.push({ nombre: (s.nombre.trim() || (si ? 'Sede ' + (si + 1) : 'Sede principal')).slice(0, 60), direccion: s.direccion.trim().slice(0, 150),
+        out.push({ id: s.id, nombre: (s.nombre.trim() || (si ? 'Sede ' + (si + 1) : 'Sede principal')).slice(0, 60), direccion: s.direccion.trim().slice(0, 150),
           ...(c ? { lat: c.lat, lon: c.lon } : {}), horarios: horarios.slice(0, 20) });
       }
-      return { sedes: out };
+      const nuevas = sedes.flatMap(s => s.fotos.filter(f => f.file).map(f => ({ sede: s.id, file: f.file })));
+      return { sedes: out, fotos: { borrar: [...borrar], nuevas } };
     }
   };
 }
 
 /* Ficha: sedes con dirección, «Cómo llegar» y horarios (HTML) */
 export function htmlSedes(d) {
+  ponCss();
   const ss = sedesDe(d).filter(s => s.direccion || (s.horarios || []).length);
   if (!ss.length) return '';
   return `<div class="dj-sedes">${ss.map(s => {
     const dest = s.lat != null ? `${s.lat},${s.lon}` : encodeURIComponent(s.direccion);
     return `<div class="dj-sede"><b>${esc(s.nombre)}</b>
+      ${s.id ? `<div class="dj-fotos" data-sede-fotos="${esc(s.id)}" hidden></div>` : ''}
       ${s.direccion ? `<p class="meta">📍 ${esc(s.direccion)} · <a href="https://www.google.com/maps/dir/?api=1&destination=${dest}" target="_blank" rel="noopener">Cómo llegar</a></p>` : ''}
       ${(s.horarios || []).length ? `<ul class="dj-hor">${s.horarios.map(h => `<li><span>${esc(textoDias(h.dias))}</span> <b>${esc(h.desde)}–${esc(h.hasta)}</b>${h.tipo ? ` · ${esc(h.tipo)}` : ''}</li>`).join('')}</ul>` : '<p class="meta">Horarios: consultar con el dojo</p>'}
     </div>`;
