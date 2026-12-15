@@ -9,7 +9,7 @@
    demostración y este archivo no hace nada.
    ============================================================ */
 import { firebaseConfig } from './firebase-config.js';
-import { FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo, nombreCompletoOk } from './datos-kendo.js';
+import { FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, bandera } from './datos-kendo.js';
 window.KENDO_OK = true; // la app cargó: el aviso de «no terminó de cargar» no hace falta
 window.htmlSedes = htmlSedes;
 activaVisor();
@@ -198,7 +198,9 @@ async function iniciar() {
       <label for="pfEdad">Edad (opcional)</label><input id="pfEdad" type="number" min="5" max="110" value="${h(d.edad || '')}">
       <button type="button" class="btn rojo" id="pfOk">${editar ? 'Guardar cambios' : 'Entrar a la comunidad'}</button>
       ${editar ? '<button type="button" class="btn claro" id="pfNo">Cancelar</button>' : '<button type="button" class="fb-lnk" id="pfSalir">Usar otra cuenta</button>'}
+      <div id="pfSimil"></div>
       <p class="fb-err" id="pfErr" role="alert"></p>`);
+    let preguntado = false, reclamar = null;
     let porTocado = !!d.gradoPorTipo;
     let fedTocada = !!fedGuardada;
     const verSho = () => { const s = e$('#pfGrado').value === SHO; e$('#pfGradoW').hidden = s; e$('#pfShoN').hidden = !s; };
@@ -216,7 +218,7 @@ async function iniciar() {
     if (e$('#pfNo')) e$('#pfNo').onclick = capaCierra;
     if (e$('#pfSalir')) e$('#pfSalir').onclick = () => A.signOut(auth);
     e$('#pfOk').onclick = async () => {
-      const nombre = e$('#pfNom').value.trim().replace(/\s+/g, ' ');
+      const nombre = nombreBonito(e$('#pfNom').value);
       if (!nombreCompletoOk(nombre)) { e$('#pfErr').textContent = 'Escribe tu nombre completo: al menos un nombre y un apellido (por ejemplo, Nayeli López). Así los moderadores pueden distinguir a dos personas con el mismo nombre.'; e$('#pfNom').focus(); return; }
       const sho = e$('#pfGrado').value === SHO;
       if (sho && !(e$('#pfDesde').value && e$('#pfDesdeM').value)) { e$('#pfErr').textContent = 'Como Shoshinsha, elige el mes y el año en que empezaste kendo (aproximado está bien). Así se ordena quién lleva más tiempo.'; return; }
@@ -229,12 +231,37 @@ async function iniciar() {
         gradoPorTipo: sho ? '' : e$('#pfPor').value,
         gradoPor: sho || e$('#pfPor').value !== 'federacion' ? '' : (e$('#pfFedSel').value === '__otra' ? e$('#pfFed').value.trim() : e$('#pfFedSel').value)
       };
+      /* Cuenta nueva: ¿ya existe un perfil creado por los moderadores con un nombre parecido? */
+      if (!editar && !preguntado) {
+        e$('#pfOk').disabled = true;
+        let cand = [];
+        try {
+          const s = await getDocs(query(collection(db, 'usuarios'), where('reclamado', '==', false)));
+          cand = s.docs.map(x => ({ id: x.id, ...x.data() })).filter(p => nombresParecidos(p.nombre, nombre))
+            .sort((a, b) => (b.pais === campos.pais) - (a.pais === campos.pais)).slice(0, 5);
+        } catch (e) { console.warn(e); }
+        e$('#pfOk').disabled = false; preguntado = true;
+        if (cand.length) {
+          const box = e$('#pfSimil');
+          box.innerHTML = `<div class="fb-simil" style="border:2px solid #9A2A24;border-radius:8px;padding:12px;margin:12px 0;background:#fff">
+            <p style="margin:0 0 8px"><b>¿Eres tú?</b> Los moderadores ya crearon ${cand.length === 1 ? 'este perfil' : 'estos perfiles'} con un nombre parecido al tuyo:</p>
+            ${cand.map(p => `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0;border-top:1px solid #DAD8D0">
+              <span><b>${h(nombreBonito(p.nombre))}</b><br><small>${bandera(p.pais)} ${h(PAISES[p.pais] || p.pais || '')}${p.grado ? ' · ' + h(p.grado) : ''}${p.dojo ? ' · ' + h(p.dojo) : ''}</small></span>
+              <button type="button" class="btn rojo" data-rec="${h(p.id)}" style="width:auto;min-height:40px;padding:4px 14px">Sí, soy yo</button></div>`).join('')}
+            <p class="fb-nota" style="margin:8px 0">Si eliges «Sí, soy yo», se crea tu cuenta y envías una solicitud para que un moderador te pase ese perfil (con tus puntos y datos). Así no quedan perfiles repetidos.</p>
+            <button type="button" class="btn claro" id="pfNoSoy" style="min-height:40px">No soy ninguno, crear mi perfil</button></div>`;
+          box.querySelectorAll('[data-rec]').forEach(bt => bt.onclick = () => { const p = cand.find(x => x.id === bt.dataset.rec); reclamar = { id: p.id, nombre: nombreBonito(p.nombre) }; e$('#pfOk').click(); });
+          e$('#pfNoSoy').onclick = () => { reclamar = null; e$('#pfOk').click(); };
+          e$('#pfErr').textContent = ''; box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          return;
+        }
+      }
       e$('#pfOk').disabled = true;
       try {
         if (editar) await updateDoc(doc(db, 'usuarios', UID), campos);
         else await setDoc(doc(db, 'usuarios', UID), { ...campos, pts: 0, combates: 0, logros: [], creado: serverTimestamp() });
         aplicaYo({ ...d, ...campos });
-        if (editar) { capaCierra(); aviso('Perfil actualizado'); } else entrar();
+        if (editar) { capaCierra(); aviso('Perfil actualizado'); } else { entrar(); if (reclamar) formSolicitud('perfil', reclamar.id, reclamar.nombre); }
       } catch (e) { e$('#pfErr').textContent = msg(e); e$('#pfOk').disabled = false; }
     };
   }
@@ -242,7 +269,7 @@ async function iniciar() {
   /* ---------- datos del usuario actual en el objeto YO de la app ---------- */
   function aplicaYo(d) {
     Object.assign(YO, {
-      id: 'yo', uid: UID, nombre: d.nombre || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '',
+      id: 'yo', uid: UID, nombre: nombreBonito(d.nombre) || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '',
       grado: d.grado || '6º kyu', gradoDesde: d.gradoDesde || '', desde: d.desde || '',
       edad: Number(d.edad) || 0, pts: Number(d.pts) || 0, combates: Number(d.combates) || 0, logros: d.logros || [],
       gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || ''
@@ -565,7 +592,7 @@ async function iniciar() {
       snap.forEach(s => {
         const d = s.data();
         if (s.id === UID) { aplicaYo(d); return; }
-        const j = { id: s.id, uid: s.id, nombre: d.nombre || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '', grado: d.grado || '6º kyu',
+        const j = { id: s.id, uid: s.id, nombre: nombreBonito(d.nombre) || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '', grado: d.grado || '6º kyu',
           gradoDesde: d.gradoDesde || '', desde: d.desde || '', edad: Number(d.edad) || 0, pts: Number(d.pts) || 0,
           combates: Number(d.combates) || 0, logros: d.logros || [],
           gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', reclamado: d.reclamado !== false };
