@@ -9,7 +9,7 @@
    demostración y este archivo no hace nada.
    ============================================================ */
 import { firebaseConfig } from './firebase-config.js';
-import { FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo } from './datos-kendo.js';
+import { FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo, nombreCompletoOk } from './datos-kendo.js';
 window.KENDO_OK = true; // la app cargó: el aviso de «no terminó de cargar» no hace falta
 window.htmlSedes = htmlSedes;
 activaVisor();
@@ -173,7 +173,7 @@ async function iniciar() {
     const op = (lista, sel) => lista.map(([v, t]) => `<option value="${h(v)}" ${v === sel ? 'selected' : ''}>${h(t)}</option>`).join('');
     capaAbre(`
       <p><b>${editar ? 'Editar mi perfil' : 'Completa tu perfil de kendoka'}</b></p>
-      <label for="pfNom">Nombre y apellido</label><input id="pfNom" maxlength="60" value="${h(d.nombre || (user && user.displayName) || '')}">
+      <label for="pfNom">Nombre completo (nombres y apellidos)</label><input id="pfNom" maxlength="60" autocomplete="name" placeholder="Ej.: Nayeli López Quispe" value="${h(d.nombre || (user && user.displayName) || '')}">
       <div class="fb-dos">
         <div><label for="pfPais">País</label><select id="pfPais">${op(paisesOrden(), d.pais || 'PE')}</select></div>
         <div><label for="pfGrado">Grado</label><select id="pfGrado">${op(GRADOS.map(g => [g, g === SHO ? 'Shoshinsha (no tengo grado)' : g]), d.grado || '6º kyu')}</select></div>
@@ -217,7 +217,7 @@ async function iniciar() {
     if (e$('#pfSalir')) e$('#pfSalir').onclick = () => A.signOut(auth);
     e$('#pfOk').onclick = async () => {
       const nombre = e$('#pfNom').value.trim().replace(/\s+/g, ' ');
-      if (nombre.length < 3) { e$('#pfErr').textContent = 'Escribe tu nombre.'; return; }
+      if (!nombreCompletoOk(nombre)) { e$('#pfErr').textContent = 'Escribe tu nombre completo: al menos un nombre y un apellido (por ejemplo, Nayeli López). Así los moderadores pueden distinguir a dos personas con el mismo nombre.'; e$('#pfNom').focus(); return; }
       const sho = e$('#pfGrado').value === SHO;
       if (sho && !(e$('#pfDesde').value && e$('#pfDesdeM').value)) { e$('#pfErr').textContent = 'Como Shoshinsha, elige el mes y el año en que empezaste kendo (aproximado está bien). Así se ordena quién lleva más tiempo.'; return; }
       if (e$('#pfDesdeM').value && !e$('#pfDesde').value) { e$('#pfErr').textContent = 'Elige también el año en que empezaste kendo.'; return; }
@@ -491,7 +491,7 @@ async function iniciar() {
     e$('#sOk').onclick = async () => {
       const err = t => { e$('#sErr').textContent = t; };
       const nombreCompleto = e$('#sNom').value.trim().replace(/\s+/g, ' '), celular = e$('#sCel').value.trim(), correo = e$('#sMail').value.trim(), mensaje = e$('#sMsg').value.trim();
-      if (nombreCompleto.length < 5) return err('Escribe tu nombre completo.');
+      if (!nombreCompletoOk(nombreCompleto)) return err('Escribe tu nombre completo: nombres y apellidos.');
       if (celular.replace(/\D/g, '').length < 7) return err('Escribe un número de celular válido.');
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo)) return err('Escribe un correo válido.');
       const datos = { tipo, objetivo, objetivoNombre, uid: UID, cuentaNombre: YO.nombre, nombreCompleto, celular, correo, mensaje, estado: 'pendiente', creado: serverTimestamp() };
