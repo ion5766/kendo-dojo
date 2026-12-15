@@ -162,6 +162,7 @@ async function iniciar() {
       `<option value="${h(nom)}" ${nom === fedSel ? 'selected' : ''}>${h(pais)} · ${h(nom)}</option>`).join('')}</optgroup>`).join('')
       + `<option value="__otra" ${fedSel === '__otra' ? 'selected' : ''}>Otra (escribir el nombre)</option>`;
     const [gdA, gdM] = (d.gradoDesde || '').split('-');
+    const [dsA, dsM] = String(d.desde || '').split('-');
     const op = (lista, sel) => lista.map(([v, t]) => `<option value="${h(v)}" ${v === sel ? 'selected' : ''}>${h(t)}</option>`).join('');
     capaAbre(`
       <p><b>${editar ? 'Editar mi perfil' : 'Completa tu perfil de kendoka'}</b></p>
@@ -181,9 +182,12 @@ async function iniciar() {
         <select id="pfGDm" aria-label="Mes">${op([['', 'Mes…'], ...MESES.map((m, i) => [String(i + 1).padStart(2, '0'), m])], gdM)}</select>
         <select id="pfGDa" aria-label="Año">${op([['', 'Año…'], ...ANIOS.map(a => [a, a])], gdA)}</select>
       </div></div>
-      <label for="pfDesde">¿En qué año empezaste kendo?</label>
-      <select id="pfDesde">${op([['', 'Elige el año…'], ...ANIOS.map(a => [a, a])], String(d.desde || ''))}</select>
-      <p class="fb-nota">Si no te acuerdas, elige un año aproximado.</p>
+      <label for="pfDesdeM">¿Cuándo empezaste kendo?</label>
+      <div class="fb-dos">
+        <select id="pfDesdeM" aria-label="Mes en que empezaste">${op([['', 'Mes…'], ...MESES.map((m, i) => [String(i + 1).padStart(2, '0'), m])], dsM || '')}</select>
+        <select id="pfDesde" aria-label="Año en que empezaste">${op([['', 'Año…'], ...ANIOS.map(a => [a, a])], dsA || '')}</select>
+      </div>
+      <p class="fb-nota" id="pfDesdeN">Si no te acuerdas, elige una fecha aproximada.</p>
       <label for="pfEdad">Edad (opcional)</label><input id="pfEdad" type="number" min="5" max="110" value="${h(d.edad || '')}">
       <button type="button" class="btn rojo" id="pfOk">${editar ? 'Guardar cambios' : 'Entrar a la comunidad'}</button>
       ${editar ? '<button type="button" class="btn claro" id="pfNo">Cancelar</button>' : '<button type="button" class="fb-lnk" id="pfSalir">Usar otra cuenta</button>'}
@@ -208,11 +212,12 @@ async function iniciar() {
       const nombre = e$('#pfNom').value.trim().replace(/\s+/g, ' ');
       if (nombre.length < 3) { e$('#pfErr').textContent = 'Escribe tu nombre.'; return; }
       const sho = e$('#pfGrado').value === SHO;
-      if (sho && !e$('#pfDesde').value) { e$('#pfErr').textContent = 'Como Shoshinsha, elige el año en que empezaste kendo (aproximado está bien).'; return; }
+      if (sho && !(e$('#pfDesde').value && e$('#pfDesdeM').value)) { e$('#pfErr').textContent = 'Como Shoshinsha, elige el mes y el año en que empezaste kendo (aproximado está bien). Así se ordena quién lleva más tiempo.'; return; }
+      if (e$('#pfDesdeM').value && !e$('#pfDesde').value) { e$('#pfErr').textContent = 'Elige también el año en que empezaste kendo.'; return; }
       if (!sho && !!e$('#pfGDm').value !== !!e$('#pfGDa').value) { e$('#pfErr').textContent = 'Elige el mes y el año en que obtuviste tu grado (si no recuerdas el mes, uno aproximado).'; return; }
       const campos = {
         nombre, pais: e$('#pfPais').value, grado: e$('#pfGrado').value, ...selDojo.leer(),
-        gradoDesde: !sho && e$('#pfGDa').value && e$('#pfGDm').value ? e$('#pfGDa').value + '-' + e$('#pfGDm').value : '', desde: e$('#pfDesde').value || '',
+        gradoDesde: !sho && e$('#pfGDa').value && e$('#pfGDm').value ? e$('#pfGDa').value + '-' + e$('#pfGDm').value : '', desde: e$('#pfDesde').value ? e$('#pfDesde').value + (e$('#pfDesdeM').value ? '-' + e$('#pfDesdeM').value : '') : '',
         edad: Number(e$('#pfEdad').value) || 0,
         gradoPorTipo: sho ? '' : e$('#pfPor').value,
         gradoPor: sho || e$('#pfPor').value !== 'federacion' ? '' : (e$('#pfFedSel').value === '__otra' ? e$('#pfFed').value.trim() : e$('#pfFedSel').value)
