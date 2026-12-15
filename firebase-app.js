@@ -116,6 +116,8 @@ const FEDS = [
 const FED_LISTA = FEDS.flatMap(([, l]) => l);
 const fedDePais = p => { const f = FED_LISTA.find(x => x[0] === p); return f ? f[2] : ''; };
 
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+const ANIOS = Array.from({ length: new Date().getFullYear() - 1949 }, (_, i) => String(new Date().getFullYear() - i));
 /* Sugerencia: hasta 2º kyu suele examinar el dojo; desde 1º kyu, la federación */
 const porDefecto = g => (/kyu/.test(g) && parseInt(g) >= 2) ? 'dojo' : 'federacion';
 const e$ = s => document.querySelector(s);
@@ -234,6 +236,7 @@ async function iniciar() {
     const fedOpciones = '<option value="">Elige tu federación…</option>' + FEDS.map(([zona, l]) => `<optgroup label="${h(zona)}">${l.map(([, pais, nom]) =>
       `<option value="${h(nom)}" ${nom === fedSel ? 'selected' : ''}>${h(pais)} · ${h(nom)}</option>`).join('')}</optgroup>`).join('')
       + `<option value="__otra" ${fedSel === '__otra' ? 'selected' : ''}>Otra (escribir el nombre)</option>`;
+    const [gdA, gdM] = (d.gradoDesde || '').split('-');
     const op = (lista, sel) => lista.map(([v, t]) => `<option value="${h(v)}" ${v === sel ? 'selected' : ''}>${h(t)}</option>`).join('');
     capaAbre(`
       <p><b>${editar ? 'Editar mi perfil' : 'Completa tu perfil de kendoka'}</b></p>
@@ -247,10 +250,14 @@ async function iniciar() {
       <div id="pfFedW"><label for="pfFedSel">Federación</label><select id="pfFedSel">${fedOpciones}</select>
         <div id="pfFedOtraW"><label for="pfFed">Nombre de la federación</label><input id="pfFed" maxlength="100" value="${h(fedOtra)}"></div></div>
       <p class="fb-nota">Ejemplo: en muchos dojos se examina hasta 2º kyu y los grados siguientes los otorga la federación.</p>
+      <label for="pfGDm">¿Cuándo obtuviste tu grado actual?</label>
       <div class="fb-dos">
-        <div><label for="pfGD">Grado obtenido en</label><input id="pfGD" type="month" value="${h(d.gradoDesde || '')}"></div>
-        <div><label for="pfDesde">Practica desde (año)</label><input id="pfDesde" type="number" min="1950" max="2100" value="${h(d.desde || '')}"></div>
+        <select id="pfGDm" aria-label="Mes">${op([['', 'Mes…'], ...MESES.map((m, i) => [String(i + 1).padStart(2, '0'), m])], gdM)}</select>
+        <select id="pfGDa" aria-label="Año">${op([['', 'Año…'], ...ANIOS.map(a => [a, a])], gdA)}</select>
       </div>
+      <label for="pfDesde">¿En qué año empezaste kendo?</label>
+      <select id="pfDesde">${op([['', 'Elige el año…'], ...ANIOS.map(a => [a, a])], String(d.desde || ''))}</select>
+      <p class="fb-nota">Si no te acuerdas, elige un año aproximado.</p>
       <label for="pfEdad">Edad (opcional)</label><input id="pfEdad" type="number" min="5" max="110" value="${h(d.edad || '')}">
       <button type="button" class="btn rojo" id="pfOk">${editar ? 'Guardar cambios' : 'Entrar a la comunidad'}</button>
       ${editar ? '<button type="button" class="btn claro" id="pfNo">Cancelar</button>' : '<button type="button" class="fb-lnk" id="pfSalir">Usar otra cuenta</button>'}
@@ -268,9 +275,10 @@ async function iniciar() {
     e$('#pfOk').onclick = async () => {
       const nombre = e$('#pfNom').value.trim().replace(/\s+/g, ' ');
       if (nombre.length < 3) { e$('#pfErr').textContent = 'Escribe tu nombre.'; return; }
+      if (!!e$('#pfGDm').value !== !!e$('#pfGDa').value) { e$('#pfErr').textContent = 'Elige el mes y el año en que obtuviste tu grado (si no recuerdas el mes, uno aproximado).'; return; }
       const campos = {
         nombre, pais: e$('#pfPais').value, grado: e$('#pfGrado').value, dojo: e$('#pfDojo').value.trim(),
-        gradoDesde: e$('#pfGD').value || '', desde: e$('#pfDesde').value ? String(e$('#pfDesde').value) : '',
+        gradoDesde: e$('#pfGDa').value && e$('#pfGDm').value ? e$('#pfGDa').value + '-' + e$('#pfGDm').value : '', desde: e$('#pfDesde').value || '',
         edad: Number(e$('#pfEdad').value) || 0,
         gradoPorTipo: e$('#pfPor').value,
         gradoPor: e$('#pfPor').value !== 'federacion' ? '' : (e$('#pfFedSel').value === '__otra' ? e$('#pfFed').value.trim() : e$('#pfFedSel').value)
