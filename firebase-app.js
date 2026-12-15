@@ -18,11 +18,12 @@ const CDN = `https://www.gstatic.com/firebasejs/${V}/`;
 
 
 /* ---------- utilidades de la app original (ya existen como globales) ---------- */
-const GRADOS = ['6º kyu','5º kyu','4º kyu','3º kyu','2º kyu','1º kyu','1º dan','2º dan','3º dan','4º dan','5º dan','6º dan','7º dan','8º dan'];
+const GRADOS = ['Shoshinsha','6º kyu','5º kyu','4º kyu','3º kyu','2º kyu','1º kyu','1º dan','2º dan','3º dan','4º dan','5º dan','6º dan','7º dan','8º dan'];
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const ANIOS = Array.from({ length: new Date().getFullYear() - 1949 }, (_, i) => String(new Date().getFullYear() - i));
 /* Sugerencia: hasta 2º kyu suele examinar el dojo; desde 1º kyu, la federación */
+const SHO = 'Shoshinsha';
 const porDefecto = g => (/kyu/.test(g) && parseInt(g) >= 2) ? 'dojo' : 'federacion';
 const e$ = s => document.querySelector(s);
 const h = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -164,10 +165,11 @@ async function iniciar() {
       <label for="pfNom">Nombre y apellido</label><input id="pfNom" maxlength="60" value="${h(d.nombre || (user && user.displayName) || '')}">
       <div class="fb-dos">
         <div><label for="pfPais">País</label><select id="pfPais">${op(paisesOrden(), d.pais || 'PE')}</select></div>
-        <div><label for="pfGrado">Grado</label><select id="pfGrado">${op(GRADOS.map(g => [g, g]), d.grado || '6º kyu')}</select></div>
+        <div><label for="pfGrado">Grado</label><select id="pfGrado">${op(GRADOS.map(g => [g, g === SHO ? 'Shoshinsha (sin grado)' : g]), d.grado || '6º kyu')}</select></div>
       </div>
       <label for="pfDojo">Dojo</label><input id="pfDojo" maxlength="80" value="${h(d.dojo || '')}">
-      <label for="pfPor">¿Quién te otorgó el grado?</label><select id="pfPor">${op([['dojo', 'Mi dojo (examen interno)'], ['federacion', 'La federación']], d.gradoPorTipo || porDefecto(d.grado || '6º kyu'))}</select>
+      <p class="fb-nota" id="pfShoN">Shoshinsha es para quienes aún no tienen grado. En Kendokas se ordenan por quién empezó kendo hace más tiempo.</p>
+      <div id="pfGradoW"><label for="pfPor">¿Quién te otorgó el grado?</label><select id="pfPor">${op([['dojo', 'Mi dojo (examen interno)'], ['federacion', 'La federación']], d.gradoPorTipo || porDefecto(d.grado || '6º kyu'))}</select>
       <div id="pfFedW"><label for="pfFedSel">Federación</label><select id="pfFedSel">${fedOpciones}</select>
         <div id="pfFedOtraW"><label for="pfFed">Nombre de la federación</label><input id="pfFed" maxlength="100" value="${h(fedOtra)}"></div></div>
       <p class="fb-nota">Ejemplo: en muchos dojos se examina hasta 2º kyu y los grados siguientes los otorga la federación.</p>
@@ -175,7 +177,7 @@ async function iniciar() {
       <div class="fb-dos">
         <select id="pfGDm" aria-label="Mes">${op([['', 'Mes…'], ...MESES.map((m, i) => [String(i + 1).padStart(2, '0'), m])], gdM)}</select>
         <select id="pfGDa" aria-label="Año">${op([['', 'Año…'], ...ANIOS.map(a => [a, a])], gdA)}</select>
-      </div>
+      </div></div>
       <label for="pfDesde">¿En qué año empezaste kendo?</label>
       <select id="pfDesde">${op([['', 'Elige el año…'], ...ANIOS.map(a => [a, a])], String(d.desde || ''))}</select>
       <p class="fb-nota">Si no te acuerdas, elige un año aproximado.</p>
@@ -185,24 +187,27 @@ async function iniciar() {
       <p class="fb-err" id="pfErr" role="alert"></p>`);
     let porTocado = !!d.gradoPorTipo;
     let fedTocada = !!fedGuardada;
+    const verSho = () => { const s = e$('#pfGrado').value === SHO; e$('#pfGradoW').hidden = s; e$('#pfShoN').hidden = !s; };
     const verFed = () => { e$('#pfFedW').hidden = e$('#pfPor').value !== 'federacion'; e$('#pfFedOtraW').hidden = e$('#pfFedSel').value !== '__otra'; };
     e$('#pfFedSel').onchange = () => { fedTocada = true; verFed(); };
     e$('#pfPais').onchange = () => { if (!fedTocada) { const f = fedDePais(e$('#pfPais').value); e$('#pfFedSel').value = f; verFed(); } };
     e$('#pfPor').onchange = () => { porTocado = true; verFed(); };
-    e$('#pfGrado').onchange = () => { if (!porTocado) { e$('#pfPor').value = porDefecto(e$('#pfGrado').value); verFed(); } };
-    verFed();
+    e$('#pfGrado').onchange = () => { verSho(); if (!porTocado) { e$('#pfPor').value = porDefecto(e$('#pfGrado').value); verFed(); } };
+    verFed(); verSho();
     if (e$('#pfNo')) e$('#pfNo').onclick = capaCierra;
     if (e$('#pfSalir')) e$('#pfSalir').onclick = () => A.signOut(auth);
     e$('#pfOk').onclick = async () => {
       const nombre = e$('#pfNom').value.trim().replace(/\s+/g, ' ');
       if (nombre.length < 3) { e$('#pfErr').textContent = 'Escribe tu nombre.'; return; }
-      if (!!e$('#pfGDm').value !== !!e$('#pfGDa').value) { e$('#pfErr').textContent = 'Elige el mes y el año en que obtuviste tu grado (si no recuerdas el mes, uno aproximado).'; return; }
+      const sho = e$('#pfGrado').value === SHO;
+      if (sho && !e$('#pfDesde').value) { e$('#pfErr').textContent = 'Como Shoshinsha, elige el año en que empezaste kendo (aproximado está bien).'; return; }
+      if (!sho && !!e$('#pfGDm').value !== !!e$('#pfGDa').value) { e$('#pfErr').textContent = 'Elige el mes y el año en que obtuviste tu grado (si no recuerdas el mes, uno aproximado).'; return; }
       const campos = {
         nombre, pais: e$('#pfPais').value, grado: e$('#pfGrado').value, dojo: e$('#pfDojo').value.trim(),
-        gradoDesde: e$('#pfGDa').value && e$('#pfGDm').value ? e$('#pfGDa').value + '-' + e$('#pfGDm').value : '', desde: e$('#pfDesde').value || '',
+        gradoDesde: !sho && e$('#pfGDa').value && e$('#pfGDm').value ? e$('#pfGDa').value + '-' + e$('#pfGDm').value : '', desde: e$('#pfDesde').value || '',
         edad: Number(e$('#pfEdad').value) || 0,
-        gradoPorTipo: e$('#pfPor').value,
-        gradoPor: e$('#pfPor').value !== 'federacion' ? '' : (e$('#pfFedSel').value === '__otra' ? e$('#pfFed').value.trim() : e$('#pfFedSel').value)
+        gradoPorTipo: sho ? '' : e$('#pfPor').value,
+        gradoPor: sho || e$('#pfPor').value !== 'federacion' ? '' : (e$('#pfFedSel').value === '__otra' ? e$('#pfFed').value.trim() : e$('#pfFedSel').value)
       };
       e$('#pfOk').disabled = true;
       try {
