@@ -117,7 +117,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
       <div><h3>${h(d.nombre)}</h3>
         <p class="meta">${bandera(d.pais)}${h(d.ubic)}, ${h(pais(d.pais))} · <a href="https://www.google.com/maps?q=${d.lat},${d.lon}" target="_blank" rel="noopener" style="color:#F2B8BD">ver ubicación</a></p>
         <div class="sedes-mod">${htmlSedes(d)}</div>
-        <p class="meta">${d.estado === 'aprobado' && !(d.creado) ? '' : 'Propuesto por ' + h(d.autor || 'un kendoka')}${fecha(d.creado) ? ' · ' + fecha(d.creado) : ''}</p>
+        <p class="meta">${d.creadoPorMod ? 'Creado por los moderadores' : d.estado === 'aprobado' && !(d.creado) ? '' : 'Propuesto por ' + h(d.autor || 'un kendoka')}${fecha(d.creado) ? ' · ' + fecha(d.creado) : ''}</p>
         ${(d.admins || []).length ? `<p class="meta">Administradores: ${d.admins.length}</p>` : ''}
         ${parecidos.length ? `<p class="dup">También hay un dojo con este nombre en: ${parecidos.map(x => bandera(x.d.pais) + h(pais(x.d.pais))).join(', ')} (permitido, es otro país)</p>` : ''}
         <p class="desc">${h(d.desc)}</p>
@@ -156,6 +156,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
       <label>Logo del dojo</label><div id="cLogo"></div>
       <label>Sedes, fotos y horarios</label><div id="cSedes"><p class="nota">Cargando…</p></div>
       <label for="cDesc">Descripción</label><textarea id="cDesc" maxlength="600" style="width:100%;min-height:100px;border:1px solid #BDBBB1;border-radius:6px;padding:10px;font:inherit">${h(d ? d.desc : '')}</textarea>
+      ${d ? `<label style="display:flex;gap:10px;align-items:center;font-weight:400;margin-top:14px"><input type="checkbox" id="cMod" style="width:20px;height:20px;min-height:0"${d.creadoPorMod ? ' checked' : ''}> Mostrar en la ficha «Creado por los moderadores»</label>` : ''}
       <button type="button" class="btn rojo" id="cOk">${d ? 'Guardar cambios' : 'Crear dojo'}</button>${d ? '<button type="button" class="btn claro" id="cNo">Cancelar</button>' : ''}<p class="err" id="cErr"></p></div>`;
   }
   async function cargaFotos(id) { if (!FOTOS.has(id)) FOTOS.set(id, await cargaFotosDojo(F, db, id)); return FOTOS.get(id); }
@@ -208,7 +209,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
     try {
       if ((await getDoc(doc(db, 'dojos', id))).exists()) { $('#cOk').disabled = false; return err(`Ya existe un dojo llamado «${nombre}» en ${pais(p)}.`); }
       const logo = await edLogo.leer();
-      await setDoc(doc(db, 'dojos', id), { nombre, clave, pais: p, ubic, direccion, sedes, desc, lat, lon, fotos: [], admins: [], uid: UID, autor: YO_NOMBRE, estado: 'aprobado', creado: serverTimestamp(), ...(logo ? { logo } : {}) });
+      await setDoc(doc(db, 'dojos', id), { nombre, clave, pais: p, ubic, direccion, sedes, desc, lat, lon, fotos: [], admins: [], uid: UID, autor: 'Moderadores', creadoPorMod: true, estado: 'aprobado', creado: serverTimestamp(), ...(logo ? { logo } : {}) });
       await guardaFotosDojo(F, db, id, r.fotos); FOTOS.delete(id);
       aviso('Dojo creado y publicado en el mapa'); TAB = 'aprobado'; pinta();
     } catch (e) { $('#cOk').disabled = false; err('No se pudo: ' + (e.code || e.message)); }
@@ -219,7 +220,8 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
     const { id } = EDIT, ubic = $('#cCiu').value.trim(), desc = $('#cDesc').value.trim();
     if (!ubic || !desc) return err('Completa ciudad y descripción.');
     const r = edCrear.leer(); if (r.error) return err(r.error);
-    const s0 = r.sedes[0], cambios = { ubic, desc, sedes: r.sedes, direccion: s0.direccion };
+    const s0 = r.sedes[0], cambios = { ubic, desc, sedes: r.sedes, direccion: s0.direccion }, cm = $('#cMod');
+    if (cm && cm.checked !== !!EDIT.d.creadoPorMod) cambios.creadoPorMod = cm.checked;
     if (s0.lat != null) { cambios.lat = s0.lat; cambios.lon = s0.lon; }
     $('#cOk').disabled = true;
     try {
