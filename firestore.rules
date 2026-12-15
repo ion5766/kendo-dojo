@@ -51,14 +51,16 @@ service cloud.firestore {
         && request.resource.data.clave is string && request.resource.data.clave.size() > 0
         && request.resource.data.pais is string && request.resource.data.pais.size() == 2
         && request.resource.data.desc is string && request.resource.data.desc.size() <= 600
+        && (!('direccion' in request.resource.data) || (request.resource.data.direccion is string && request.resource.data.direccion.size() <= 150))
         && request.resource.data.lat is number && request.resource.data.lon is number
         && request.resource.data.fotos is list && request.resource.data.fotos.size() <= 4
         && request.resource.data.creado == request.time;
       // Los moderadores aprueban o cambian un dojo (sin cambiarle el nombre ni el país).
-      // Los administradores del dojo (sensei aprobados) solo pueden cambiar ciudad y descripción.
+      // Los administradores del dojo (sensei aprobados) solo pueden cambiar ciudad, dirección y descripción.
       allow update: if (esMod() && !cambia().hasAny(['nombre', 'clave', 'pais', 'uid']))
         || (conectado() && request.auth.uid in resource.data.get('admins', [])
-            && cambia().hasOnly(['ubic', 'desc'])
+            && cambia().hasOnly(['ubic', 'desc', 'direccion'])
+            && (!('direccion' in request.resource.data) || (request.resource.data.direccion is string && request.resource.data.direccion.size() <= 150))
             && request.resource.data.desc is string && request.resource.data.desc.size() <= 600
             && request.resource.data.ubic is string && request.resource.data.ubic.size() <= 60);
       // Lo borra un moderador (rechazar o eliminar) o su autor mientras está pendiente
