@@ -111,7 +111,7 @@ main{max-width:980px;margin:0 auto;padding:24px}
 <noscript><div style="padding:20px;font:18px/1.5 Arial,sans-serif;background:#fff;color:#000">Kendo Dojo necesita JavaScript. Act&iacute;valo en tu navegador o abre la p&aacute;gina en Chrome, Safari o Firefox.</div></noscript>
 <script type="module">
 import { firebaseConfig } from './firebase-config.js';
-import { NOMBRES_PAIS, bandera, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, datosFusionados, crearEditorFoto, fotoCuadrada } from './datos-kendo.js';
+import { NOMBRES_PAIS, bandera, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, datosFusionados, crearEditorFoto, ajustarFoto } from './datos-kendo.js';
 window.KENDO_OK = true;
 activaVisor();
 const CDN = 'https://www.gstatic.com/firebasejs/11.10.0/';
@@ -224,6 +224,7 @@ if (window.KENDO_VIEJO) {
       <h2>Crear perfil</h2><p class="nota">Queda «sin reclamar». Si el kendoka se registra, puede pedirlo enviando la foto de su documento.</p>
       <label>Foto de perfil (opcional)</label><div id="uFoto"></div>
       <label for="uNom">Nombre completo (nombres y apellidos)</label><input id="uNom" maxlength="60" placeholder="Ej.: Nayeli López Quispe">
+      <label for="uEdad">Edad (si la sabes)</label><input id="uEdad" type="number" inputmode="numeric" min="5" max="110">
       <label for="uPais">País</label><select id="uPais" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${paisesOpc('PE')}</select>
       <label for="uGrado">Grado</label><select id="uGrado" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${GRADOS.map(g => `<option value="${g}">${g === 'Shoshinsha' ? 'Shoshinsha (no tengo grado)' : g}</option>`).join('')}</select>
       <label>Dojo</label><div id="uDojoW"></div>
@@ -317,6 +318,7 @@ if (window.KENDO_VIEJO) {
     const nombre = nombreBonito($('#uNom').value), p = $('#uPais').value, sho = $('#uGrado').value === 'Shoshinsha';
     if (!nombreCompletoOk(nombre)) return err('Escribe el nombre completo: al menos un nombre y un apellido.');
     if (!p) return err('Elige el país.');
+    const ed = $('#uEdad').value; if (ed && !(+ed >= 5 && +ed <= 110)) return err('La edad debe estar entre 5 y 110 años.');
     const gm = $('#uGDm').value, ga = $('#uGDa').value, dm = $('#uDSm').value, da = $('#uDSa').value;
     if (!sho && !!gm !== !!ga) return err('Elige el mes y el año del grado (o deja los dos vacíos).');
     if (sho && !(dm && da)) return err('Para Shoshinsha elige el mes y el año en que empezó kendo (aproximado está bien).');
@@ -325,7 +327,7 @@ if (window.KENDO_VIEJO) {
     $('#uOk').disabled = true;
     try {
       const foto = await edFotoU.leer().catch(() => undefined);
-      await addDoc(collection(db, 'usuarios'), { ...(foto ? { foto } : {}), nombre, pais: p, grado: $('#uGrado').value, ...selDojo.leer(), gradoDesde: gd, desde, edad: 0,
+      await addDoc(collection(db, 'usuarios'), { ...(foto ? { foto } : {}), nombre, pais: p, grado: $('#uGrado').value, ...selDojo.leer(), gradoDesde: gd, desde, edad: parseInt($('#uEdad').value, 10) || 0,
         pts: 0, combates: 0, logros: [], reclamado: false, creadoPor: UID, creado: serverTimestamp() });
       aviso('Perfil creado'); pinta();
     } catch (e) { $('#uOk').disabled = false; err('No se pudo: ' + (e.code || e.message)); }
@@ -368,7 +370,7 @@ if (window.KENDO_VIEJO) {
   /* Poner o cambiar la foto de un perfil sin dueño */
   main.addEventListener('change', async e => {
     const inp = e.target.closest('[data-fotoperfil]'); if (!inp || !inp.files[0]) return;
-    try { const foto = await fotoCuadrada(inp.files[0]); await updateDoc(doc(db, 'usuarios', inp.dataset.fotoperfil), { foto }); aviso('Foto guardada'); }
+    try { const foto = await ajustarFoto(inp.files[0]); inp.value = ''; if (!foto) return; await updateDoc(doc(db, 'usuarios', inp.dataset.fotoperfil), { foto }); aviso('Foto guardada'); }
     catch (err) { aviso('No se pudo: ' + (err.code || err.message)); }
   });
   main.addEventListener('click', async e => {
