@@ -431,6 +431,11 @@ nav::before{width:16.6667%}
 .dth img{width:100%;height:100%;object-fit:cover}
 .dtx{display:flex;flex-direction:column;gap:2px;min-width:0}
 .dn{font-size:1.05rem}
+.dj-sedes{margin:10px 0}
+.dj-sede{border-top:1px solid rgba(128,128,128,.3);padding:8px 0}
+.dj-sede a{color:inherit;font-weight:700}
+.dj-hor{list-style:none;margin:4px 0 0;padding:0;font-size:.9rem}
+.dj-hor li{padding:2px 0}
 .flag{display:inline-block;width:20px;height:15px;vertical-align:-2px;margin-right:6px;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
 .dj-rev{display:inline-block;margin-left:6px;font-size:.7rem;font-weight:700;color:#F2B8BD;border:1px solid #6A2A30;border-radius:4px;padding:0 6px;vertical-align:2px}
 .dtx .meta{color:#9B9BA3}
@@ -1254,7 +1259,7 @@ function dibuja(t){
     if(G3.geoDistance([lon,lat],c)>1.5)return null;const p=proj([lon,lat]);if(!p)return null;
     if(!G.red){const ph=(t%1800)/1800;gx.beginPath();gx.arc(p[0],p[1],(rad+16*ph)*dpr,0,6.2832);gx.strokeStyle='rgba(224,48,61,'+(.7*(1-ph))+')';gx.lineWidth=2*dpr;gx.stroke()}
     gx.beginPath();gx.arc(p[0],p[1],rad*dpr,0,6.2832);gx.fillStyle=fill;gx.fill();gx.lineWidth=2*dpr;gx.strokeStyle=str;gx.stroke();return p};
-  DOJOS.forEach(d=>{const p=marca(d.lon,d.lat,'#E0303D','#fff',d.id===G.sel?9:6.5);if(p)G.hits.push({d,x:p[0]/dpr,y:p[1]/dpr})});
+  DOJOS.forEach(d=>(d.sedes&&d.sedes.some(s=>s.lat!=null)?d.sedes.filter(s=>s.lat!=null):[d]).forEach(s=>{const p=marca(s.lon,s.lat,'#E0303D','#fff',d.id===G.sel?9:6.5);if(p)G.hits.push({d,x:p[0]/dpr,y:p[1]/dpr})}));
   if(G.pin)marca(G.pin[0],G.pin[1],'#fff','#E0303D',7.5);
 }
 function bucle(t){
@@ -1317,7 +1322,7 @@ function abreDojo(d){
   const gr=grDe(d.autor);
   const ph=d.fotos.length?`<div class="igw"><div class="igm">${d.fotos.map(u=>`<div class="igs"><img src="${u}" alt=""></div>`).join('')}</div>${d.fotos.length>1?`<span class="cnt">1/${d.fotos.length}</span>`:''}</div>`
     :`<div class="igw tile ph"><span class="kz2" aria-hidden="true">道場</span><span class="lab">${esc(d.nombre)}</span></div>`;
-  $('#dFicha').innerHTML=`${ph}<h3>${esc(d.nombre)}</h3><p class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}${d.pendiente?' · En revisión por los moderadores':''}</p>${d.direccion?`<p class="meta dj-dir">📍 ${esc(d.direccion)} · <a href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Cómo llegar</a></p>`:''}<p class="ddesc">${esc(d.desc)}</p><p class="meta">Registrado por ${esc(d.autor)}${gr?' · '+gr:''}</p>${window.accionesDojo?window.accionesDojo(d):''}`;
+  $('#dFicha').innerHTML=`${ph}<h3>${esc(d.nombre)}</h3><p class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}${d.pendiente?' · En revisión por los moderadores':''}</p>${window.htmlSedes?window.htmlSedes(d):(d.direccion?`<p class="meta dj-dir">📍 ${esc(d.direccion)} · <a href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Cómo llegar</a></p>`:'')}<p class="ddesc">${esc(d.desc)}</p><p class="meta">Registrado por ${esc(d.autor)}${gr?' · '+gr:''}</p>${window.accionesDojo?window.accionesDojo(d):''}`;
   G.mapa={lat:d.lat,lon:d.lon};cierraMapa();
   $('#mDojo').hidden=false;fly(d.lon,d.lat,1.5);
 }
