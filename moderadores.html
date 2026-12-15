@@ -111,7 +111,7 @@ main{max-width:980px;margin:0 auto;padding:24px}
 <noscript><div style="padding:20px;font:18px/1.5 Arial,sans-serif;background:#fff;color:#000">Kendo Dojo necesita JavaScript. Act&iacute;valo en tu navegador o abre la p&aacute;gina en Chrome, Safari o Firefox.</div></noscript>
 <script type="module">
 import { firebaseConfig } from './firebase-config.js';
-import { NOMBRES_PAIS, bandera, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo } from './datos-kendo.js';
+import { NOMBRES_PAIS, bandera, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo, nombreCompletoOk } from './datos-kendo.js';
 window.KENDO_OK = true;
 activaVisor();
 const CDN = 'https://www.gstatic.com/firebasejs/11.10.0/';
@@ -222,7 +222,7 @@ if (window.KENDO_VIEJO) {
     const l = DATOS.perfiles;
     return `<div class="caja" style="margin:0 0 20px;max-width:560px">
       <h2>Crear perfil</h2><p class="nota">Queda «sin reclamar». Si el kendoka se registra, puede pedirlo enviando la foto de su documento.</p>
-      <label for="uNom">Nombre y apellido</label><input id="uNom" maxlength="60">
+      <label for="uNom">Nombre completo (nombres y apellidos)</label><input id="uNom" maxlength="60" placeholder="Ej.: Nayeli López Quispe">
       <label for="uPais">País</label><select id="uPais" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${paisesOpc('PE')}</select>
       <label for="uGrado">Grado</label><select id="uGrado" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${GRADOS.map(g => `<option value="${g}">${g === 'Shoshinsha' ? 'Shoshinsha (no tengo grado)' : g}</option>`).join('')}</select>
       <label>Dojo</label><div id="uDojoW"></div>
@@ -309,7 +309,8 @@ if (window.KENDO_VIEJO) {
   async function crearPerfil() {
     const err = t => { $('#uErr').textContent = t; };
     const nombre = $('#uNom').value.trim().replace(/\s+/g, ' '), p = $('#uPais').value, sho = $('#uGrado').value === 'Shoshinsha';
-    if (nombre.length < 3 || !p) return err('Escribe el nombre y elige el país.');
+    if (!nombreCompletoOk(nombre)) return err('Escribe el nombre completo: al menos un nombre y un apellido.');
+    if (!p) return err('Elige el país.');
     const gm = $('#uGDm').value, ga = $('#uGDa').value, dm = $('#uDSm').value, da = $('#uDSa').value;
     if (!sho && !!gm !== !!ga) return err('Elige el mes y el año del grado (o deja los dos vacíos).');
     if (sho && !(dm && da)) return err('Para Shoshinsha elige el mes y el año en que empezó kendo (aproximado está bien).');
