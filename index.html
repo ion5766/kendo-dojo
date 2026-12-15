@@ -65,6 +65,7 @@ h2{font-family:"Shippori Mincho",serif;font-size:1.7rem;font-weight:800;color:va
 .gr{display:inline-block;border-radius:4px;padding:4px 14px;font-family:"Shippori Mincho",serif;font-weight:800;font-size:1.1rem;white-space:nowrap}
 .gr.dan{background:var(--ai);color:#fff}
 .gr.kyu{background:#fff;color:var(--ai);box-shadow:inset 0 0 0 1.5px var(--ai)}
+.gr.sho{background:#fff;color:#6B6A64;box-shadow:inset 0 0 0 1.5px #BDBBB1}
 .gr-lg{font-size:1.45rem;padding:6px 18px}
 .tuPos .gr-lg{margin:4px 0 6px}
 .grupo{margin-bottom:8px}
@@ -433,8 +434,9 @@ nav::before{width:16.6667%}
 .dn{font-size:1.05rem}
 .dj-sedes{margin:10px 0}
 .dth img.dlogo{object-fit:contain;background:#fff}
-.hoja.dj .igw.dj-logo{display:grid;place-items:center;background:#fff;aspect-ratio:auto;height:170px}
-.hoja.dj .dj-logo img{max-width:70%;max-height:85%;object-fit:contain}
+.hoja.dj .dj-cab{display:flex;align-items:center;gap:14px;margin-bottom:8px}
+.hoja.dj .dj-cab h3{margin:0}
+.hoja.dj .dj-mini{width:64px;height:64px;flex:none;border-radius:8px;background:#fff;object-fit:contain;padding:4px;border:1px solid rgba(0,0,0,.12)}
 .dj-sede{border-top:1px solid rgba(128,128,128,.3);padding:8px 0}
 .dj-sede a{color:inherit;font-weight:700}
 .dj-hor{list-style:none;margin:4px 0 0;padding:0;font-size:.9rem}
@@ -906,17 +908,19 @@ const GRADO_DESDE={a:'2012-11',b:'2016-05',c:'2009-11',d:'2015-08',e:'2018-03',f
 JUGADORES.forEach(j=>{if(GRADO_DESDE[j.id])j.gradoDesde=GRADO_DESDE[j.id]});
 /* Meses que lleva en su grado actual */
 const mesesGrado=j=>{if(!j.gradoDesde)return 0;const [a,m]=j.gradoDesde.split('-').map(Number),h=new Date();return Math.max(0,(h.getFullYear()-a)*12+(h.getMonth()+1-m))};
-const tiempoGrado=j=>{if(!j.gradoDesde)return '';const n=mesesGrado(j);if(n<1)return 'Menos de 1 mes en el grado';
+const tiempoGrado=j=>{if(tipo(j.grado||'')==='sho')return j.desde?'Practica desde '+j.desde:'';if(!j.gradoDesde)return '';const n=mesesGrado(j);if(n<1)return 'Menos de 1 mes en el grado';
   if(n<12)return n+(n===1?' mes en el grado':' meses en el grado');const a=Math.floor(n/12);return a+(a===1?' año en el grado':' años en el grado')};
 /* Orden dentro del mismo grado: 'mas' = más tiempo primero (también hay 'menos' y 'mixto': dan más tiempo, kyu menos) */
 let ORDEN_TIEMPO='mas';
-const porTiempo=(x,y)=>{const d=mesesGrado(y)-mesesGrado(x);return ORDEN_TIEMPO==='menos'||(ORDEN_TIEMPO==='mixto'&&tipo(x.grado)==='kyu')?-d:d};
+/* Shoshinsha (sin grado): solo cuenta quién empezó kendo hace más tiempo; sin año, al final */
+const anioIni=j=>parseInt(j.desde)||9999;
+const porTiempo=(x,y)=>{if(tipo(x.grado)==='sho')return anioIni(x)-anioIni(y);const d=mesesGrado(y)-mesesGrado(x);return ORDEN_TIEMPO==='menos'||(ORDEN_TIEMPO==='mixto'&&tipo(x.grado)==='kyu')?-d:d};
 /* valor del grado: dan sube (1º dan=101 … 8º dan=108), kyu baja (1º kyu=99, 2º kyu=98 …) */
-const gv=g=>{const n=parseInt(g);return /dan/.test(g)?100+n:100-n};
-const tipo=g=>/dan/.test(g)?'dan':'kyu';
+const gv=g=>{const n=parseInt(g);return /dan/.test(g)?100+n:/kyu/.test(g)?100-n:0};
+const tipo=g=>/dan/.test(g)?'dan':/kyu/.test(g)?'kyu':'sho';
 const REAC=[{k:'rei',kj:'礼',n:'Respeto'},{k:'ki',kj:'気',n:'Ánimo'},{k:'kokoro',kj:'心',n:'Espíritu'},{k:'on',kj:'恩',n:'Gracias'},{k:'homare',kj:'誉',n:'Honor'}];
 const KN=['','一','二','三','四','五','六','七','八','九','十'];
-const kanjiGrado=g=>{const n=parseInt(g);return /dan/.test(g)?(n===1?'初段':KN[n]+'段'):KN[n]+'級'};
+const kanjiGrado=g=>{if(tipo(g)==='sho')return '初心';const n=parseInt(g);return /dan/.test(g)?(n===1?'初段':KN[n]+'段'):KN[n]+'級'};
 const DB={
   async feed(){return POSTS},
   async publicar(texto,media){const p={id:Date.now(),autor:YO.nombre,pais:YO.pais,tiempo:'Ahora',texto,foto:null,media:media||[],c:[],r:{rei:0,ki:0,kokoro:0,on:0,homare:0},mia:null};POSTS=[p,...POSTS];return p},
@@ -1066,7 +1070,7 @@ function filas(l,mundial){
   let prev='';
   return gs.map(({g,m})=>{
     const n=parseInt(g),ty=tipo(g),t=ty==='dan'?(n>=6?'ta':n>=3?'tb':'tc'):'tk';
-    const sep=ty!==prev?`<div class="sep">${ty==='dan'?'Grados dan':'Grados kyu'}<small>${ty==='dan'?'Nivel avanzado':'En formación'}</small></div>`:'';prev=ty;
+    const sep=ty!==prev?`<div class="sep">${ty==='dan'?'Grados dan':ty==='kyu'?'Grados kyu':'Shoshinsha'}<small>${ty==='dan'?'Nivel avanzado':ty==='kyu'?'En formación':'Sin grado · por tiempo practicando'}</small></div>`:'';prev=ty;
     return sep+`<div class="grupo rv ${t}" data-g="${g}"><div class="gh"><div class="gt"><b>${g}</b><span>${m.length} ${m.length===1?'kendoka':'kendokas'}</span></div><div class="gk">${kanjiGrado(g)}</div></div>
     <div class="miembros lista">${m.map((j,k)=>`<div class="item ${j.id==='yo'?'yo':''}" style="--j:${k}">${av(j.nombre)}<div class="info"><b>${esc(j.nombre)}${j.id==='yo'?'<i class="tu"> (Tú)</i>':''}</b><span class="tg">${tiempoGrado(j)}</span><span class="meta">${j.edad} años${mundial?' · '+PAISES[j.pais]:''}</span></div><span class="kj" aria-hidden="true">${kanjiGrado(j.grado)}</span></div>`).join('')}</div></div>`}).join('');
 }
@@ -1076,7 +1080,7 @@ function hero(){
   $('#hero').innerHTML=`<span class="kz" aria-hidden="true">剣</span><h2>Kendokas</h2><p class="sub">${mundo?'Toda la comunidad':'Comunidad de '+PAISES[pa]}</p>`;
   $('#tuPos').hidden=!yo;
   if(yo){const m=b.filter(x=>x.grado===yo.grado).length-1;
-    $('#tuPos').innerHTML=`<div class="sello-t">${kanjiGrado(yo.grado)}</div><div class="tp-i"><span>Tu grado</span><strong>${yo.grado}</strong>${yo.gradoDesde?`<span class="tg">${tiempoGrado(yo)}</span>`:''}<span>${m>0?'Lo comparte con '+m+(m===1?' kendoka':' kendokas'):'Eres el único con este grado'}</span></div>`}
+    $('#tuPos').innerHTML=`<div class="sello-t">${kanjiGrado(yo.grado)}</div><div class="tp-i"><span>Tu grado</span><strong>${yo.grado}</strong>${tiempoGrado(yo)?`<span class="tg">${tiempoGrado(yo)}</span>`:''}<span>${m>0?'Lo comparte con '+m+(m===1?' kendoka':' kendokas'):'Eres el único con este grado'}</span></div>`}
 }
 function lista(){
   const q=$('#buscar').value.trim().toLowerCase(),b=base();
@@ -1324,9 +1328,9 @@ function abreDojo(d){
   G.sel=d.id;
   const gr=grDe(d.autor);
   const ph=d.fotos.length?`<div class="igw"><div class="igm">${d.fotos.map(u=>`<div class="igs"><img src="${u}" alt=""></div>`).join('')}</div>${d.fotos.length>1?`<span class="cnt">1/${d.fotos.length}</span>`:''}</div>`
-    :d.logo?`<div class="igw tile ph dj-logo"><img src="${d.logo}" alt="Logo de ${esc(d.nombre)}"></div>`
+    :d.logo?''
     :`<div class="igw tile ph"><span class="kz2" aria-hidden="true">道場</span><span class="lab">${esc(d.nombre)}</span></div>`;
-  $('#dFicha').innerHTML=`${ph}<h3>${esc(d.nombre)}</h3><p class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}${d.pendiente?' · En revisión por los moderadores':''}</p>${window.htmlSedes?window.htmlSedes(d):(d.direccion?`<p class="meta dj-dir">📍 ${esc(d.direccion)} · <a href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Cómo llegar</a></p>`:'')}<p class="ddesc">${esc(d.desc)}</p><p class="meta">${d.creadoPorMod?'Creado por los moderadores':`Registrado por ${esc(d.autor)}${gr?' · '+gr:''}`}</p>${window.accionesDojo?window.accionesDojo(d):''}`;
+  $('#dFicha').innerHTML=`${ph}${d.logo?`<div class="dj-cab"><img class="dj-mini" src="${d.logo}" alt="Logo de ${esc(d.nombre)}"><h3>${esc(d.nombre)}</h3></div>`:`<h3>${esc(d.nombre)}</h3>`}<p class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}${d.pendiente?' · En revisión por los moderadores':''}</p>${window.htmlSedes?window.htmlSedes(d):(d.direccion?`<p class="meta dj-dir">📍 ${esc(d.direccion)} · <a href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Cómo llegar</a></p>`:'')}<p class="ddesc">${esc(d.desc)}</p><p class="meta">${d.creadoPorMod?'Creado por los moderadores':`Registrado por ${esc(d.autor)}${gr?' · '+gr:''}`}</p>${window.accionesDojo?window.accionesDojo(d):''}`;
   G.mapa={lat:d.lat,lon:d.lon};cierraMapa();
   $('#mDojo').hidden=false;fly(d.lon,d.lat,1.5);
 }
@@ -1770,7 +1774,7 @@ pintaPerfil=async function(){
       :`<button type="button" class="btn ${seg?'claro':'rojo'}" data-pf-acc="seguir" aria-pressed="${seg}">${seg?'Siguiendo':'Seguir'}</button><button type="button" class="btn claro" data-pf-acc="mensaje">Mensaje</button>${window.accionesPerfil?window.accionesPerfil(y):''}`}</div>
     <ul class="igp-st"><li>${plural(posts.length,'publicación','publicaciones')}</li><li>${plural(seguidores,'seguidor','seguidores')}</li><li>${plural(seguidos,'seguido','seguidos')}</li></ul>
     <div class="igp-bio">
-      <p class="igp-kj">${kanjiGrado(y.grado)}${y.gradoDesde?`<span class="igp-tg"> · ${tiempoGrado(y)}</span>`:''}</p>
+      <p class="igp-kj">${kanjiGrado(y.grado)}${tiempoGrado(y)?`<span class="igp-tg"> · ${tiempoGrado(y)}</span>`:''}</p>
       ${y.gradoPorTipo?`<p class="igp-por">Grado otorgado por ${esc(y.gradoPorTipo==='federacion'?(y.gradoPor||'la federación'):(y.gradoPor||y.dojo||'su dojo'))}</p>`:''}
       ${nomDojo?(dojo?`<button type="button" class="igp-dojo" data-pf-dojo="${dojo.id}">${esc(nomDojo)}</button>`:`<p><b>${esc(nomDojo)}</b></p>`):''}
       <p>${[PAISES[y.pais],y.edad?y.edad+' años':''].filter(Boolean).join(' · ')}</p>
