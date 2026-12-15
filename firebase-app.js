@@ -324,7 +324,7 @@ async function iniciar() {
   function armaDojos() {
     const m = new Map();
     const conv = (id, d) => ({ id, nombre: d.nombre, desc: d.desc || '', ubic: d.ubic || '', pais: d.pais || '', lon: d.lon, lat: d.lat,
-      autor: (USERS[d.uid] && USERS[d.uid].nombre) || d.autor || '', uid: d.uid, fotos: d.fotos || [], pendiente: d.estado !== 'aprobado', admins: d.admins || [],
+      direccion: d.direccion || '', autor: (USERS[d.uid] && USERS[d.uid].nombre) || d.autor || '', uid: d.uid, fotos: d.fotos || [], pendiente: d.estado !== 'aprobado', admins: d.admins || [],
       t: d.creado && d.creado.toMillis ? d.creado.toMillis() : 0 });
     DOJOS_OK.forEach(({ id, d }) => m.set(id, conv(id, d)));
     DOJOS_MIOS.forEach(({ id, d }) => m.set(id, conv(id, d)));
@@ -353,6 +353,9 @@ async function iniciar() {
     lblCiu.parentNode.insertBefore(w, lblCiu);
     lblCiu.textContent = 'Ciudad';
     e$('#dCiu').placeholder = 'Ej.: Lima';
+    const wd = document.createElement('div');
+    wd.innerHTML = '<label for="dDir">Dirección exacta</label><input id="dDir" maxlength="150" placeholder="Ej.: Av. Arequipa 1234, Miraflores (2.º piso)">';
+    e$('#dCiu').after(wd);
     const nota = document.createElement('p'); nota.className = 'meta';
     nota.textContent = 'Un moderador revisará el dojo antes de que aparezca en el mapa. No puede haber dos dojos con el mismo nombre en el mismo país.';
     e$('#dGuardar').closest('.acc2').before(nota);
@@ -363,8 +366,8 @@ async function iniciar() {
     sel.value = YO.pais || '';
   });
   e$('#dGuardar').onclick = async () => {
-    const nombre = e$('#dNom').value.trim().replace(/\s+/g, ' '), desc = e$('#dDesc').value.trim(), ciudad = e$('#dCiu').value.trim(), pais = e$('#dPais').value;
-    if (!nombre || !desc || !ciudad || !pais) { aviso('Escribe el nombre, la descripción, el país y la ciudad'); return; }
+    const nombre = e$('#dNom').value.trim().replace(/\s+/g, ' '), desc = e$('#dDesc').value.trim(), ciudad = e$('#dCiu').value.trim(), pais = e$('#dPais').value, direccion = e$('#dDir').value.trim();
+    if (!nombre || !desc || !ciudad || !pais || !direccion) { aviso('Escribe el nombre, la descripción, el país, la ciudad y la dirección'); return; }
     if (!G.pin) { aviso('Marca la ubicación en el globo'); return; }
     const clave = claveDojo(nombre);
     if (!clave) { aviso('El nombre del dojo no es válido'); return; }
@@ -378,10 +381,10 @@ async function iniciar() {
       for (const u of adjD) fotos.push(await comprime(u, 800, 0.7));
       if (fotos.reduce((n, f) => n + f.length, 0) > 850000) { aviso('Las fotos pesan demasiado; prueba con menos fotos'); return; }
       await setDoc(doc(db, 'dojos', id), {
-        nombre, clave, pais, ubic: ciudad, desc: desc.slice(0, 600), lon: G.pin[0], lat: G.pin[1], fotos,
+        nombre, clave, pais, ubic: ciudad, direccion: direccion.slice(0, 150), desc: desc.slice(0, 600), lon: G.pin[0], lat: G.pin[1], fotos,
         uid: UID, autor: YO.nombre, estado: 'pendiente', creado: serverTimestamp()
       });
-      cierraReg(true);
+      cierraReg(true); e$('#dDir').value = '';
       aviso('Dojo enviado. Un moderador lo revisará antes de que salga en el mapa.');
     } catch (e) { aviso(e.code === 'permission-denied' ? `Ya existe un dojo llamado «${nombre}» en ${PAISES[pais] || pais}` : msg(e)); }
     finally { btn.disabled = false; }
@@ -460,14 +463,15 @@ async function iniciar() {
       <p><b>Editar ${h(d.nombre)}</b></p>
       <p class="fb-nota">El nombre y el país solo los puede cambiar un moderador.</p>
       <label for="eCiu">Ciudad</label><input id="eCiu" maxlength="60" value="${h(d.ubic)}">
+      <label for="eDir">Dirección exacta</label><input id="eDir" maxlength="150" value="${h(d.direccion || '')}">
       <label for="eDesc">Descripción (horarios, sensei, nivel…)</label><textarea id="eDesc" maxlength="600" style="width:100%;min-height:120px;border:1px solid #BDBBB1;border-radius:6px;padding:10px;font:inherit">${h(d.desc)}</textarea>
       <button type="button" class="btn rojo" id="eOk">Guardar cambios</button><button type="button" class="btn claro" id="eNo">Cancelar</button>
       <p class="fb-err" id="eErr" role="alert"></p>`);
     e$('#eNo').onclick = capaCierra;
     e$('#eOk').onclick = async () => {
-      const ubic = e$('#eCiu').value.trim(), desc = e$('#eDesc').value.trim();
-      if (!ubic || !desc) { e$('#eErr').textContent = 'Escribe la ciudad y la descripción.'; return; }
-      try { await updateDoc(doc(db, 'dojos', d.id), { ubic, desc }); capaCierra(); aviso('Dojo actualizado'); }
+      const ubic = e$('#eCiu').value.trim(), desc = e$('#eDesc').value.trim(), direccion = e$('#eDir').value.trim();
+      if (!ubic || !desc || !direccion) { e$('#eErr').textContent = 'Escribe la ciudad, la dirección y la descripción.'; return; }
+      try { await updateDoc(doc(db, 'dojos', d.id), { ubic, desc, direccion }); capaCierra(); aviso('Dojo actualizado'); }
       catch (e) { e$('#eErr').textContent = msg(e); }
     };
   }
