@@ -111,3 +111,135 @@ export const claveDojo = nombre => nombre.normalize('NFD').replace(/[\u0300-\u03
 
 /* Banderita (imagen) a partir del código de país */
 export const bandera = p => p ? `<img class="flag" src="https://flagcdn.com/20x15/${(p === 'HI' ? 'us' : p).toLowerCase()}.png" alt="" width="20" height="15" loading="lazy">` : '';
+
+/* ============================================================
+   SEDES Y HORARIOS DE UN DOJO
+   Un dojo puede tener varias sedes. Cada sede: nombre, dirección,
+   coordenadas (opcionales) y horarios [{ dias:[1..7], desde, hasta, tipo }].
+   ============================================================ */
+export const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+export const DIAS_LARGOS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+/* Lee coordenadas de un texto: «-12.04, -77.03» o un enlace de Google Maps (…@-12.04,-77.03… o ?q=-12.04,-77.03) */
+export function leeCoordenadas(t) {
+  t = String(t || ''); if (t.includes('@')) t = t.slice(t.indexOf('@'));
+  const m = t.match(/(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/);
+  if (!m) return null;
+  const lat = +m[1], lon = +m[2];
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+}
+
+/* «Lun, Mié y Vie» */
+export function textoDias(dias) {
+  const n = [...(dias || [])].sort((a, b) => a - b).map(d => DIAS[d - 1]).filter(Boolean);
+  return n.length > 1 ? n.slice(0, -1).join(', ') + ' y ' + n[n.length - 1] : (n[0] || '');
+}
+
+/* Sedes de un dojo (los dojos antiguos tienen una sola dirección) */
+export const sedesDe = d => (d.sedes && d.sedes.length) ? d.sedes
+  : [{ nombre: 'Sede principal', direccion: d.direccion || '', lat: d.lat, lon: d.lon, horarios: [] }];
+
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+let cssListo = false;
+function ponCss() {
+  if (cssListo) return; cssListo = true;
+  const st = document.createElement('style');
+  st.textContent = `
+.sd-ed{margin-top:6px}
+.sd{border:1px solid #CFCBC3;border-radius:8px;padding:10px 12px 12px;margin:10px 0;background:#fff;color:#14161C}
+.sd-top{display:flex;align-items:center;gap:8px}
+.sd-top b{flex:1;font-size:.9rem}
+.sd label{display:block;font-size:.8rem;font-weight:600;margin:8px 0 3px}
+.sd input[type=text],.sd input[type=time]{width:100%;min-height:42px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;font:inherit;background:#fff;color:#14161C}
+.sd .sd-ayuda{font-size:.72rem;color:#5E6272;margin-top:3px}
+.sd-hor{border-top:1px dashed #DAD8D0;margin-top:10px;padding-top:8px}
+.sd-h{background:#F6F5F1;border-radius:6px;padding:8px;margin-top:8px}
+.sd-dias{display:flex;gap:4px;flex-wrap:wrap}
+.sd-dias button{min-width:40px;min-height:34px;border:1px solid #BDBBB1;border-radius:6px;background:#fff;color:#14161C;font:600 .78rem/1 inherit;cursor:pointer}
+.sd-dias button[aria-pressed=true]{background:#14161C;color:#fff;border-color:#14161C}
+.sd-hh{display:grid;grid-template-columns:1fr 1fr 1.4fr auto;gap:6px;align-items:end;margin-top:6px}
+.sd-hh label{margin:0 0 3px}
+.sd-x{border:0;background:none;color:#9A2A24;font-weight:700;cursor:pointer;padding:6px;font-size:.8rem}
+.sd-mas{border:1px dashed #9A9AA3;background:none;border-radius:6px;padding:8px 12px;cursor:pointer;font:600 .82rem inherit;color:#14161C;margin-top:8px;width:100%}
+@media(max-width:520px){.sd-hh{grid-template-columns:1fr 1fr}}`;
+  document.head.appendChild(st);
+}
+
+/* Crea el editor dentro de «el». opciones.coordsOpcional(i) → true si la sede i puede ir sin coordenadas.
+   Devuelve { leer() } → { sedes } o { error } */
+export function crearEditorSedes(el, iniciales, opciones = {}) {
+  ponCss();
+  let sedes = (iniciales && iniciales.length ? iniciales : [{ nombre: 'Sede principal', direccion: '', horarios: [] }])
+    .map(s => ({ nombre: s.nombre || '', direccion: s.direccion || '', coord: s.lat != null && s.lon != null ? `${s.lat}, ${s.lon}` : '',
+      horarios: (s.horarios || []).map(h => ({ dias: [...(h.dias || [])], desde: h.desde || '', hasta: h.hasta || '', tipo: h.tipo || '' })) }));
+  const guarda = () => {
+    el.querySelectorAll('[data-s]').forEach(i => { const [k, si, hi] = i.dataset.s.split(':'); const s = sedes[+si];
+      if (hi === undefined) s[k] = i.value; else s.horarios[+hi][k] = i.value; });
+  };
+  const pinta = () => {
+    el.innerHTML = `<div class="sd-ed">${sedes.map((s, si) => `<div class="sd">
+      <div class="sd-top"><b>Sede ${si + 1}</b>${sedes.length > 1 ? `<button type="button" class="sd-x" data-quita-sede="${si}">Quitar sede</button>` : ''}</div>
+      <label>Nombre de la sede</label><input type="text" data-s="nombre:${si}" maxlength="60" value="${esc(s.nombre)}" placeholder="Ej.: Sede Miraflores">
+      <label>Dirección exacta</label><input type="text" data-s="direccion:${si}" maxlength="150" value="${esc(s.direccion)}" placeholder="Ej.: Av. Arequipa 1234, Miraflores (2.º piso)">
+      <label>Ubicación en el mapa${opciones.coordsOpcional && opciones.coordsOpcional(si) ? ' (opcional)' : ''}</label><input type="text" data-s="coord:${si}" value="${esc(s.coord)}" placeholder="Pega aquí el enlace de Google Maps o las coordenadas">
+      <p class="sd-ayuda">${opciones.ayudaCoord ? opciones.ayudaCoord(si) : 'En Google Maps haz clic derecho sobre la sede y pulsa las coordenadas para copiarlas (o copia el enlace de la barra del navegador).'}</p>
+      <div class="sd-hor"><b style="font-size:.85rem">Horarios de práctica</b>
+        ${s.horarios.map((h, hi) => `<div class="sd-h">
+          <div class="sd-dias" role="group" aria-label="Días">${DIAS.map((d, di) => `<button type="button" data-dia="${si}:${hi}:${di + 1}" aria-pressed="${h.dias.includes(di + 1)}" title="${DIAS_LARGOS[di]}">${d}</button>`).join('')}</div>
+          <div class="sd-hh"><div><label>Desde</label><input type="time" data-s="desde:${si}:${hi}" value="${esc(h.desde)}"></div>
+            <div><label>Hasta</label><input type="time" data-s="hasta:${si}:${hi}" value="${esc(h.hasta)}"></div>
+            <div><label>Clase (opcional)</label><input type="text" data-s="tipo:${si}:${hi}" maxlength="40" value="${esc(h.tipo)}" placeholder="Adultos, niños…"></div>
+            <button type="button" class="sd-x" data-quita-hor="${si}:${hi}" aria-label="Quitar horario">✕</button></div></div>`).join('')}
+        <button type="button" class="sd-mas" data-mas-hor="${si}">+ Añadir horario</button></div></div>`).join('')}
+      <button type="button" class="sd-mas" data-mas-sede>+ Añadir otra sede</button></div>`;
+  };
+  el.addEventListener('click', e => {
+    const t = e.target.closest('[data-dia],[data-mas-hor],[data-quita-hor],[data-mas-sede],[data-quita-sede]'); if (!t) return;
+    e.preventDefault(); guarda();
+    const k = t.dataset;
+    if (k.dia) { const [si, hi, d] = k.dia.split(':').map(Number); const l = sedes[si].horarios[hi].dias; const i = l.indexOf(d); i < 0 ? l.push(d) : l.splice(i, 1); }
+    else if (k.masHor !== undefined) sedes[+k.masHor].horarios.push({ dias: [], desde: '', hasta: '', tipo: '' });
+    else if (k.quitaHor) { const [si, hi] = k.quitaHor.split(':').map(Number); sedes[si].horarios.splice(hi, 1); }
+    else if (k.masSede !== undefined) { if (sedes.length >= 10) return; sedes.push({ nombre: '', direccion: '', coord: '', horarios: [] }); }
+    else if (k.quitaSede !== undefined) sedes.splice(+k.quitaSede, 1);
+    pinta();
+  });
+  pinta();
+  return {
+    leer() {
+      guarda();
+      const out = [];
+      for (const [si, s] of sedes.entries()) {
+        const n = `la sede ${si + 1}`;
+        if (!s.direccion.trim()) return { error: `Escribe la dirección de ${n}.` };
+        let c = null;
+        if (s.coord.trim()) { c = leeCoordenadas(s.coord); if (!c) return { error: `No entiendo la ubicación de ${n}. Pega el enlace de Google Maps o «latitud, longitud».` }; }
+        else if (!(opciones.coordsOpcional && opciones.coordsOpcional(si))) return { error: `Falta la ubicación en el mapa de ${n}.` };
+        const horarios = [];
+        for (const h of s.horarios) {
+          if (!h.dias.length && !h.desde && !h.hasta && !h.tipo) continue;
+          if (!h.dias.length) return { error: `Elige los días de un horario de ${n}.` };
+          if (!/^\d{2}:\d{2}$/.test(h.desde) || !/^\d{2}:\d{2}$/.test(h.hasta) || h.desde >= h.hasta) return { error: `Revisa las horas de un horario de ${n} (la hora de inicio debe ser antes que la de fin).` };
+          horarios.push({ dias: [...h.dias].sort((a, b) => a - b), desde: h.desde, hasta: h.hasta, tipo: h.tipo.trim().slice(0, 40) });
+        }
+        out.push({ nombre: (s.nombre.trim() || (si ? 'Sede ' + (si + 1) : 'Sede principal')).slice(0, 60), direccion: s.direccion.trim().slice(0, 150),
+          ...(c ? { lat: c.lat, lon: c.lon } : {}), horarios: horarios.slice(0, 20) });
+      }
+      return { sedes: out };
+    }
+  };
+}
+
+/* Ficha: sedes con dirección, «Cómo llegar» y horarios (HTML) */
+export function htmlSedes(d) {
+  const ss = sedesDe(d).filter(s => s.direccion || (s.horarios || []).length);
+  if (!ss.length) return '';
+  return `<div class="dj-sedes">${ss.map(s => {
+    const dest = s.lat != null ? `${s.lat},${s.lon}` : encodeURIComponent(s.direccion);
+    return `<div class="dj-sede"><b>${esc(s.nombre)}</b>
+      ${s.direccion ? `<p class="meta">📍 ${esc(s.direccion)} · <a href="https://www.google.com/maps/dir/?api=1&destination=${dest}" target="_blank" rel="noopener">Cómo llegar</a></p>` : ''}
+      ${(s.horarios || []).length ? `<ul class="dj-hor">${s.horarios.map(h => `<li><span>${esc(textoDias(h.dias))}</span> <b>${esc(h.desde)}–${esc(h.hasta)}</b>${h.tipo ? ` · ${esc(h.tipo)}` : ''}</li>`).join('')}</ul>` : '<p class="meta">Horarios: consultar con el dojo</p>'}
+    </div>`;
+  }).join('')}</div>`;
+}
