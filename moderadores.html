@@ -79,7 +79,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
   let parar = [], TAB = 'pendiente', UID = null, YO_NOMBRE = 'Moderador', edCrear = null, edLogo = null, EDIT = null, VOLVER = 'aprobado';
   const FOTOS = new Map();
   const DATOS = { pendiente: [], aprobado: [], solicitudes: [], perfiles: [] };
-  const GRADOS = ['6º kyu','5º kyu','4º kyu','3º kyu','2º kyu','1º kyu','1º dan','2º dan','3º dan','4º dan','5º dan','6º dan','7º dan','8º dan'];
+  const GRADOS = ['Shoshinsha','6º kyu','5º kyu','4º kyu','3º kyu','2º kyu','1º kyu','1º dan','2º dan','3º dan','4º dan','5º dan','6º dan','7º dan','8º dan'];
   const paisesOpc = sel => '<option value="">Elige el país…</option>' + Object.entries(NOMBRES_PAIS).sort((a, b) => a[1].localeCompare(b[1], 'es'))
     .map(([k, n]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${h(n)}</option>`).join('');
 
