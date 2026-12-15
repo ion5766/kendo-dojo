@@ -359,3 +359,44 @@ export function htmlSedes(d) {
     </div>`;
   }).join('')}</div>`;
 }
+
+/* ---------- Selector de dojo para los perfiles ----------
+   Muestra los dojos aprobados del país elegido, más «Mi dojo no está en la lista» (escribirlo)
+   y «Sin dojo». lista() devuelve [{ id, nombre, pais }] con los dojos aprobados. */
+export function crearSelectorDojo(el, { lista, pais, nombre = '', id = '', estilo = '' }) {
+  const st = estilo ? ` style="${estilo}"` : '';
+  el.innerHTML = `<select data-dsel aria-label="Dojo"${st}></select>
+    <div data-dotro hidden><label>Nombre de tu dojo</label><input data-dtxt maxlength="80"${st}>
+    <p class="nota fb-nota">Si tu dojo aún no está en el mapa, regístralo en la sección Dojos y luego aparecerá aquí.</p></div>`;
+  const sel = el.querySelector('[data-dsel]'), otro = el.querySelector('[data-dotro]'), txt = el.querySelector('[data-dtxt]');
+  let p = pais;
+  const deP = () => (lista() || []).filter(d => d.pais === p).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const pinta = (val) => {
+    const l = deP();
+    sel.innerHTML = `<option value="">${l.length ? 'Elige tu dojo…' : 'Aún no hay dojos registrados en este país'}</option>`
+      + l.map(d => `<option value="${esc(d.id)}">${esc(d.nombre)}</option>`).join('')
+      + '<option value="__otro">Mi dojo no está en la lista</option><option value="__sin">Sin dojo / entreno por mi cuenta</option>';
+    sel.value = val && [...sel.options].some(o => o.value === val) ? val : '';
+    otro.hidden = sel.value !== '__otro';
+  };
+  const inicial = () => {
+    if (!nombre && !id) return '';
+    const l = deP(), k = claveDojo(nombre || '');
+    const d = l.find(x => x.id === id) || (k && l.find(x => claveDojo(x.nombre) === k));
+    if (d) return d.id;
+    txt.value = nombre; return nombre ? '__otro' : '';
+  };
+  pinta(inicial());
+  sel.onchange = () => { otro.hidden = sel.value !== '__otro'; if (!otro.hidden) txt.focus(); };
+  return {
+    setPais(np) { if (np === p) return; const t = txt.value; p = np; pinta(t ? '__otro' : ''); },
+    refresca() { pinta(sel.value); },
+    leer() {
+      const v = sel.value;
+      if (v === '__otro') return { dojo: txt.value.trim().replace(/\s+/g, ' ').slice(0, 80), dojoId: '' };
+      if (!v || v === '__sin') return { dojo: '', dojoId: '' };
+      const d = deP().find(x => x.id === v);
+      return { dojo: d ? d.nombre : '', dojoId: d ? d.id : '' };
+    }
+  };
+}
