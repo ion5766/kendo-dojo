@@ -60,7 +60,8 @@ main{max-width:980px;margin:0 auto;padding:24px}
 
 <script type="module">
 import { firebaseConfig } from './firebase-config.js';
-import { NOMBRES_PAIS, bandera, claveDojo, crearEditorSedes, htmlSedes } from './datos-kendo.js';
+import { NOMBRES_PAIS, bandera, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes } from './datos-kendo.js';
+activaVisor();
 const CDN = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const $ = s => document.querySelector(s);
 const h = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -75,7 +76,8 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
   const [{ initializeApp }, A, F] = await Promise.all([import(CDN + 'firebase-app.js'), import(CDN + 'firebase-auth.js'), import(CDN + 'firebase-firestore.js')]);
   const app = initializeApp(firebaseConfig), auth = A.getAuth(app), db = F.getFirestore(app);
   const { doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, deleteField, writeBatch, collection, query, where, onSnapshot, serverTimestamp } = F;
-  let parar = [], TAB = 'pendiente', UID = null, YO_NOMBRE = 'Moderador', edCrear = null;
+  let parar = [], TAB = 'pendiente', UID = null, YO_NOMBRE = 'Moderador', edCrear = null, edLogo = null, EDIT = null, VOLVER = 'aprobado';
+  const FOTOS = new Map();
   const DATOS = { pendiente: [], aprobado: [], solicitudes: [], perfiles: [] };
   const GRADOS = ['6º kyu','5º kyu','4º kyu','3º kyu','2º kyu','1º kyu','1º dan','2º dan','3º dan','4º dan','5º dan','6º dan','7º dan','8º dan'];
   const paisesOpc = sel => '<option value="">Elige el país…</option>' + Object.entries(NOMBRES_PAIS).sort((a, b) => a[1].localeCompare(b[1], 'es'))
@@ -110,8 +112,8 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
   const tarjetaDojo = ({ id, d }) => {
     const todos = [...DATOS.pendiente, ...DATOS.aprobado];
     const parecidos = todos.filter(x => x.id !== id && x.d.clave === d.clave);
-    return `<article class="dj">
-      <div class="fotos">${(d.fotos || []).length ? d.fotos.map(u => `<img src="${u}" alt="">`).join('') : '<span class="sinfoto" aria-hidden="true">道場</span>'}</div>
+    return `<article class="dj" data-dojo="${h(id)}">
+      <div class="fotos">${d.logo ? `<img src="${d.logo}" alt="Logo" style="object-fit:contain;background:#fff" data-visor>` : ''}${(d.fotos || []).map(u => `<img src="${u}" alt="" data-visor>`).join('')}${!d.logo && !(d.fotos || []).length ? '<span class="sinfoto" aria-hidden="true">道場</span>' : ''}</div>
       <div><h3>${h(d.nombre)}</h3>
         <p class="meta">${bandera(d.pais)}${h(d.ubic)}, ${h(pais(d.pais))} · <a href="https://www.google.com/maps?q=${d.lat},${d.lon}" target="_blank" rel="noopener" style="color:#F2B8BD">ver ubicación</a></p>
         <div class="sedes-mod">${htmlSedes(d)}</div>
@@ -120,8 +122,8 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
         ${parecidos.length ? `<p class="dup">También hay un dojo con este nombre en: ${parecidos.map(x => bandera(x.d.pais) + h(pais(x.d.pais))).join(', ')} (permitido, es otro país)</p>` : ''}
         <p class="desc">${h(d.desc)}</p>
         <div class="acc">${d.estado === 'pendiente'
-          ? `<button type="button" class="btn rojo" data-ok="${h(id)}">Aprobar y publicar en el mapa</button><button type="button" class="btn" data-no="${h(id)}">Rechazar</button>`
-          : `<button type="button" class="btn" data-ocultar="${h(id)}">Quitar del mapa</button>${(d.admins || []).length ? `<button type="button" class="btn" data-sinadmin="${h(id)}">Quitar administradores</button>` : ''}<button type="button" class="btn" data-no="${h(id)}">Eliminar</button>`}</div>
+          ? `<button type="button" class="btn rojo" data-ok="${h(id)}">Aprobar y publicar en el mapa</button><button type="button" class="btn" data-editar="${h(id)}">Editar</button><button type="button" class="btn" data-no="${h(id)}">Rechazar</button>`
+          : `<button type="button" class="btn" data-editar="${h(id)}">Editar</button><button type="button" class="btn" data-ocultar="${h(id)}">Quitar del mapa</button>${(d.admins || []).length ? `<button type="button" class="btn" data-sinadmin="${h(id)}">Quitar administradores</button>` : ''}<button type="button" class="btn" data-no="${h(id)}">Eliminar</button>`}</div>
       </div></article>`;
   };
 
@@ -143,16 +145,20 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
       </div></article>`;
   };
 
-  function vistaCrearDojo() {
-    return `<div class="caja" style="margin:0;max-width:560px">
-      <h2>Crear dojo</h2><p class="nota">Se publica en el mapa al instante. Luego un sensei puede pedir administrarlo.</p>
+  function vistaCrearDojo(e) {
+    const d = e ? e.d : null;
+    return `<div class="caja" style="margin:0;max-width:600px">
+      ${d ? `<h2>Editar ${h(d.nombre)}</h2><p class="nota">${bandera(d.pais)}${h(pais(d.pais))}. El nombre y el país no se pueden cambiar.</p>`
+        : `<h2>Crear dojo</h2><p class="nota">Se publica en el mapa al instante. Luego un sensei puede pedir administrarlo.</p>
       <label for="cNom">Nombre del dojo</label><input id="cNom" maxlength="60">
-      <label for="cPais">País</label><select id="cPais" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${paisesOpc('PE')}</select>
-      <label for="cCiu">Ciudad</label><input id="cCiu" maxlength="60">
-      <label>Sedes y horarios</label><div id="cSedes"></div>
-      <label for="cDesc">Descripción</label><textarea id="cDesc" maxlength="600" style="width:100%;min-height:100px;border:1px solid #BDBBB1;border-radius:6px;padding:10px;font:inherit"></textarea>
-      <button type="button" class="btn rojo" id="cOk">Crear dojo</button><p class="err" id="cErr"></p></div>`;
+      <label for="cPais">País</label><select id="cPais" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${paisesOpc('PE')}</select>`}
+      <label for="cCiu">Ciudad</label><input id="cCiu" maxlength="60" value="${h(d ? d.ubic : '')}">
+      <label>Logo del dojo</label><div id="cLogo"></div>
+      <label>Sedes, fotos y horarios</label><div id="cSedes"><p class="nota">Cargando…</p></div>
+      <label for="cDesc">Descripción</label><textarea id="cDesc" maxlength="600" style="width:100%;min-height:100px;border:1px solid #BDBBB1;border-radius:6px;padding:10px;font:inherit">${h(d ? d.desc : '')}</textarea>
+      <button type="button" class="btn rojo" id="cOk">${d ? 'Guardar cambios' : 'Crear dojo'}</button>${d ? '<button type="button" class="btn claro" id="cNo">Cancelar</button>' : ''}<p class="err" id="cErr"></p></div>`;
   }
+  async function cargaFotos(id) { if (!FOTOS.has(id)) FOTOS.set(id, await cargaFotosDojo(F, db, id)); return FOTOS.get(id); }
   function vistaPerfiles() {
     const l = DATOS.perfiles;
     return `<div class="caja" style="margin:0 0 20px;max-width:560px">
@@ -176,13 +182,20 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
     if (TAB === 'pendiente' || TAB === 'aprobado') cuerpo = DATOS[TAB].length ? DATOS[TAB].map(tarjetaDojo).join('') : `<p class="vacio">${TAB === 'pendiente' ? 'No hay dojos esperando aprobación.' : 'Aún no hay dojos aprobados.'}</p>`;
     else if (TAB === 'solicitudes') cuerpo = DATOS.solicitudes.length ? DATOS.solicitudes.map(tarjetaSol).join('') : '<p class="vacio">No hay solicitudes pendientes.</p>';
     else if (TAB === 'crear') cuerpo = vistaCrearDojo();
+    else if (TAB === 'editar') cuerpo = vistaCrearDojo(EDIT);
     else cuerpo = vistaPerfiles();
     main.innerHTML = `<div class="tabs" role="tablist">${tabs.map(([k, n, c]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${TAB === k}">${n}${c != null ? `<b>${c}</b>` : ''}</button>`).join('')}</div><div class="lista">${cuerpo}</div>`;
-    if (TAB === 'crear') { edCrear = crearEditorSedes($('#cSedes'), null); $('#cOk').onclick = crearDojo; }
+    if (TAB === 'crear') { edLogo = crearEditorLogo($('#cLogo'), ''); $('#cSedes').innerHTML = ''; edCrear = crearEditorSedes($('#cSedes'), null); $('#cOk').onclick = crearDojo; }
+    if (TAB === 'editar') {
+      const { id, d } = EDIT; edLogo = crearEditorLogo($('#cLogo'), d.logo); edCrear = null;
+      cargaFotos(id).catch(() => []).then(fotos => { if (TAB !== 'editar' || !$('#cSedes')) return; $('#cSedes').innerHTML = ''; edCrear = crearEditorSedes($('#cSedes'), sedesDe(d), { fotos }); });
+      $('#cOk').onclick = guardarEdicion; $('#cNo').onclick = () => { TAB = VOLVER; pinta(); };
+    }
+    if (TAB === 'pendiente' || TAB === 'aprobado') main.querySelectorAll('[data-dojo]').forEach(a => cargaFotos(a.dataset.dojo).then(f => pintaFotosSedes(a, f)).catch(() => {}));
     if (TAB === 'perfiles') $('#uOk').onclick = crearPerfil;
   }
   /* No repintar formularios mientras se escribe */
-  const refresca = () => { if (TAB !== 'crear' && !(TAB === 'perfiles' && document.activeElement && document.activeElement.closest('.caja'))) pinta(); else { const b = document.querySelector('[data-tab="perfiles"] b'); if (b) b.textContent = DATOS.perfiles.length; } };
+  const refresca = () => { if (TAB !== 'crear' && TAB !== 'editar' && !(TAB === 'perfiles' && document.activeElement && document.activeElement.closest('.caja'))) pinta(); else { const b = document.querySelector('[data-tab="perfiles"] b'); if (b) b.textContent = DATOS.perfiles.length; } };
 
   async function crearDojo() {
     const err = t => { $('#cErr').textContent = t; };
@@ -194,9 +207,32 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
     $('#cOk').disabled = true;
     try {
       if ((await getDoc(doc(db, 'dojos', id))).exists()) { $('#cOk').disabled = false; return err(`Ya existe un dojo llamado «${nombre}» en ${pais(p)}.`); }
-      await setDoc(doc(db, 'dojos', id), { nombre, clave, pais: p, ubic, direccion, sedes, desc, lat, lon, fotos: [], admins: [], uid: UID, autor: YO_NOMBRE, estado: 'aprobado', creado: serverTimestamp() });
+      const logo = await edLogo.leer();
+      await setDoc(doc(db, 'dojos', id), { nombre, clave, pais: p, ubic, direccion, sedes, desc, lat, lon, fotos: [], admins: [], uid: UID, autor: YO_NOMBRE, estado: 'aprobado', creado: serverTimestamp(), ...(logo ? { logo } : {}) });
+      await guardaFotosDojo(F, db, id, r.fotos); FOTOS.delete(id);
       aviso('Dojo creado y publicado en el mapa'); TAB = 'aprobado'; pinta();
     } catch (e) { $('#cOk').disabled = false; err('No se pudo: ' + (e.code || e.message)); }
+  }
+  async function guardarEdicion() {
+    const err = t => { $('#cErr').textContent = t; };
+    if (!edCrear) return;
+    const { id } = EDIT, ubic = $('#cCiu').value.trim(), desc = $('#cDesc').value.trim();
+    if (!ubic || !desc) return err('Completa ciudad y descripción.');
+    const r = edCrear.leer(); if (r.error) return err(r.error);
+    const s0 = r.sedes[0], cambios = { ubic, desc, sedes: r.sedes, direccion: s0.direccion };
+    if (s0.lat != null) { cambios.lat = s0.lat; cambios.lon = s0.lon; }
+    $('#cOk').disabled = true;
+    try {
+      const logo = await edLogo.leer(); if (logo !== undefined) cambios.logo = logo;
+      await updateDoc(doc(db, 'dojos', id), cambios);
+      await guardaFotosDojo(F, db, id, r.fotos); FOTOS.delete(id);
+      aviso('Dojo actualizado'); TAB = VOLVER; pinta();
+    } catch (e) { $('#cOk').disabled = false; err('No se pudo: ' + (e.code || e.message)); }
+  }
+  /* Borra un dojo y sus fotos */
+  async function borraDojo(id) {
+    try { for (const f of await cargaFotosDojo(F, db, id)) await deleteDoc(doc(db, 'dojos', id, 'fotos', f.id)); } catch (e) {}
+    FOTOS.delete(id); await deleteDoc(doc(db, 'dojos', id));
   }
   async function crearPerfil() {
     const err = t => { $('#uErr').textContent = t; };
@@ -236,13 +272,14 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
     const v = e.target.closest('[data-verdoc]');
     if (v) { e.preventDefault(); const s = DATOS.solicitudes.find(x => x.id === v.dataset.verdoc);
       const w = window.open('', '_blank'); if (w && s) w.document.write(`<title>Documento</title><body style="margin:0;background:#111"><img src="${s.d.docFoto}" style="max-width:100%;display:block;margin:auto">`); return; }
-    const b = e.target.closest('[data-ok],[data-no],[data-ocultar],[data-sinadmin],[data-solok],[data-solno],[data-solborrafoto],[data-borraperfil]'); if (!b) return;
+    const b = e.target.closest('[data-ok],[data-no],[data-editar],[data-ocultar],[data-sinadmin],[data-solok],[data-solno],[data-solborrafoto],[data-borraperfil]'); if (!b) return;
     const k = b.dataset; b.disabled = true;
     try {
       if (k.ok) { await updateDoc(doc(db, 'dojos', k.ok), { estado: 'aprobado', revisadoPor: UID, revisado: serverTimestamp() }); aviso('Dojo aprobado: ya aparece en el mapa'); }
       else if (k.ocultar) { await updateDoc(doc(db, 'dojos', k.ocultar), { estado: 'pendiente', revisadoPor: UID, revisado: serverTimestamp() }); aviso('Dojo quitado del mapa (vuelve a «Por aprobar»)'); }
       else if (k.sinadmin) { if (confirm('¿Quitar los permisos a todos los administradores de este dojo?')) { await updateDoc(doc(db, 'dojos', k.sinadmin), { admins: [] }); aviso('Administradores quitados'); } else b.disabled = false; }
-      else if (k.no) { if (confirm('¿Seguro? El dojo se borrará.')) { await deleteDoc(doc(db, 'dojos', k.no)); aviso('Dojo eliminado'); } else b.disabled = false; }
+      else if (k.no) { if (confirm('¿Seguro? El dojo se borrará.')) { await borraDojo(k.no); aviso('Dojo eliminado'); } else b.disabled = false; }
+      else if (k.editar) { const e = [...DATOS.pendiente, ...DATOS.aprobado].find(x => x.id === k.editar); if (e) { VOLVER = TAB; EDIT = e; TAB = 'editar'; pinta(); scrollTo(0, 0); } }
       else if (k.solok) { if (confirm('¿Ya verificaste la identidad de esta persona? Se le dará el control.')) { await resolverSolicitud(k.solok, true); aviso('Solicitud aprobada'); } else b.disabled = false; }
       else if (k.solno) { if (confirm('¿Rechazar esta solicitud?')) { await resolverSolicitud(k.solno, false); aviso('Solicitud rechazada'); } else b.disabled = false; }
       else if (k.solborrafoto) { await updateDoc(doc(db, 'solicitudes', k.solborrafoto), { docFoto: deleteField() }); aviso('Foto del documento borrada'); }
