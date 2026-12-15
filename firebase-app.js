@@ -16,6 +16,8 @@ const CDN = `https://www.gstatic.com/firebasejs/${V}/`;
 
 /* ---------- utilidades de la app original (ya existen como globales) ---------- */
 const GRADOS = ['6º kyu','5º kyu','4º kyu','3º kyu','2º kyu','1º kyu','1º dan','2º dan','3º dan','4º dan','5º dan','6º dan','7º dan','8º dan'];
+/* Sugerencia: hasta 2º kyu suele examinar el dojo; desde 1º kyu, la federación */
+const porDefecto = g => (/kyu/.test(g) && parseInt(g) >= 2) ? 'dojo' : 'federacion';
 const e$ = s => document.querySelector(s);
 const h = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -134,6 +136,9 @@ async function iniciar() {
         <div><label for="pfGrado">Grado</label><select id="pfGrado">${op(GRADOS.map(g => [g, g]), d.grado || '6º kyu')}</select></div>
       </div>
       <label for="pfDojo">Dojo</label><input id="pfDojo" maxlength="80" value="${h(d.dojo || '')}">
+      <label for="pfPor">¿Quién te otorgó el grado?</label><select id="pfPor">${op([['dojo', 'Mi dojo (examen interno)'], ['federacion', 'La federación']], d.gradoPorTipo || porDefecto(d.grado || '6º kyu'))}</select>
+      <div id="pfFedW"><label for="pfFed">Nombre de la federación</label><input id="pfFed" maxlength="80" placeholder="Ej.: Federación Peruana de Kendo" value="${h(d.gradoPorTipo === 'federacion' ? (d.gradoPor || '') : '')}"></div>
+      <p class="fb-nota">Ejemplo: en muchos dojos se examina hasta 2º kyu y los grados siguientes los otorga la federación.</p>
       <div class="fb-dos">
         <div><label for="pfGD">Grado obtenido en</label><input id="pfGD" type="month" value="${h(d.gradoDesde || '')}"></div>
         <div><label for="pfDesde">Practica desde (año)</label><input id="pfDesde" type="number" min="1950" max="2100" value="${h(d.desde || '')}"></div>
@@ -142,6 +147,11 @@ async function iniciar() {
       <button type="button" class="btn rojo" id="pfOk">${editar ? 'Guardar cambios' : 'Entrar a la comunidad'}</button>
       ${editar ? '<button type="button" class="btn claro" id="pfNo">Cancelar</button>' : '<button type="button" class="fb-lnk" id="pfSalir">Usar otra cuenta</button>'}
       <p class="fb-err" id="pfErr" role="alert"></p>`);
+    let porTocado = !!d.gradoPorTipo;
+    const verFed = () => { e$('#pfFedW').hidden = e$('#pfPor').value !== 'federacion'; };
+    e$('#pfPor').onchange = () => { porTocado = true; verFed(); };
+    e$('#pfGrado').onchange = () => { if (!porTocado) { e$('#pfPor').value = porDefecto(e$('#pfGrado').value); verFed(); } };
+    verFed();
     if (e$('#pfNo')) e$('#pfNo').onclick = capaCierra;
     if (e$('#pfSalir')) e$('#pfSalir').onclick = () => A.signOut(auth);
     e$('#pfOk').onclick = async () => {
@@ -150,7 +160,9 @@ async function iniciar() {
       const campos = {
         nombre, pais: e$('#pfPais').value, grado: e$('#pfGrado').value, dojo: e$('#pfDojo').value.trim(),
         gradoDesde: e$('#pfGD').value || '', desde: e$('#pfDesde').value ? String(e$('#pfDesde').value) : '',
-        edad: Number(e$('#pfEdad').value) || 0
+        edad: Number(e$('#pfEdad').value) || 0,
+        gradoPorTipo: e$('#pfPor').value,
+        gradoPor: e$('#pfPor').value === 'federacion' ? e$('#pfFed').value.trim() : ''
       };
       e$('#pfOk').disabled = true;
       try {
@@ -167,7 +179,8 @@ async function iniciar() {
     Object.assign(YO, {
       id: 'yo', uid: UID, nombre: d.nombre || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '',
       grado: d.grado || '6º kyu', gradoDesde: d.gradoDesde || '', desde: d.desde || '',
-      edad: Number(d.edad) || 0, pts: Number(d.pts) || 0, combates: Number(d.combates) || 0, logros: d.logros || []
+      edad: Number(d.edad) || 0, pts: Number(d.pts) || 0, combates: Number(d.combates) || 0, logros: d.logros || [],
+      gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || ''
     });
     USERS[UID] = YO;
     const me = e$('#sbMe');
@@ -208,7 +221,8 @@ async function iniciar() {
         if (s.id === UID) { aplicaYo(d); return; }
         const j = { id: s.id, uid: s.id, nombre: d.nombre || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', grado: d.grado || '6º kyu',
           gradoDesde: d.gradoDesde || '', desde: d.desde || '', edad: Number(d.edad) || 0, pts: Number(d.pts) || 0,
-          combates: Number(d.combates) || 0, logros: d.logros || [] };
+          combates: Number(d.combates) || 0, logros: d.logros || [],
+          gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '' };
         USERS[s.id] = j; otros.push(j);
       });
       JUGADORES.splice(0, JUGADORES.length, ...otros, YO);
