@@ -196,7 +196,7 @@ async function iniciar() {
         <select id="pfDesde" aria-label="Año en que empezaste">${op([['', 'Año…'], ...ANIOS.map(a => [a, a])], dsA || '')}</select>
       </div>
       <p class="fb-nota" id="pfDesdeN">Si no te acuerdas, elige una fecha aproximada.</p>
-      <label for="pfEdad">Edad (opcional)</label><input id="pfEdad" type="number" min="5" max="110" value="${h(d.edad || '')}">
+      <label for="pfEdad">Edad</label><input id="pfEdad" type="number" inputmode="numeric" min="5" max="110" required value="${h(d.edad || '')}">
       <button type="button" class="btn rojo" id="pfOk">${editar ? 'Guardar cambios' : 'Entrar a la comunidad'}</button>
       ${editar ? '<button type="button" class="btn claro" id="pfNo">Cancelar</button>' : '<button type="button" class="fb-lnk" id="pfSalir">Usar otra cuenta</button>'}
       <div id="pfSimil"></div>
@@ -222,6 +222,8 @@ async function iniciar() {
     e$('#pfOk').onclick = async () => {
       const nombre = nombreBonito(e$('#pfNom').value);
       if (!nombreCompletoOk(nombre)) { e$('#pfErr').textContent = 'Escribe tu nombre completo: al menos un nombre y un apellido (por ejemplo, Nayeli López). Así los moderadores pueden distinguir a dos personas con el mismo nombre.'; e$('#pfNom').focus(); return; }
+      const edad = parseInt(e$('#pfEdad').value, 10);
+      if (!(edad >= 5 && edad <= 110)) { e$('#pfErr').textContent = 'Escribe tu edad (entre 5 y 110 años).'; e$('#pfEdad').focus(); return; }
       const sho = e$('#pfGrado').value === SHO;
       if (sho && !(e$('#pfDesde').value && e$('#pfDesdeM').value)) { e$('#pfErr').textContent = 'Como Shoshinsha, elige el mes y el año en que empezaste kendo (aproximado está bien). Así se ordena quién lleva más tiempo.'; return; }
       if (e$('#pfDesdeM').value && !e$('#pfDesde').value) { e$('#pfErr').textContent = 'Elige también el año en que empezaste kendo.'; return; }
@@ -229,7 +231,7 @@ async function iniciar() {
       const campos = {
         nombre, pais: e$('#pfPais').value, grado: e$('#pfGrado').value, ...selDojo.leer(),
         gradoDesde: !sho && e$('#pfGDa').value && e$('#pfGDm').value ? e$('#pfGDa').value + '-' + e$('#pfGDm').value : '', desde: e$('#pfDesde').value ? e$('#pfDesde').value + (e$('#pfDesdeM').value ? '-' + e$('#pfDesdeM').value : '') : '',
-        edad: Number(e$('#pfEdad').value) || 0,
+        edad,
         gradoPorTipo: sho ? '' : e$('#pfPor').value,
         gradoPor: sho || e$('#pfPor').value !== 'federacion' ? '' : (e$('#pfFedSel').value === '__otra' ? e$('#pfFed').value.trim() : e$('#pfFedSel').value)
       };
