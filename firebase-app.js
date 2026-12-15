@@ -168,7 +168,7 @@ async function iniciar() {
       <label for="pfNom">Nombre y apellido</label><input id="pfNom" maxlength="60" value="${h(d.nombre || (user && user.displayName) || '')}">
       <div class="fb-dos">
         <div><label for="pfPais">País</label><select id="pfPais">${op(paisesOrden(), d.pais || 'PE')}</select></div>
-        <div><label for="pfGrado">Grado</label><select id="pfGrado">${op(GRADOS.map(g => [g, g === SHO ? 'Shoshinsha (sin grado)' : g]), d.grado || '6º kyu')}</select></div>
+        <div><label for="pfGrado">Grado</label><select id="pfGrado">${op(GRADOS.map(g => [g, g === SHO ? 'Shoshinsha (no tengo grado)' : g]), d.grado || '6º kyu')}</select></div>
       </div>
       <label>Dojo</label><div id="pfDojoW"></div>
       <p class="fb-nota" id="pfShoN">Shoshinsha es para quienes aún no tienen grado. En Kendokas se ordenan por quién empezó kendo hace más tiempo.</p>
