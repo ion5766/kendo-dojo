@@ -51,6 +51,7 @@ main{max-width:980px;margin:0 auto;padding:24px}
 .sedes-mod .dj-sede{border-top:1px solid #2A2A2E;padding:6px 0;font-size:.88rem}.sedes-mod a{color:#F2B8BD}.dj-hor{list-style:none;margin:2px 0 0;padding:0}
 .caja .sd{color:#14161C}
 .dup{color:#F2B8BD;font-size:.8rem;margin-top:4px}
+  .dos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 </style>
 </head>
 <body>
@@ -160,6 +161,10 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
       <button type="button" class="btn rojo" id="cOk">${d ? 'Guardar cambios' : 'Crear dojo'}</button>${d ? '<button type="button" class="btn claro" id="cNo">Cancelar</button>' : ''}<p class="err" id="cErr"></p></div>`;
   }
   async function cargaFotos(id) { if (!FOTOS.has(id)) FOTOS.set(id, await cargaFotosDojo(F, db, id)); return FOTOS.get(id); }
+  const SEL = 'width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff';
+  const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const mesesOpc = () => '<option value="">Mes…</option>' + MESES.map((m, i) => `<option value="${String(i + 1).padStart(2, '0')}">${m}</option>`).join('');
+  const aniosOpc = () => { const y = new Date().getFullYear(); return '<option value="">Año…</option>' + Array.from({ length: y - 1949 }, (_, i) => `<option>${y - i}</option>`).join(''); };
   function vistaPerfiles() {
     const l = DATOS.perfiles;
     return `<div class="caja" style="margin:0 0 20px;max-width:560px">
@@ -168,7 +173,12 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
       <label for="uPais">País</label><select id="uPais" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${paisesOpc('PE')}</select>
       <label for="uGrado">Grado</label><select id="uGrado" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${GRADOS.map(g => `<option value="${g}">${g === 'Shoshinsha' ? 'Shoshinsha (no tengo grado)' : g}</option>`).join('')}</select>
       <label>Dojo</label><div id="uDojoW"></div>
-      <label for="uGD">Grado obtenido en (opcional, AAAA-MM)</label><input id="uGD" placeholder="Ej.: 2019-11" maxlength="7">
+      <p class="nota" id="uShoN" hidden>Shoshinsha: sin grado. En Kendokas se ordena por quién empezó kendo hace más tiempo.</p>
+      <div id="uGDW"><label for="uGDm">¿Cuándo obtuvo su grado actual? (opcional)</label>
+      <div class="dos"><select id="uGDm" aria-label="Mes" style="${SEL}">${mesesOpc()}</select><select id="uGDa" aria-label="Año" style="${SEL}">${aniosOpc()}</select></div></div>
+      <label for="uDSm">¿Cuándo empezó kendo? <span id="uDSo">(opcional)</span></label>
+      <div class="dos"><select id="uDSm" aria-label="Mes en que empezó" style="${SEL}">${mesesOpc()}</select><select id="uDSa" aria-label="Año en que empezó" style="${SEL}">${aniosOpc()}</select></div>
+      <p class="nota">Si no se sabe con exactitud, una fecha aproximada está bien.</p>
       <button type="button" class="btn rojo" id="uOk">Crear perfil</button><p class="err" id="uErr"></p></div>
       <h3 style="margin-bottom:10px">Perfiles sin reclamar (${l.length})</h3>
       <div class="lista">${l.length ? l.map(({ id, d }) => `<article class="dj" style="grid-template-columns:1fr"><div><h3>${h(d.nombre)}</h3>
@@ -197,6 +207,8 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
       const est = 'width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff';
       selDojo = crearSelectorDojo($('#uDojoW'), { lista: () => DATOS.aprobado.map(({ id, d }) => ({ id, nombre: d.nombre, pais: d.pais })), pais: $('#uPais').value, estilo: est });
       $('#uPais').onchange = () => selDojo.setPais($('#uPais').value);
+      const verSho = () => { const s = $('#uGrado').value === 'Shoshinsha'; $('#uGDW').hidden = s; $('#uShoN').hidden = !s; $('#uDSo').textContent = s ? '' : '(opcional)'; };
+      $('#uGrado').onchange = verSho; verSho();
       $('#uOk').onclick = crearPerfil;
     }
   }
@@ -243,12 +255,16 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
   }
   async function crearPerfil() {
     const err = t => { $('#uErr').textContent = t; };
-    const nombre = $('#uNom').value.trim().replace(/\s+/g, ' '), p = $('#uPais').value, gd = $('#uGD').value.trim();
+    const nombre = $('#uNom').value.trim().replace(/\s+/g, ' '), p = $('#uPais').value, sho = $('#uGrado').value === 'Shoshinsha';
     if (nombre.length < 3 || !p) return err('Escribe el nombre y elige el país.');
-    if (gd && !/^\d{4}-(0[1-9]|1[0-2])$/.test(gd)) return err('La fecha del grado debe ser AAAA-MM, por ejemplo 2019-11.');
+    const gm = $('#uGDm').value, ga = $('#uGDa').value, dm = $('#uDSm').value, da = $('#uDSa').value;
+    if (!sho && !!gm !== !!ga) return err('Elige el mes y el año del grado (o deja los dos vacíos).');
+    if (sho && !(dm && da)) return err('Para Shoshinsha elige el mes y el año en que empezó kendo (aproximado está bien).');
+    if (dm && !da) return err('Elige también el año en que empezó kendo.');
+    const gd = !sho && gm && ga ? ga + '-' + gm : '', desde = da ? da + (dm ? '-' + dm : '') : '';
     $('#uOk').disabled = true;
     try {
-      await addDoc(collection(db, 'usuarios'), { nombre, pais: p, grado: $('#uGrado').value, ...selDojo.leer(), gradoDesde: gd, desde: '', edad: 0,
+      await addDoc(collection(db, 'usuarios'), { nombre, pais: p, grado: $('#uGrado').value, ...selDojo.leer(), gradoDesde: gd, desde, edad: 0,
         pts: 0, combates: 0, logros: [], reclamado: false, creadoPor: UID, creado: serverTimestamp() });
       aviso('Perfil creado'); pinta();
     } catch (e) { $('#uOk').disabled = false; err('No se pudo: ' + (e.code || e.message)); }
