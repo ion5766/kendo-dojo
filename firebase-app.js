@@ -9,8 +9,9 @@
    demostración y este archivo no hace nada.
    ============================================================ */
 import { firebaseConfig } from './firebase-config.js';
-import { FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe } from './datos-kendo.js';
+import { FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes } from './datos-kendo.js';
 window.htmlSedes = htmlSedes;
+activaVisor();
 
 const V = '13.5.1';
 const CDN = `https://www.gstatic.com/firebasejs/${V}/`;
@@ -325,7 +326,7 @@ async function iniciar() {
   function armaDojos() {
     const m = new Map();
     const conv = (id, d) => ({ id, nombre: d.nombre, desc: d.desc || '', ubic: d.ubic || '', pais: d.pais || '', lon: d.lon, lat: d.lat,
-      direccion: d.direccion || '', sedes: d.sedes || [], autor: (USERS[d.uid] && USERS[d.uid].nombre) || d.autor || '', uid: d.uid, fotos: d.fotos || [], pendiente: d.estado !== 'aprobado', admins: d.admins || [],
+      direccion: d.direccion || '', sedes: d.sedes || [], logo: d.logo || '', autor: (USERS[d.uid] && USERS[d.uid].nombre) || d.autor || '', uid: d.uid, fotos: d.fotos || [], pendiente: d.estado !== 'aprobado', admins: d.admins || [],
       t: d.creado && d.creado.toMillis ? d.creado.toMillis() : 0 });
     DOJOS_OK.forEach(({ id, d }) => m.set(id, conv(id, d)));
     DOJOS_MIOS.forEach(({ id, d }) => m.set(id, conv(id, d)));
@@ -355,21 +356,25 @@ async function iniciar() {
     lblCiu.textContent = 'Ciudad';
     e$('#dCiu').placeholder = 'Ej.: Lima';
     const wd = document.createElement('div');
-    wd.innerHTML = '<div class="lb" style="margin-top:12px">Sedes y horarios</div><p class="meta">Si el dojo tiene varias sedes, añádelas todas con sus horarios.</p><div id="dSedes"></div>';
+    wd.innerHTML = '<div class="lb" style="margin-top:12px">Logo del dojo</div><div id="dLogo"></div><div class="lb" style="margin-top:12px">Sedes y horarios</div><p class="meta">Si el dojo tiene varias sedes, añádelas todas con sus horarios.</p><div id="dSedes"></div>';
     e$('#dCiu').after(wd);
     const nota = document.createElement('p'); nota.className = 'meta';
     nota.textContent = 'Un moderador revisará el dojo antes de que aparezca en el mapa. No puede haber dos dojos con el mismo nombre en el mismo país.';
     e$('#dGuardar').closest('.acc2').before(nota);
+    /* Las fotos ahora van en cada sede */
+    const lf = document.querySelector('label[for="dFotos"]'); if (lf) lf.hidden = true;
+    if (e$('#dPrev')) e$('#dPrev').hidden = true;
   }
   e$('#dReg').addEventListener('click', () => {
     const sel = e$('#dPais'); if (!sel) return;
     sel.innerHTML = '<option value="">Elige el país…</option>' + paisesOrden().map(([k, n]) => `<option value="${k}">${h(n)}</option>`).join('');
     sel.value = YO.pais || '';
     const viejo = e$('#dSedes'), nuevo = document.createElement('div'); nuevo.id = 'dSedes'; viejo.replaceWith(nuevo);
+    const lv = e$('#dLogo'), ln = document.createElement('div'); ln.id = 'dLogo'; lv.replaceWith(ln); edLogo = crearEditorLogo(ln, '');
     edReg = crearEditorSedes(nuevo, null, { coordsOpcional: i => i === 0,
       ayudaCoord: i => i === 0 ? 'Si la dejas vacía, se usa el punto que marques en el globo (más abajo).' : 'En Google Maps haz clic derecho sobre la sede y pulsa las coordenadas para copiarlas (o copia el enlace de la barra del navegador).' });
   });
-  let edReg = null;
+  let edReg = null, edLogo = null;
   e$('#dGuardar').onclick = async () => {
     const nombre = e$('#dNom').value.trim().replace(/\s+/g, ' '), desc = e$('#dDesc').value.trim(), ciudad = e$('#dCiu').value.trim(), pais = e$('#dPais').value;
     if (!nombre || !desc || !ciudad || !pais) { aviso('Escribe el nombre, la descripción, el país y la ciudad'); return; }
@@ -385,14 +390,17 @@ async function iniciar() {
       let existe = false;
       try { existe = (await getDoc(doc(db, 'dojos', id))).exists(); } catch (e) { if (e.code === 'permission-denied') existe = true; else throw e; }
       if (existe) { aviso(`Ya existe un dojo llamado «${nombre}» en ${PAISES[pais] || pais}`); return; }
+      const logo = edLogo ? await edLogo.leer() : '';
       const fotos = [];
       for (const u of adjD) fotos.push(await comprime(u, 800, 0.7));
       if (fotos.reduce((n, f) => n + f.length, 0) > 850000) { aviso('Las fotos pesan demasiado; prueba con menos fotos'); return; }
       await setDoc(doc(db, 'dojos', id), {
+        ...(logo ? { logo } : {}),
         nombre, clave, pais, ubic: ciudad, direccion: sedes[0].direccion, sedes, desc: desc.slice(0, 600), lon: sedes[0].lon, lat: sedes[0].lat, fotos,
         uid: UID, autor: YO.nombre, estado: 'pendiente', creado: serverTimestamp()
       });
-      cierraReg(true); e$('#dReg') && (e$('#dSedes').innerHTML = '');
+      try { await guardaFotosDojo(F, db, id, r.fotos); } catch (e) { aviso('El dojo se guardó, pero no se pudieron subir algunas fotos'); }
+      cierraReg(true); e$('#dSedes').innerHTML = ''; e$('#dLogo').innerHTML = '';
       aviso('Dojo enviado. Un moderador lo revisará antes de que salga en el mapa.');
     } catch (e) { aviso(e.code === 'permission-denied' ? `Ya existe un dojo llamado «${nombre}» en ${PAISES[pais] || pais}` : msg(e)); }
     finally { btn.disabled = false; }
@@ -418,9 +426,19 @@ async function iniciar() {
   const solPendiente = (tipo, objetivo) => MIS_SOL.find(x => x.tipo === tipo && x.objetivo === objetivo && x.estado === 'pendiente');
   const PRIV = 'Tus datos solo los ven los moderadores de Kendo Dojo, para comprobar tu identidad y contactarte. Nunca se muestran en la app.';
 
+  /* Fotos de las sedes: se cargan al abrir la ficha */
+  const FOTOS = new Map();
+  async function llenaFotos(id) {
+    try {
+      if (!FOTOS.has(id)) FOTOS.set(id, await cargaFotosDojo(F, db, id));
+      if (G.sel === id && !e$('#mDojo').hidden) pintaFotosSedes(e$('#dFicha'), FOTOS.get(id));
+    } catch (e) { console.warn('fotos', e); }
+  }
   window.accionesDojo = d => {
-    if (!UID || d.pendiente) return '';
-    if ((d.admins || []).includes(UID)) return `<p class="meta" style="margin-top:10px">Eres administrador de este dojo.</p><button type="button" class="btn claro" data-dj-editar="${h(d.id)}" style="margin-top:8px">Editar dojo</button>`;
+    if (!UID) return '';
+    setTimeout(() => llenaFotos(d.id), 0);
+    if ((d.admins || []).includes(UID) || d.uid === UID) return `<p class="meta" style="margin-top:10px">${d.uid === UID ? 'Registraste este dojo.' : 'Eres administrador de este dojo.'}</p><button type="button" class="btn claro" data-dj-editar="${h(d.id)}" style="margin-top:8px">Editar dojo</button>`;
+    if (d.pendiente) return '';
     if (solPendiente('dojo', d.id)) return '<p class="meta" style="margin-top:10px">Tu solicitud para administrar este dojo está en revisión.</p>';
     return `<button type="button" class="btn claro" data-dj-reclamar="${h(d.id)}" style="margin-top:10px">¿Eres el sensei o responsable? Solicita administrarlo</button>`;
   };
@@ -471,20 +489,34 @@ async function iniciar() {
       <p><b>Editar ${h(d.nombre)}</b></p>
       <p class="fb-nota">El nombre y el país solo los puede cambiar un moderador.</p>
       <label for="eCiu">Ciudad</label><input id="eCiu" maxlength="60" value="${h(d.ubic)}">
-      <div class="fb-nota" style="margin-top:12px"><b>Sedes y horarios</b></div><div id="eSedes"></div>
+      <div class="fb-nota" style="margin-top:12px"><b>Logo del dojo</b></div><div id="eLogo"></div>
+      <div class="fb-nota" style="margin-top:12px"><b>Sedes, fotos y horarios</b></div><div id="eSedes"><p class="fb-nota">Cargando…</p></div>
       <label for="eDesc">Descripción (horarios, sensei, nivel…)</label><textarea id="eDesc" maxlength="600" style="width:100%;min-height:120px;border:1px solid #BDBBB1;border-radius:6px;padding:10px;font:inherit">${h(d.desc)}</textarea>
       <button type="button" class="btn rojo" id="eOk">Guardar cambios</button><button type="button" class="btn claro" id="eNo">Cancelar</button>
       <p class="fb-err" id="eErr" role="alert"></p>`);
     e$('#eNo').onclick = capaCierra;
-    const ed = crearEditorSedes(e$('#eSedes'), sedesDe(d));
+    const edL = crearEditorLogo(e$('#eLogo'), d.logo);
+    let ed = null;
+    (async () => {
+      let fotos = [];
+      try { fotos = FOTOS.get(d.id) || await cargaFotosDojo(F, db, d.id); } catch (e) {}
+      const c = e$('#eSedes'); if (!c) return; c.innerHTML = '';
+      ed = crearEditorSedes(c, sedesDe(d), { fotos });
+    })();
     e$('#eOk').onclick = async () => {
+      if (!ed) return;
       const ubic = e$('#eCiu').value.trim(), desc = e$('#eDesc').value.trim();
       if (!ubic || !desc) { e$('#eErr').textContent = 'Escribe la ciudad y la descripción.'; return; }
       const r = ed.leer(); if (r.error) { e$('#eErr').textContent = r.error; return; }
       const s0 = r.sedes[0], cambios = { ubic, desc, sedes: r.sedes, direccion: s0.direccion };
       if (s0.lat != null) { cambios.lat = s0.lat; cambios.lon = s0.lon; }
-      try { await updateDoc(doc(db, 'dojos', d.id), cambios); capaCierra(); aviso('Dojo actualizado'); }
-      catch (e) { e$('#eErr').textContent = msg(e); }
+      e$('#eOk').disabled = true;
+      try {
+        const logo = await edL.leer(); if (logo !== undefined) cambios.logo = logo;
+        await updateDoc(doc(db, 'dojos', d.id), cambios);
+        await guardaFotosDojo(F, db, d.id, r.fotos); FOTOS.delete(d.id);
+        capaCierra(); aviso('Dojo actualizado');
+      } catch (e) { e$('#eErr').textContent = msg(e); e$('#eOk').disabled = false; }
     };
   }
 
