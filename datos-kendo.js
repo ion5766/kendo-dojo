@@ -441,3 +441,47 @@ export function datosFusionados(cuenta, perfil) {
   r.reclamado = true;
   return r;
 }
+
+/* ---------- Foto de perfil: recorte cuadrado del centro, pequeña para que cargue rápido ---------- */
+export function fotoCuadrada(fuente, lado = 160, maxBytes = 45000) {
+  return new Promise((ok, mal) => {
+    const url = typeof fuente === 'string' ? fuente : URL.createObjectURL(fuente);
+    const img = new Image();
+    img.onload = () => {
+      const m = Math.min(img.width, img.height), sx = (img.width - m) / 2, sy = (img.height - m) / 2;
+      const c = document.createElement('canvas'); c.width = c.height = lado;
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, lado, lado);
+      g.drawImage(img, sx, sy, m, m, 0, 0, lado, lado);
+      let q = 0.82, out = c.toDataURL('image/webp', q);
+      if (!/^data:image\/webp/.test(out)) out = c.toDataURL('image/jpeg', q); // Safari antiguo no hace webp
+      const fmt = out.slice(5, out.indexOf(';'));
+      while (out.length > maxBytes && q > 0.3) { q -= 0.1; out = c.toDataURL(fmt, q); }
+      if (typeof fuente !== 'string') URL.revokeObjectURL(url);
+      ok(out);
+    };
+    img.onerror = () => { if (typeof fuente !== 'string') URL.revokeObjectURL(url); mal(new Error('No se pudo leer la imagen')); };
+    img.src = url;
+  });
+}
+export function crearEditorFoto(el, fotoActual, iniciales = '') {
+  ponCss();
+  let foto = fotoActual || '', archivo = null, previa = '';
+  const pinta = () => {
+    const src = previa || foto;
+    el.innerHTML = `<div class="lg-ed"><span class="lg-prev" style="border-radius:50%;overflow:hidden;background:#2B3A5E;color:#fff;font-weight:700">${src ? `<img src="${src}" alt="Foto de perfil" style="width:100%;height:100%;object-fit:cover;padding:0">` : esc(iniciales || '剣')}</span>
+      <div><label class="sd-mas lg-btn">${src ? 'Cambiar foto' : 'Subir foto de perfil'}<input type="file" accept="image/*" hidden data-foto-in></label>
+      ${src ? '<button type="button" class="sd-x" data-foto-quita>Quitar foto</button>' : ''}<p class="sd-ayuda">Opcional. Se recorta en círculo y se ve en tu perfil, publicaciones y comentarios.</p></div></div>`;
+  };
+  el.addEventListener('change', e => { if (!e.target.matches('[data-foto-in]')) return; const f = e.target.files[0]; if (!f) return;
+    if (previa) URL.revokeObjectURL(previa); archivo = f; previa = URL.createObjectURL(f); pinta(); });
+  el.addEventListener('click', e => { if (!e.target.closest('[data-foto-quita]')) return; e.preventDefault();
+    if (previa) URL.revokeObjectURL(previa); archivo = null; previa = ''; foto = ''; pinta(); });
+  pinta();
+  return {
+    /* undefined = sin cambios · '' = quitada · dataURL = nueva */
+    async leer() {
+      if (archivo) return fotoCuadrada(archivo);
+      return foto === (fotoActual || '') ? undefined : foto;
+    }
+  };
+}
