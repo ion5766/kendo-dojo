@@ -153,6 +153,14 @@ css.textContent = `
 .fb-dos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .fb-nota{color:var(--suave);font-size:.8rem;margin-top:6px}
 .fb-cuenta{margin-top:16px;padding-top:14px;border-top:1px solid var(--linea)}
+.nf-btn{position:relative}
+.nf-num{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#E0303D;color:#fff;font:700 .7rem/20px "Noto Sans",system-ui,sans-serif;text-align:center}
+.nf-lista{max-height:60vh;overflow:auto;margin:10px 0}
+.nf-it{display:flex;gap:10px;align-items:flex-start;width:100%;border:0;border-bottom:1px solid var(--linea);background:none;text-align:left;padding:10px 4px;cursor:pointer}
+.nf-it.nuevo{background:#FBEFF0}
+.nf-it p{margin:0;font-size:.9rem;line-height:1.4}
+.nf-it .meta{font-size:.75rem}
+.nf-vacio{color:var(--suave);text-align:center;padding:24px 6px}
 `;
 document.head.appendChild(css);
 
@@ -329,6 +337,76 @@ async function iniciar() {
     pintaRank(); pintaPerfil(); if (typeof pintaTemas === 'function') pintaTemas();
   }, 60); }; })();
 
+
+  /* ---------- notificaciones reales: reacciones y comentarios de otros en tus publicaciones ---------- */
+  const BELL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
+  const nfBotones = [];
+  [['#ajustes', 'nfHead'], ['#sbAj', 'nfSb']].forEach(([ref, id]) => {
+    const r = e$(ref); if (!r) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'gear nf-btn'; b.id = id;
+    b.setAttribute('aria-label', 'Notificaciones'); b.innerHTML = BELL + '<span class="nf-num" hidden></span>';
+    r.parentNode.insertBefore(b, r); nfBotones.push(b); b.onclick = abreNotif;
+  });
+  const nfModal = document.createElement('div'); nfModal.className = 'modal'; nfModal.hidden = true;
+  nfModal.setAttribute('role', 'dialog'); nfModal.setAttribute('aria-modal', 'true'); nfModal.setAttribute('aria-label', 'Notificaciones');
+  nfModal.innerHTML = '<div class="hoja"><h3>Notificaciones</h3><div class="nf-lista" id="nfLista"></div><div class="acc2"><button type="button" class="btn rojo" id="nfCerrar">Cerrar</button></div></div>';
+  document.body.appendChild(nfModal);
+  e$('#nfCerrar').onclick = () => { nfModal.hidden = true; };
+  nfModal.onclick = ev => {
+    if (ev.target === nfModal) { nfModal.hidden = true; return; }
+    const it = ev.target.closest('[data-nf-post]'); if (!it) return;
+    nfModal.hidden = true; ir(2);
+    setTimeout(() => { const el = document.querySelector(`#feed [data-pm="${it.dataset.nfPost}"]`); if (el) el.closest('.ig').scrollIntoView({ block: 'start' }); }, 120);
+  };
+  addEventListener('keydown', ev => { if (ev.key === 'Escape') nfModal.hidden = true; });
+
+  let VISTO = null, EVENTOS = [], nfListo = false;
+  const nKey = () => 'kd_notif_' + UID;
+  const guardaVisto = () => { try { localStorage.setItem(nKey(), JSON.stringify([...VISTO])); } catch (e) {} };
+  function eventos() {
+    const ev = [];
+    RAW_POSTS.forEach(({ id, d }) => {
+      if (d.uid !== UID) return;
+      const resumen = (d.texto || (d.media && d.media.length ? 'tu foto' : '')).slice(0, 40);
+      Object.entries(d.reac || {}).forEach(([u, k]) => { if (u !== UID) ev.push({ id: `r:${id}:${u}:${k}`, post: id, uid: u, tipo: 'reac', k, resumen, t: 0 }); });
+      (d.c || []).forEach(c => { if (c.uid !== UID) ev.push({ id: `c:${id}:${c.uid}:${c.t}`, post: id, uid: c.uid, tipo: 'com', texto: c.texto, autor: c.autor, resumen, t: c.t || 0 }); });
+    });
+    return ev;
+  }
+  const nombreDe = e => (USERS[e.uid] && USERS[e.uid].nombre) || e.autor || 'Un kendoka';
+  const textoDe = e => {
+    if (e.tipo === 'com') return `<b>${h(nombreDe(e))}</b> comentó tu publicación: «${h((e.texto || '').slice(0, 80))}»`;
+    const r = REAC.find(x => x.k === e.k);
+    return `<b>${h(nombreDe(e))}</b> reaccionó ${r ? r.kj + ' ' + h(r.n) : ''} a tu publicación${e.resumen ? ' «' + h(e.resumen) + '»' : ''}`;
+  };
+  function actualizaNotif() {
+    if (!UID) return;
+    const ev = eventos();
+    if (VISTO === null) {
+      try { const r = localStorage.getItem(nKey()); VISTO = r ? new Set(JSON.parse(r)) : null; } catch (e) { VISTO = null; }
+      if (VISTO === null) { VISTO = new Set(ev.map(e => e.id)); guardaVisto(); }  /* primera vez: no avisar de lo antiguo */
+    }
+    const antes = new Set(EVENTOS.map(e => e.id));
+    const llegados = nfListo ? ev.filter(e => !antes.has(e.id) && !VISTO.has(e.id)) : [];
+    EVENTOS = ev; nfListo = true;
+    const ids = new Set(ev.map(e => e.id)); VISTO.forEach(x => { if (!ids.has(x)) VISTO.delete(x); }); guardaVisto();
+    const n = ev.filter(e => !VISTO.has(e.id)).length;
+    nfBotones.forEach(b => { const s = b.querySelector('.nf-num'); s.hidden = !n; s.textContent = n > 99 ? '99+' : n; b.setAttribute('aria-label', n ? `Notificaciones: ${n} nuevas` : 'Notificaciones'); });
+    if (llegados.length === 1) aviso(nombreDe(llegados[0]) + (llegados[0].tipo === 'com' ? ' comentó tu publicación' : ' reaccionó a tu publicación'));
+    else if (llegados.length > 1) aviso('Tienes ' + llegados.length + ' notificaciones nuevas');
+    if (!nfModal.hidden) pintaNotif();
+  }
+  function pintaNotif() {
+    const l = [...EVENTOS].sort((a, b) => (VISTO.has(a.id) - VISTO.has(b.id)) || (b.t - a.t)).slice(0, 50);
+    e$('#nfLista').innerHTML = l.length ? l.map(e => `<button type="button" class="nf-it ${VISTO.has(e.id) ? '' : 'nuevo'}" data-nf-post="${h(e.post)}">${av(nombreDe(e))}<span><p>${textoDe(e)}</p>${e.t ? `<span class="meta">${hace(e.t)}</span>` : ''}</span></button>`).join('')
+      : '<p class="nf-vacio">Aún no tienes notificaciones.<br>Aquí verás las reacciones y comentarios que reciban tus publicaciones.</p>';
+  }
+  function abreNotif() {
+    pintaNotif(); nfModal.hidden = false;
+    EVENTOS.forEach(e => VISTO.add(e.id)); guardaVisto();
+    nfBotones.forEach(b => { b.querySelector('.nf-num').hidden = true; b.setAttribute('aria-label', 'Notificaciones'); });
+  }
+
   /* ---------- escuchar cambios en tiempo real ---------- */
   function entrar() {
     capaCierra();
@@ -354,7 +432,7 @@ async function iniciar() {
     }, e => aviso(msg(e))));
     parar.push(onSnapshot(query(collection(db, 'posts'), orderBy('creado', 'desc'), limit(100)), snap => {
       RAW_POSTS = snap.docs.map(s => ({ id: s.id, d: s.data({ serverTimestamps: 'estimate' }) }));
-      armaPosts(); repinta();
+      armaPosts(); repinta(); actualizaNotif();
     }, e => aviso(msg(e))));
   }
 
@@ -434,7 +512,7 @@ async function iniciar() {
   A.onAuthStateChanged(auth, async user => {
     parar.forEach(f => f()); parar = [];
     if (!user) {
-      UID = null; USERS = {}; RAW_POSTS = []; primeraVez = true;
+      UID = null; USERS = {}; RAW_POSTS = []; primeraVez = true; VISTO = null; EVENTOS = []; nfListo = false; nfBotones.forEach(b => { b.querySelector('.nf-num').hidden = true; });
       POSTS.splice(0, POSTS.length); JUGADORES.splice(0, JUGADORES.length, YO);
       pantallaAcceso(); return;
     }
