@@ -106,8 +106,9 @@ export const NOMBRES_PAIS = Object.fromEntries(FED_LISTA.map(([c, n]) => [c, n])
 
 /* Clave única de un dojo dentro de su país: sin tildes, en minúsculas y sin espacios extra.
    «Dojo  Lima Kendo Kai» y «dojo lima kendo kai» dan la misma clave. */
+const NO_LETRA = (() => { try { return new RegExp('[^\\p{L}\\p{N}]+', 'gu'); } catch (e) { return /[^a-z0-9\u00df-\u024f\u0370-\u03ff\u0400-\u04ff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]+/g; } })();
 export const claveDojo = nombre => nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-  .replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+  .replace(NO_LETRA, '-').replace(/^-+|-+$/g, '').slice(0, 80);
 
 /* Banderita (imagen) a partir del código de país */
 export const bandera = p => p ? `<img class="flag" src="https://flagcdn.com/20x15/${(p === 'HI' ? 'us' : p).toLowerCase()}.png" alt="" width="20" height="15" loading="lazy">` : '';
@@ -258,7 +259,7 @@ function ponCss() {
 .lg-btn{display:inline-block;width:auto;text-align:center}
 .dj-fotos{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
 .dj-fotos img{width:104px;height:78px;object-fit:cover;border-radius:6px;cursor:zoom-in}
-.visor{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.88);display:grid;place-items:center;padding:20px;cursor:zoom-out}
+.visor{position:fixed;top:0;right:0;bottom:0;left:0;z-index:10000;background:rgba(0,0,0,.88);display:grid;place-items:center;padding:20px;cursor:zoom-out}
 .visor img{max-width:100%;max-height:92vh;border-radius:6px}
 .visor button{position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:50%;border:0;background:#fff;font-size:1.1rem;cursor:pointer}`;
   document.head.appendChild(st);
