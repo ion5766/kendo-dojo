@@ -166,7 +166,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
       <h2>Crear perfil</h2><p class="nota">Queda «sin reclamar». Si el kendoka se registra, puede pedirlo enviando la foto de su documento.</p>
       <label for="uNom">Nombre y apellido</label><input id="uNom" maxlength="60">
       <label for="uPais">País</label><select id="uPais" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${paisesOpc('PE')}</select>
-      <label for="uGrado">Grado</label><select id="uGrado" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${GRADOS.map(g => `<option>${g}</option>`).join('')}</select>
+      <label for="uGrado">Grado</label><select id="uGrado" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${GRADOS.map(g => `<option value="${g}">${g === 'Shoshinsha' ? 'Shoshinsha (no tengo grado)' : g}</option>`).join('')}</select>
       <label>Dojo</label><div id="uDojoW"></div>
       <label for="uGD">Grado obtenido en (opcional, AAAA-MM)</label><input id="uGD" placeholder="Ej.: 2019-11" maxlength="7">
       <button type="button" class="btn rojo" id="uOk">Crear perfil</button><p class="err" id="uErr"></p></div>
