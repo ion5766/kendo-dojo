@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kendo Dojo · Panel de moderadores</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&family=Shippori+Mincho:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{--ai:#17233D;--sumi:#14161C;--papel:#FAF9F6;--linea:#DAD8D0;--suave:#5E6272;--rojo:#C1121F;--rojo2:#E0303D;font-size:18px}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Noto Sans","Segoe UI",system-ui,sans-serif;background:#0B0B0D;color:#EDEDF0;line-height:1.5;min-height:100vh}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid #B49A6B;outline-offset:2px}
+header{display:flex;align-items:center;gap:14px;padding:16px 24px;background:#000;border-bottom:3px solid var(--rojo)}
+.sello{width:42px;height:42px;background:var(--rojo);display:grid;place-items:center;font-family:"Shippori Mincho",serif;font-weight:800;font-size:24px;border-radius:4px;color:#fff}
+header h1{font-family:"Shippori Mincho",serif;font-size:1.25rem;flex:1;line-height:1.2}
+header h1 small{display:block;font-family:"Noto Sans",sans-serif;font-weight:400;font-size:.72rem;opacity:.7}
+header a,header button{color:#ccc;font-size:.85rem;background:none;border:1px solid #333;border-radius:6px;padding:6px 12px;cursor:pointer;text-decoration:none}
+main{max-width:980px;margin:0 auto;padding:24px}
+.caja{max-width:420px;margin:60px auto;background:var(--papel);color:var(--sumi);border-radius:10px;padding:26px 24px}
+.caja h2{font-family:"Shippori Mincho",serif;margin-bottom:8px}
+.caja label{display:block;font-weight:500;font-size:.85rem;margin:12px 0 4px}
+.caja input{width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 12px;background:#fff}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:6px;border:1px solid #333;background:#1A1A1E;color:#fff;font-weight:700;cursor:pointer}
+.btn.rojo{background:var(--rojo);border-color:var(--rojo)}
+.btn.claro{background:#fff;color:var(--sumi);border-color:var(--sumi)}
+.btn[disabled]{opacity:.5;pointer-events:none}
+.caja .btn{width:100%;margin-top:12px}
+.err{color:var(--rojo);font-size:.85rem;margin-top:10px;min-height:1.2em}
+.nota{color:var(--suave);font-size:.85rem}
+.tabs{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+.tabs button{border:1px solid #333;background:none;border-radius:999px;padding:6px 16px;cursor:pointer;color:#bbb;font-weight:600}
+.tabs button[aria-selected=true]{background:var(--rojo);border-color:var(--rojo);color:#fff}
+.tabs b{font-weight:700;margin-left:4px}
+.lista{display:grid;gap:14px}
+.dj{display:grid;grid-template-columns:150px 1fr;gap:16px;background:#17171A;border:1px solid #2A2A2E;border-left:3px solid var(--rojo2);border-radius:10px;padding:14px}
+@media(max-width:620px){.dj{grid-template-columns:1fr}}
+.fotos{display:flex;gap:6px;overflow-x:auto}
+.fotos img{width:150px;height:110px;object-fit:cover;border-radius:6px;flex:none}
+.sinfoto{width:150px;height:110px;display:grid;place-items:center;background:#222;border-radius:6px;font-family:"Shippori Mincho",serif;font-size:1.8rem;color:#6A2A30}
+.dj h3{font-size:1.1rem}
+.meta{color:#9A9AA3;font-size:.82rem}
+.dj p.desc{margin:8px 0;font-size:.92rem;white-space:pre-wrap}
+.acc{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.flag{display:inline-block;width:20px;height:15px;vertical-align:-2px;margin-right:6px;border-radius:2px}
+.vacio{color:#9A9AA3;text-align:center;padding:40px 10px;border:1px dashed #333;border-radius:10px}
+.aviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111;color:#fff;border-left:3px solid var(--rojo2);padding:10px 18px;border-radius:6px;opacity:0;transition:opacity .2s;pointer-events:none}
+.aviso.ver{opacity:1}
+.dup{color:#F2B8BD;font-size:.8rem;margin-top:4px}
+</style>
+</head>
+<body>
+<header><span class="sello" aria-hidden="true">剣</span><h1>Kendo Dojo<small>Panel de moderadores</small></h1><a href="/">Volver a la app</a><button type="button" id="salir" hidden>Cerrar sesión</button></header>
+<main id="main"><p class="nota">Cargando…</p></main>
+<div class="aviso" id="aviso" role="status"></div>
+
+<script type="module">
+import { firebaseConfig } from './firebase-config.js';
+import { NOMBRES_PAIS, bandera } from './datos-kendo.js';
+const CDN = 'https://www.gstatic.com/firebasejs/13.5.1/';
+const $ = s => document.querySelector(s);
+const h = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const main = $('#main');
+const aviso = t => { const e = $('#aviso'); e.textContent = t; e.classList.add('ver'); clearTimeout(aviso.t); aviso.t = setTimeout(() => e.classList.remove('ver'), 2600); };
+const pais = p => NOMBRES_PAIS[p] || p || '';
+const fecha = ts => ts && ts.toMillis ? new Date(ts.toMillis()).toLocaleString('es-PE', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+
+if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
+  main.innerHTML = '<div class="caja"><h2>Falta configurar Firebase</h2><p class="nota">Rellena firebase-config.js.</p></div>';
+} else {
+  const [{ initializeApp }, A, F] = await Promise.all([import(CDN + 'firebase-app.js'), import(CDN + 'firebase-auth.js'), import(CDN + 'firebase-firestore.js')]);
+  const app = initializeApp(firebaseConfig), auth = A.getAuth(app), db = F.getFirestore(app);
+  const { doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, deleteField, writeBatch, collection, query, where, onSnapshot, serverTimestamp } = F;
+  let parar = [], TAB = 'pendiente', UID = null, YO_NOMBRE = 'Moderador';
+  const DATOS = { pendiente: [], aprobado: [], solicitudes: [], perfiles: [] };
+  const GRADOS = ['6º kyu','5º kyu','4º kyu','3º kyu','2º kyu','1º kyu','1º dan','2º dan','3º dan','4º dan','5º dan','6º dan','7º dan','8º dan'];
+  const paisesOpc = sel => '<option value="">Elige el país…</option>' + Object.entries(NOMBRES_PAIS).sort((a, b) => a[1].localeCompare(b[1], 'es'))
+    .map(([k, n]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${h(n)}</option>`).join('');
+
+  $('#salir').onclick = () => A.signOut(auth);
+
+  function acceso(err) {
+    $('#salir').hidden = true;
+    main.innerHTML = `<div class="caja"><h2>Panel de moderadores</h2><p class="nota">Entra con tu cuenta de Kendo Dojo.</p>
+      <button type="button" class="btn claro" id="g">Entrar con Google</button>
+      <label for="m">Correo</label><input id="m" type="email" autocomplete="email">
+      <label for="p">Contraseña</label><input id="p" type="password" autocomplete="current-password">
+      <button type="button" class="btn rojo" id="e">Entrar</button><p class="err" id="err">${h(err || '')}</p></div>`;
+    const er = e => { $('#err').textContent = e.code === 'auth/invalid-credential' ? 'Correo o contraseña incorrectos.' : (e.code || e.message); };
+    $('#g').onclick = () => A.signInWithPopup(auth, new A.GoogleAuthProvider()).catch(er);
+    $('#e').onclick = () => A.signInWithEmailAndPassword(auth, $('#m').value.trim(), $('#p').value).catch(er);
+  }
+
+  function sinPermiso(user) {
+    main.innerHTML = `<div class="caja"><h2>No tienes permiso</h2>
+      <p class="nota">La cuenta <b>${h(user.email || '')}</b> no es moderadora.</p>
+      <p class="nota" style="margin-top:10px">Para hacerla moderadora, en la consola de Firebase crea en Firestore la colección <b>moderadores</b> con un documento cuyo ID sea:</p>
+      <p style="margin:8px 0;font-family:monospace;background:#eee;padding:8px;border-radius:6px;word-break:break-all">${h(user.uid)}</p>
+      <button type="button" class="btn claro" id="copiar">Copiar este ID</button>
+      <button type="button" class="btn rojo" id="otra">Usar otra cuenta</button></div>`;
+    $('#copiar').onclick = () => navigator.clipboard && navigator.clipboard.writeText(user.uid).then(() => aviso('ID copiado'));
+    $('#otra').onclick = () => A.signOut(auth);
+  }
+
+  /* ---------- vistas ---------- */
+  const tarjetaDojo = ({ id, d }) => {
+    const todos = [...DATOS.pendiente, ...DATOS.aprobado];
+    const parecidos = todos.filter(x => x.id !== id && x.d.clave === d.clave);
+    return `<article class="dj">
+      <div class="fotos">${(d.fotos || []).length ? d.fotos.map(u => `<img src="${u}" alt="">`).join('') : '<span class="sinfoto" aria-hidden="true">道場</span>'}</div>
+      <div><h3>${h(d.nombre)}</h3>
+        <p class="meta">${bandera(d.pais)}${h(d.ubic)}, ${h(pais(d.pais))} · <a href="https://www.google.com/maps?q=${d.lat},${d.lon}" target="_blank" rel="noopener" style="color:#F2B8BD">ver ubicación</a></p>
+        <p class="meta">${d.estado === 'aprobado' && !(d.creado) ? '' : 'Propuesto por ' + h(d.autor || 'un kendoka')}${fecha(d.creado) ? ' · ' + fecha(d.creado) : ''}</p>
+        ${(d.admins || []).length ? `<p class="meta">Administradores: ${d.admins.length}</p>` : ''}
+        ${parecidos.length ? `<p class="dup">También hay un dojo con este nombre en: ${parecidos.map(x => bandera(x.d.pais) + h(pais(x.d.pais))).join(', ')} (permitido, es otro país)</p>` : ''}
+        <p class="desc">${h(d.desc)}</p>
+        <div class="acc">${d.estado === 'pendiente'
+          ? `<button type="button" class="btn rojo" data-ok="${h(id)}">Aprobar y publicar en el mapa</button><button type="button" class="btn" data-no="${h(id)}">Rechazar</button>`
+          : `<button type="button" class="btn" data-ocultar="${h(id)}">Quitar del mapa</button>${(d.admins || []).length ? `<button type="button" class="btn" data-sinadmin="${h(id)}">Quitar administradores</button>` : ''}<button type="button" class="btn" data-no="${h(id)}">Eliminar</button>`}</div>
+      </div></article>`;
+  };
+
+  const tarjetaSol = ({ id, d }) => {
+    const wa = 'https://wa.me/' + (d.celular || '').replace(/\D/g, '');
+    return `<article class="dj sol">
+      <div>${d.tipo === 'perfil'
+        ? (d.docFoto ? `<a href="#" data-verdoc="${h(id)}"><img src="${d.docFoto}" alt="Documento de identidad" style="width:150px;height:110px;object-fit:cover;border-radius:6px"></a><p class="meta">Toca para ampliar</p>` : '<span class="sinfoto">身分</span><p class="meta">Foto borrada</p>')
+        : '<span class="sinfoto" aria-hidden="true">道場</span>'}</div>
+      <div><h3>${d.tipo === 'perfil' ? 'Reclamar perfil: ' : 'Administrar dojo: '}${h(d.objetivoNombre || d.objetivo)}</h3>
+        <p class="meta">Cuenta que lo pide: ${h(d.cuentaNombre || '')}${fecha(d.creado) ? ' · ' + fecha(d.creado) : ''}</p>
+        <p style="margin-top:8px"><b>${h(d.nombreCompleto)}</b></p>
+        <p class="meta">📱 <a href="tel:${h(d.celular)}" style="color:#F2B8BD">${h(d.celular)}</a> · <a href="${wa}" target="_blank" rel="noopener" style="color:#F2B8BD">WhatsApp</a> · ✉️ <a href="mailto:${h(d.correo)}" style="color:#F2B8BD">${h(d.correo)}</a></p>
+        ${d.mensaje ? `<p class="desc">${h(d.mensaje)}</p>` : ''}
+        <div class="acc"><button type="button" class="btn rojo" data-solok="${h(id)}">${d.tipo === 'perfil' ? 'Aprobar y darle el perfil' : 'Aprobar: darle permisos del dojo'}</button>
+          <button type="button" class="btn" data-solno="${h(id)}">Rechazar</button>
+          ${d.docFoto ? `<button type="button" class="btn" data-solborrafoto="${h(id)}">Borrar foto del documento</button>` : ''}</div>
+        <p class="meta" style="margin-top:6px">Al aprobar o rechazar, la foto del documento se borra automáticamente.</p>
+      </div></article>`;
+  };
+
+  function vistaCrearDojo() {
+    return `<div class="caja" style="margin:0;max-width:560px">
+      <h2>Crear dojo</h2><p class="nota">Se publica en el mapa al instante. Luego un sensei puede pedir administrarlo.</p>
+      <label for="cNom">Nombre del dojo</label><input id="cNom" maxlength="60">
+      <label for="cPais">País</label><select id="cPais" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${paisesOpc('PE')}</select>
+      <label for="cCiu">Ciudad</label><input id="cCiu" maxlength="60">
+      <label for="cCoord">Coordenadas (latitud, longitud)</label><input id="cCoord" placeholder="Ej.: -12.0464, -77.0428">
+      <p class="nota" style="font-size:.78rem;margin-top:4px">En Google Maps, haz clic derecho sobre el dojo y pulsa las coordenadas para copiarlas.</p>
+      <label for="cDesc">Descripción</label><textarea id="cDesc" maxlength="600" style="width:100%;min-height:100px;border:1px solid #BDBBB1;border-radius:6px;padding:10px;font:inherit"></textarea>
+      <button type="button" class="btn rojo" id="cOk">Crear dojo</button><p class="err" id="cErr"></p></div>`;
+  }
+  function vistaPerfiles() {
+    const l = DATOS.perfiles;
+    return `<div class="caja" style="margin:0 0 20px;max-width:560px">
+      <h2>Crear perfil</h2><p class="nota">Queda «sin reclamar». Si el kendoka se registra, puede pedirlo enviando la foto de su documento.</p>
+      <label for="uNom">Nombre y apellido</label><input id="uNom" maxlength="60">
+      <label for="uPais">País</label><select id="uPais" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${paisesOpc('PE')}</select>
+      <label for="uGrado">Grado</label><select id="uGrado" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${GRADOS.map(g => `<option>${g}</option>`).join('')}</select>
+      <label for="uDojo">Dojo</label><input id="uDojo" maxlength="80">
+      <label for="uGD">Grado obtenido en (opcional, AAAA-MM)</label><input id="uGD" placeholder="Ej.: 2019-11" maxlength="7">
+      <button type="button" class="btn rojo" id="uOk">Crear perfil</button><p class="err" id="uErr"></p></div>
+      <h3 style="margin-bottom:10px">Perfiles sin reclamar (${l.length})</h3>
+      <div class="lista">${l.length ? l.map(({ id, d }) => `<article class="dj" style="grid-template-columns:1fr"><div><h3>${h(d.nombre)}</h3>
+        <p class="meta">${bandera(d.pais)}${h(pais(d.pais))} · ${h(d.grado || '')}${d.dojo ? ' · ' + h(d.dojo) : ''}</p>
+        <div class="acc"><button type="button" class="btn" data-borraperfil="${h(id)}">Eliminar perfil</button></div></div></article>`).join('') : '<p class="vacio">No hay perfiles sin reclamar.</p>'}</div>`;
+  }
+
+  function pinta() {
+    const tabs = [['pendiente', 'Dojos por aprobar', DATOS.pendiente.length], ['aprobado', 'Dojos aprobados', DATOS.aprobado.length],
+      ['solicitudes', 'Solicitudes', DATOS.solicitudes.length], ['crear', 'Crear dojo', null], ['perfiles', 'Perfiles', DATOS.perfiles.length]];
+    let cuerpo;
+    if (TAB === 'pendiente' || TAB === 'aprobado') cuerpo = DATOS[TAB].length ? DATOS[TAB].map(tarjetaDojo).join('') : `<p class="vacio">${TAB === 'pendiente' ? 'No hay dojos esperando aprobación.' : 'Aún no hay dojos aprobados.'}</p>`;
+    else if (TAB === 'solicitudes') cuerpo = DATOS.solicitudes.length ? DATOS.solicitudes.map(tarjetaSol).join('') : '<p class="vacio">No hay solicitudes pendientes.</p>';
+    else if (TAB === 'crear') cuerpo = vistaCrearDojo();
+    else cuerpo = vistaPerfiles();
+    main.innerHTML = `<div class="tabs" role="tablist">${tabs.map(([k, n, c]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${TAB === k}">${n}${c != null ? `<b>${c}</b>` : ''}</button>`).join('')}</div><div class="lista">${cuerpo}</div>`;
+    if (TAB === 'crear') $('#cOk').onclick = crearDojo;
+    if (TAB === 'perfiles') $('#uOk').onclick = crearPerfil;
+  }
+  /* No repintar formularios mientras se escribe */
+  const refresca = () => { if (TAB !== 'crear' && !(TAB === 'perfiles' && document.activeElement && document.activeElement.closest('.caja'))) pinta(); else { const b = document.querySelector('[data-tab="perfiles"] b'); if (b) b.textContent = DATOS.perfiles.length; } };
+
+  const claveDojo = n => n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+  async function crearDojo() {
+    const err = t => { $('#cErr').textContent = t; };
+    const nombre = $('#cNom').value.trim().replace(/\s+/g, ' '), p = $('#cPais').value, ubic = $('#cCiu').value.trim(), desc = $('#cDesc').value.trim();
+    const m = $('#cCoord').value.match(/(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)/);
+    if (!nombre || !p || !ubic || !desc) return err('Completa nombre, país, ciudad y descripción.');
+    if (!m) return err('Escribe las coordenadas como «latitud, longitud».');
+    const lat = +m[1], lon = +m[2];
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return err('Las coordenadas no son válidas.');
+    const clave = claveDojo(nombre), id = p + '_' + clave;
+    $('#cOk').disabled = true;
+    try {
+      if ((await getDoc(doc(db, 'dojos', id))).exists()) { $('#cOk').disabled = false; return err(`Ya existe un dojo llamado «${nombre}» en ${pais(p)}.`); }
+      await setDoc(doc(db, 'dojos', id), { nombre, clave, pais: p, ubic, desc, lat, lon, fotos: [], admins: [], uid: UID, autor: YO_NOMBRE, estado: 'aprobado', creado: serverTimestamp() });
+      aviso('Dojo creado y publicado en el mapa'); TAB = 'aprobado'; pinta();
+    } catch (e) { $('#cOk').disabled = false; err('No se pudo: ' + (e.code || e.message)); }
+  }
+  async function crearPerfil() {
+    const err = t => { $('#uErr').textContent = t; };
+    const nombre = $('#uNom').value.trim().replace(/\s+/g, ' '), p = $('#uPais').value, gd = $('#uGD').value.trim();
+    if (nombre.length < 3 || !p) return err('Escribe el nombre y elige el país.');
+    if (gd && !/^\d{4}-(0[1-9]|1[0-2])$/.test(gd)) return err('La fecha del grado debe ser AAAA-MM, por ejemplo 2019-11.');
+    $('#uOk').disabled = true;
+    try {
+      await addDoc(collection(db, 'usuarios'), { nombre, pais: p, grado: $('#uGrado').value, dojo: $('#uDojo').value.trim(), gradoDesde: gd, desde: '', edad: 0,
+        pts: 0, combates: 0, logros: [], reclamado: false, creadoPor: UID, creado: serverTimestamp() });
+      aviso('Perfil creado'); pinta();
+    } catch (e) { $('#uOk').disabled = false; err('No se pudo: ' + (e.code || e.message)); }
+  }
+
+  async function resolverSolicitud(id, aprobar) {
+    const s = DATOS.solicitudes.find(x => x.id === id); if (!s) return;
+    const d = s.d, b = writeBatch(db);
+    if (aprobar && d.tipo === 'dojo') {
+      const dj = await getDoc(doc(db, 'dojos', d.objetivo));
+      if (!dj.exists()) throw new Error('Ese dojo ya no existe.');
+      b.update(doc(db, 'dojos', d.objetivo), { admins: [...new Set([...(dj.data().admins || []), d.uid])] });
+    }
+    if (aprobar && d.tipo === 'perfil') {
+      const pf = await getDoc(doc(db, 'usuarios', d.objetivo));
+      if (!pf.exists()) throw new Error('Ese perfil ya no existe.');
+      const { reclamado, creadoPor, creado, ...datos } = pf.data();
+      /* La cuenta de quien lo pidió recibe los datos del perfil y el perfil «sin reclamar» se borra */
+      b.set(doc(db, 'usuarios', d.uid), { ...datos, reclamado: true }, { merge: true });
+      b.delete(doc(db, 'usuarios', d.objetivo));
+    }
+    b.update(doc(db, 'solicitudes', id), { estado: aprobar ? 'aprobada' : 'rechazada', docFoto: deleteField(), revisadoPor: UID, revisado: serverTimestamp() });
+    await b.commit();
+  }
+
+  main.addEventListener('click', async e => {
+    const t = e.target.closest('[data-tab]'); if (t) { TAB = t.dataset.tab; pinta(); return; }
+    const v = e.target.closest('[data-verdoc]');
+    if (v) { e.preventDefault(); const s = DATOS.solicitudes.find(x => x.id === v.dataset.verdoc);
+      const w = window.open('', '_blank'); if (w && s) w.document.write(`<title>Documento</title><body style="margin:0;background:#111"><img src="${s.d.docFoto}" style="max-width:100%;display:block;margin:auto">`); return; }
+    const b = e.target.closest('[data-ok],[data-no],[data-ocultar],[data-sinadmin],[data-solok],[data-solno],[data-solborrafoto],[data-borraperfil]'); if (!b) return;
+    const k = b.dataset; b.disabled = true;
+    try {
+      if (k.ok) { await updateDoc(doc(db, 'dojos', k.ok), { estado: 'aprobado', revisadoPor: UID, revisado: serverTimestamp() }); aviso('Dojo aprobado: ya aparece en el mapa'); }
+      else if (k.ocultar) { await updateDoc(doc(db, 'dojos', k.ocultar), { estado: 'pendiente', revisadoPor: UID, revisado: serverTimestamp() }); aviso('Dojo quitado del mapa (vuelve a «Por aprobar»)'); }
+      else if (k.sinadmin) { if (confirm('¿Quitar los permisos a todos los administradores de este dojo?')) { await updateDoc(doc(db, 'dojos', k.sinadmin), { admins: [] }); aviso('Administradores quitados'); } else b.disabled = false; }
+      else if (k.no) { if (confirm('¿Seguro? El dojo se borrará.')) { await deleteDoc(doc(db, 'dojos', k.no)); aviso('Dojo eliminado'); } else b.disabled = false; }
+      else if (k.solok) { if (confirm('¿Ya verificaste la identidad de esta persona? Se le dará el control.')) { await resolverSolicitud(k.solok, true); aviso('Solicitud aprobada'); } else b.disabled = false; }
+      else if (k.solno) { if (confirm('¿Rechazar esta solicitud?')) { await resolverSolicitud(k.solno, false); aviso('Solicitud rechazada'); } else b.disabled = false; }
+      else if (k.solborrafoto) { await updateDoc(doc(db, 'solicitudes', k.solborrafoto), { docFoto: deleteField() }); aviso('Foto del documento borrada'); }
+      else if (k.borraperfil) { if (confirm('¿Eliminar este perfil sin reclamar?')) { await deleteDoc(doc(db, 'usuarios', k.borraperfil)); aviso('Perfil eliminado'); } else b.disabled = false; }
+    } catch (err) { b.disabled = false; aviso('No se pudo: ' + (err.code || err.message)); }
+  });
+
+  A.onAuthStateChanged(auth, async user => {
+    parar.forEach(f => f()); parar = [];
+    if (!user) { UID = null; acceso(); return; }
+    UID = user.uid;
+    main.innerHTML = '<p class="nota">Comprobando permisos…</p>';
+    let esMod = false;
+    try { esMod = (await getDoc(doc(db, 'moderadores', user.uid))).exists(); } catch (e) { esMod = false; }
+    $('#salir').hidden = false;
+    if (!esMod) { sinPermiso(user); return; }
+    try { const yo = await getDoc(doc(db, 'usuarios', UID)); if (yo.exists()) YO_NOMBRE = yo.data().nombre || YO_NOMBRE; } catch (e) {}
+    const orden = l => l.sort((a, b) => ((b.d.creado && b.d.creado.toMillis && b.d.creado.toMillis()) || 0) - ((a.d.creado && a.d.creado.toMillis && a.d.creado.toMillis()) || 0));
+    const escucha = (q, k) => parar.push(onSnapshot(q, snap => { DATOS[k] = orden(snap.docs.map(x => ({ id: x.id, d: x.data() }))); refresca(); }, e => aviso('Error: ' + (e.code || e.message))));
+    escucha(query(collection(db, 'dojos'), where('estado', '==', 'pendiente')), 'pendiente');
+    escucha(query(collection(db, 'dojos'), where('estado', '==', 'aprobado')), 'aprobado');
+    escucha(query(collection(db, 'solicitudes'), where('estado', '==', 'pendiente')), 'solicitudes');
+    escucha(query(collection(db, 'usuarios'), where('reclamado', '==', false)), 'perfiles');
+    pinta();
+  });
+}
+</script>
+</body>
+</html>
