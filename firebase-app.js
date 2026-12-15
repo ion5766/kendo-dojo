@@ -16,6 +16,106 @@ const CDN = `https://www.gstatic.com/firebasejs/${V}/`;
 
 /* ---------- utilidades de la app original (ya existen como globales) ---------- */
 const GRADOS = ['6º kyu','5º kyu','4º kyu','3º kyu','2º kyu','1º kyu','1º dan','2º dan','3º dan','4º dan','5º dan','6º dan','7º dan','8º dan'];
+/* Federaciones nacionales de kendo afiliadas a la FIK (Federación Internacional de Kendo).
+   Fuente: lista de miembros de la FIK (kendo-fik.org / Wikipedia), revisada en diciembre de 2026.
+   [código de país, país, nombre de la federación] */
+const FEDS = [
+  ['América', [
+    ['AR', 'Argentina', 'Federación Argentina de Kendo (FAK)'],
+    ['AW', 'Aruba', 'Kendo Aruba / Bun Bu Itchi (estatus especial)'],
+    ['BO', 'Bolivia', 'Asociación Boliviana de Kendo (ABK)'],
+    ['BR', 'Brasil', 'Confederação Brasileira de Kendo (CBK)'],
+    ['CA', 'Canadá', 'Canadian Kendo Federation (CKF)'],
+    ['CL', 'Chile', 'Federación Chilena de Kendo'],
+    ['CO', 'Colombia', 'Asociación Colombiana de Kendo'],
+    ['CR', 'Costa Rica', 'Asociación de Kendo Daigo Tsuji de Costa Rica'],
+    ['CU', 'Cuba', 'Asociación Cubana de Kendo e Iaido (ACKI)'],
+    ['EC', 'Ecuador', 'Asociación Ecuatoriana de Kendo'],
+    ['SV', 'El Salvador', 'Federación Salvadoreña de Kendo e Iaido'],
+    ['US', 'Estados Unidos', 'All United States Kendo Federation (AUSKF)'],
+    ['GT', 'Guatemala', 'Asociación de Kendo de Guatemala'],
+    ['HI', 'Hawái', 'Hawaii Kendo Federation (HKF)'],
+    ['HN', 'Honduras', 'Asociación de Kendo e Iaido de Honduras'],
+    ['MX', 'México', 'Federación Mexicana de Kendo (FMK)'],
+    ['PA', 'Panamá', 'All Panamá Kendo Dojo'],
+    ['PE', 'Perú', 'Federación Deportiva Nacional de Kendo del Perú (FDNKP)'],
+    ['PR', 'Puerto Rico', 'Federación Puertorriqueña de Kendo e Iaido'],
+    ['DO', 'República Dominicana', 'Federación Dominicana de Kendo'],
+    ['TT', 'Trinidad y Tobago', 'Kendo Federation of Trinidad & Tobago'],
+    ['UY', 'Uruguay', 'Asociación Uruguaya de Kendo-Iaido (AUKI)'],
+    ['VE', 'Venezuela', 'Federación Venezolana de Kendo (FVK)']
+  ]],
+  ['Asia', [
+    ['CN', 'China', 'Chinese Kendo Network (中国剑道网)'],
+    ['KR', 'Corea del Sur', 'Korea Kendo Association (KKA)'],
+    ['PH', 'Filipinas', 'United Kendo Federation of the Philippines'],
+    ['HK', 'Hong Kong', 'Kendo Association of Hong Kong, China'],
+    ['ID', 'Indonesia', 'Indonesian Kendo Association'],
+    ['IL', 'Israel', 'Israel Kendo & Budo Federation (IKBF)'],
+    ['JP', 'Japón', 'All Japan Kendo Federation (ZNKR / 全日本剣道連盟)'],
+    ['JO', 'Jordania', 'Jordan Kendo Federation (JKF)'],
+    ['MO', 'Macao', 'Macau SAR Kendo Associations Union (estatus especial)'],
+    ['MY', 'Malasia', 'Malaysia Kendo Association (MKA)'],
+    ['MN', 'Mongolia', 'Mongolian Kendo Federation (MKF)'],
+    ['SG', 'Singapur', 'Singapore Kendo Club'],
+    ['TW', 'Taiwán', 'Republic of China Kendo Federation (中華民國劍道協會)'],
+    ['TH', 'Tailandia', 'Thailand Kendo Club'],
+    ['UZ', 'Uzbekistán', 'Uzbekistan Kendo Federation (UzKF)']
+  ]],
+  ['Oceanía', [
+    ['AU', 'Australia', 'Australian Kendo Renmei (AKR)'],
+    ['NZ', 'Nueva Zelanda', 'New Zealand Kendo Federation (NZKF)']
+  ]],
+  ['Europa', [
+    ['DE', 'Alemania', 'Deutscher Kendo Bund (DKenB)'],
+    ['AT', 'Austria', 'Austrian Kendo Association (AKA)'],
+    ['BE', 'Bélgica', 'All Belgium Kendo Federation (ABKF)'],
+    ['BG', 'Bulgaria', 'Bulgarian Kendo Federation (BKF)'],
+    ['HR', 'Croacia', 'Croatian Kendo Association (CKA)'],
+    ['DK', 'Dinamarca', 'Danish Kendo Federation (DKF)'],
+    ['SK', 'Eslovaquia', 'Slovak Kendo Federation (SKF)'],
+    ['SI', 'Eslovenia', 'Kendo Federation of Slovenia (KFSLO)'],
+    ['ES', 'España', 'Real Federación Española de Judo y Deportes Asociados (RFEJYDA)'],
+    ['EE', 'Estonia', 'Estonian Kendo Federation (EsKF)'],
+    ['FI', 'Finlandia', 'Finnish Kendo Association (FKA)'],
+    ['FR', 'Francia', 'Comité National de Kendo et Disciplines Rattachées (CNKDR)'],
+    ['GE', 'Georgia', 'Georgian Kendo Association (GKA)'],
+    ['GR', 'Grecia', 'Hellenic Kendo Iaido Naginata Federation (HKINF)'],
+    ['HU', 'Hungría', 'Hungarian Kendo, Iaido and Jodo Federation (HKF)'],
+    ['IE', 'Irlanda', 'Kendo na hÉireann (KnhÉ)'],
+    ['IT', 'Italia', 'Confederazione Italiana Kendo (CIK)'],
+    ['LV', 'Letonia', 'Latvian Kendo Federation (LKF)'],
+    ['LT', 'Lituania', 'Lithuanian Kendo Association (LKA)'],
+    ['LU', 'Luxemburgo', 'Fédération Luxembourgeoise des Arts Martiaux (FLAM)'],
+    ['MK', 'Macedonia del Norte', 'Macedonian Kendo-Iaido Federation (MKIF)'],
+    ['MT', 'Malta', 'Maltese Kendo Federation (MKF)'],
+    ['MD', 'Moldavia', 'Kendo Federation of the Republic of Moldova'],
+    ['ME', 'Montenegro', 'Montenegrin Kendo Federation (KSCG)'],
+    ['NO', 'Noruega', 'Norges Kendo Komité (NKK)'],
+    ['NL', 'Países Bajos', 'Nederlandse Kendo Renmei (NKR)'],
+    ['PL', 'Polonia', 'Polski Związek Kendo (PZK)'],
+    ['PT', 'Portugal', 'Associação Portuguesa de Kendo (APK)'],
+    ['GB', 'Reino Unido', 'British Kendo Association (BKA)'],
+    ['CZ', 'República Checa', 'Czech Kendo Federation (CKF)'],
+    ['RO', 'Rumania', 'Asociația Cluburilor de Kendo, Iaido și Jodo (ACKIJ)'],
+    ['RU', 'Rusia', 'Russian Kendo Federation (RKF)'],
+    ['RS', 'Serbia', 'Serbian Kendo Federation (SKF)'],
+    ['SE', 'Suecia', 'Svenska Kendoförbundet (SB&K)'],
+    ['CH', 'Suiza', 'Swiss Kendo + Iaido SJV/FSJ (SKI)'],
+    ['TR', 'Turquía', 'Turkish Kendo Association (TKC)'],
+    ['UA', 'Ucrania', 'Ukraine Kendo Federation (UKF)']
+  ]],
+  ['África', [
+    ['MG', 'Madagascar', 'Fédération Malagasy de Kendo (FMKDA)'],
+    ['MA', 'Marruecos', 'Fédération Royale Marocaine d\'Aïkido, Iaido et Arts Martiaux (FRMAIAM)'],
+    ['MZ', 'Mozambique', 'Associação de Kendo e Iaido de Moçambique (AKIMO)'],
+    ['ZA', 'Sudáfrica', 'South African Kendo Federation (SAKF)'],
+    ['TN', 'Túnez', 'Association Sportive de Kendo (ASK)']
+  ]]
+];
+const FED_LISTA = FEDS.flatMap(([, l]) => l);
+const fedDePais = p => { const f = FED_LISTA.find(x => x[0] === p); return f ? f[2] : ''; };
+
 /* Sugerencia: hasta 2º kyu suele examinar el dojo; desde 1º kyu, la federación */
 const porDefecto = g => (/kyu/.test(g) && parseInt(g) >= 2) ? 'dojo' : 'federacion';
 const e$ = s => document.querySelector(s);
@@ -34,8 +134,8 @@ function hace(ms) {
 /* ---------- pantalla de acceso (estilos propios) ---------- */
 const css = document.createElement('style');
 css.textContent = `
-.fb-cap{position:fixed;inset:0;z-index:9999;background:#ECEBE6;display:grid;place-items:center;padding:20px;overflow:auto}
-.fb-caja{width:100%;max-width:440px;background:var(--papel);border:1px solid var(--linea);border-radius:10px;padding:28px 24px;box-shadow:0 10px 40px rgba(0,0,0,.08)}
+.fb-cap{position:fixed;inset:0;z-index:9999;background:#ECEBE6;display:flex;padding:20px;overflow:auto}
+.fb-caja{margin:auto;width:100%;max-width:440px;background:var(--papel);border:1px solid var(--linea);border-radius:10px;padding:28px 24px;box-shadow:0 10px 40px rgba(0,0,0,.08)}
 .fb-top{display:flex;align-items:center;gap:12px;margin-bottom:18px}
 .fb-top .sello{color:#fff}
 .fb-top h2{font-family:"Shippori Mincho",serif;font-size:1.3rem;line-height:1.2}
@@ -127,6 +227,13 @@ async function iniciar() {
   function pantallaPerfil(d, editar) {
     d = d || {};
     const user = auth.currentUser;
+    const fedGuardada = d.gradoPorTipo === 'federacion' ? (d.gradoPor || '') : '';
+    const enLista = FED_LISTA.some(f => f[2] === fedGuardada);
+    const fedSel = enLista ? fedGuardada : (fedGuardada ? '__otra' : fedDePais(d.pais || 'PE'));
+    const fedOtra = enLista ? '' : fedGuardada;
+    const fedOpciones = '<option value="">Elige tu federación…</option>' + FEDS.map(([zona, l]) => `<optgroup label="${h(zona)}">${l.map(([, pais, nom]) =>
+      `<option value="${h(nom)}" ${nom === fedSel ? 'selected' : ''}>${h(pais)} · ${h(nom)}</option>`).join('')}</optgroup>`).join('')
+      + `<option value="__otra" ${fedSel === '__otra' ? 'selected' : ''}>Otra (escribir el nombre)</option>`;
     const op = (lista, sel) => lista.map(([v, t]) => `<option value="${h(v)}" ${v === sel ? 'selected' : ''}>${h(t)}</option>`).join('');
     capaAbre(`
       <p><b>${editar ? 'Editar mi perfil' : 'Completa tu perfil de kendoka'}</b></p>
@@ -137,7 +244,8 @@ async function iniciar() {
       </div>
       <label for="pfDojo">Dojo</label><input id="pfDojo" maxlength="80" value="${h(d.dojo || '')}">
       <label for="pfPor">¿Quién te otorgó el grado?</label><select id="pfPor">${op([['dojo', 'Mi dojo (examen interno)'], ['federacion', 'La federación']], d.gradoPorTipo || porDefecto(d.grado || '6º kyu'))}</select>
-      <div id="pfFedW"><label for="pfFed">Nombre de la federación</label><input id="pfFed" maxlength="80" placeholder="Ej.: Federación Peruana de Kendo" value="${h(d.gradoPorTipo === 'federacion' ? (d.gradoPor || '') : '')}"></div>
+      <div id="pfFedW"><label for="pfFedSel">Federación</label><select id="pfFedSel">${fedOpciones}</select>
+        <div id="pfFedOtraW"><label for="pfFed">Nombre de la federación</label><input id="pfFed" maxlength="100" value="${h(fedOtra)}"></div></div>
       <p class="fb-nota">Ejemplo: en muchos dojos se examina hasta 2º kyu y los grados siguientes los otorga la federación.</p>
       <div class="fb-dos">
         <div><label for="pfGD">Grado obtenido en</label><input id="pfGD" type="month" value="${h(d.gradoDesde || '')}"></div>
@@ -148,7 +256,10 @@ async function iniciar() {
       ${editar ? '<button type="button" class="btn claro" id="pfNo">Cancelar</button>' : '<button type="button" class="fb-lnk" id="pfSalir">Usar otra cuenta</button>'}
       <p class="fb-err" id="pfErr" role="alert"></p>`);
     let porTocado = !!d.gradoPorTipo;
-    const verFed = () => { e$('#pfFedW').hidden = e$('#pfPor').value !== 'federacion'; };
+    let fedTocada = !!fedGuardada;
+    const verFed = () => { e$('#pfFedW').hidden = e$('#pfPor').value !== 'federacion'; e$('#pfFedOtraW').hidden = e$('#pfFedSel').value !== '__otra'; };
+    e$('#pfFedSel').onchange = () => { fedTocada = true; verFed(); };
+    e$('#pfPais').onchange = () => { if (!fedTocada) { const f = fedDePais(e$('#pfPais').value); e$('#pfFedSel').value = f; verFed(); } };
     e$('#pfPor').onchange = () => { porTocado = true; verFed(); };
     e$('#pfGrado').onchange = () => { if (!porTocado) { e$('#pfPor').value = porDefecto(e$('#pfGrado').value); verFed(); } };
     verFed();
@@ -162,7 +273,7 @@ async function iniciar() {
         gradoDesde: e$('#pfGD').value || '', desde: e$('#pfDesde').value ? String(e$('#pfDesde').value) : '',
         edad: Number(e$('#pfEdad').value) || 0,
         gradoPorTipo: e$('#pfPor').value,
-        gradoPor: e$('#pfPor').value === 'federacion' ? e$('#pfFed').value.trim() : ''
+        gradoPor: e$('#pfPor').value !== 'federacion' ? '' : (e$('#pfFedSel').value === '__otra' ? e$('#pfFed').value.trim() : e$('#pfFedSel').value)
       };
       e$('#pfOk').disabled = true;
       try {
