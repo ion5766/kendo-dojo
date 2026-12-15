@@ -609,6 +609,7 @@ nav::before{width:16.6667%}
 
 .igp-bio{grid-area:bio;font-size:.92rem;margin-top:4px}
 .igp-bio p{margin:1px 0}
+.igp-por{color:var(--suave);font-size:.85rem}
 .igp-kj{font-family:"Shippori Mincho",serif;font-weight:800;color:var(--rojo)}
 .igp-dojo{border:0;background:none;padding:0;font-weight:700;color:var(--ai);cursor:pointer;text-align:left}
 .igp-dojo::before{content:"道場 ";font-family:"Shippori Mincho",serif;color:var(--rojo)}
@@ -1776,6 +1777,7 @@ pintaPerfil=async function(){
     <ul class="igp-st"><li>${plural(posts.length,'publicación','publicaciones')}</li><li>${plural(seguidores,'seguidor','seguidores')}</li><li>${plural(seguidos,'seguido','seguidos')}</li></ul>
     <div class="igp-bio">
       <p class="igp-kj">${kanjiGrado(y.grado)}${y.gradoDesde?`<span class="igp-tg"> · ${tiempoGrado(y)}</span>`:''}</p>
+      ${y.gradoPorTipo?`<p class="igp-por">Grado otorgado por ${esc(y.gradoPorTipo==='federacion'?(y.gradoPor||'la federación'):(y.gradoPor||y.dojo||'su dojo'))}</p>`:''}
       ${nomDojo?(dojo?`<button type="button" class="igp-dojo" data-pf-dojo="${dojo.id}">${esc(nomDojo)}</button>`:`<p><b>${esc(nomDojo)}</b></p>`):''}
       <p>${[PAISES[y.pais],y.edad?y.edad+' años':''].filter(Boolean).join(' · ')}</p>
       ${y.desde?`<p>Practica kendo desde ${y.desde}</p>`:''}
