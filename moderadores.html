@@ -112,6 +112,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
       <div class="fotos">${(d.fotos || []).length ? d.fotos.map(u => `<img src="${u}" alt="">`).join('') : '<span class="sinfoto" aria-hidden="true">道場</span>'}</div>
       <div><h3>${h(d.nombre)}</h3>
         <p class="meta">${bandera(d.pais)}${h(d.ubic)}, ${h(pais(d.pais))} · <a href="https://www.google.com/maps?q=${d.lat},${d.lon}" target="_blank" rel="noopener" style="color:#F2B8BD">ver ubicación</a></p>
+        ${d.direccion ? `<p class="meta">📍 ${h(d.direccion)}</p>` : ''}
         <p class="meta">${d.estado === 'aprobado' && !(d.creado) ? '' : 'Propuesto por ' + h(d.autor || 'un kendoka')}${fecha(d.creado) ? ' · ' + fecha(d.creado) : ''}</p>
         ${(d.admins || []).length ? `<p class="meta">Administradores: ${d.admins.length}</p>` : ''}
         ${parecidos.length ? `<p class="dup">También hay un dojo con este nombre en: ${parecidos.map(x => bandera(x.d.pais) + h(pais(x.d.pais))).join(', ')} (permitido, es otro país)</p>` : ''}
@@ -146,6 +147,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
       <label for="cNom">Nombre del dojo</label><input id="cNom" maxlength="60">
       <label for="cPais">País</label><select id="cPais" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${paisesOpc('PE')}</select>
       <label for="cCiu">Ciudad</label><input id="cCiu" maxlength="60">
+      <label for="cDir">Dirección exacta</label><input id="cDir" maxlength="150" placeholder="Ej.: Av. Arequipa 1234, Miraflores">
       <label for="cCoord">Coordenadas (latitud, longitud)</label><input id="cCoord" placeholder="Ej.: -12.0464, -77.0428">
       <p class="nota" style="font-size:.78rem;margin-top:4px">En Google Maps, haz clic derecho sobre el dojo y pulsa las coordenadas para copiarlas.</p>
       <label for="cDesc">Descripción</label><textarea id="cDesc" maxlength="600" style="width:100%;min-height:100px;border:1px solid #BDBBB1;border-radius:6px;padding:10px;font:inherit"></textarea>
@@ -185,9 +187,9 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
   const claveDojo = n => n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 80);
   async function crearDojo() {
     const err = t => { $('#cErr').textContent = t; };
-    const nombre = $('#cNom').value.trim().replace(/\s+/g, ' '), p = $('#cPais').value, ubic = $('#cCiu').value.trim(), desc = $('#cDesc').value.trim();
+    const nombre = $('#cNom').value.trim().replace(/\s+/g, ' '), p = $('#cPais').value, ubic = $('#cCiu').value.trim(), desc = $('#cDesc').value.trim(), direccion = $('#cDir').value.trim();
     const m = $('#cCoord').value.match(/(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)/);
-    if (!nombre || !p || !ubic || !desc) return err('Completa nombre, país, ciudad y descripción.');
+    if (!nombre || !p || !ubic || !desc || !direccion) return err('Completa nombre, país, ciudad, dirección y descripción.');
     if (!m) return err('Escribe las coordenadas como «latitud, longitud».');
     const lat = +m[1], lon = +m[2];
     if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return err('Las coordenadas no son válidas.');
@@ -195,7 +197,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
     $('#cOk').disabled = true;
     try {
       if ((await getDoc(doc(db, 'dojos', id))).exists()) { $('#cOk').disabled = false; return err(`Ya existe un dojo llamado «${nombre}» en ${pais(p)}.`); }
-      await setDoc(doc(db, 'dojos', id), { nombre, clave, pais: p, ubic, desc, lat, lon, fotos: [], admins: [], uid: UID, autor: YO_NOMBRE, estado: 'aprobado', creado: serverTimestamp() });
+      await setDoc(doc(db, 'dojos', id), { nombre, clave, pais: p, ubic, direccion, desc, lat, lon, fotos: [], admins: [], uid: UID, autor: YO_NOMBRE, estado: 'aprobado', creado: serverTimestamp() });
       aviso('Dojo creado y publicado en el mapa'); TAB = 'aprobado'; pinta();
     } catch (e) { $('#cOk').disabled = false; err('No se pudo: ' + (e.code || e.message)); }
   }
