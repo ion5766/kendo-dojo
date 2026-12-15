@@ -9,7 +9,7 @@
    demostración y este archivo no hace nada.
    ============================================================ */
 import { firebaseConfig } from './firebase-config.js';
-import { FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes } from './datos-kendo.js';
+import { FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo } from './datos-kendo.js';
 window.htmlSedes = htmlSedes;
 activaVisor();
 
@@ -24,6 +24,9 @@ const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', '
 const ANIOS = Array.from({ length: new Date().getFullYear() - 1949 }, (_, i) => String(new Date().getFullYear() - i));
 /* Sugerencia: hasta 2º kyu suele examinar el dojo; desde 1º kyu, la federación */
 const SHO = 'Shoshinsha';
+/* Dojos aprobados para el selector del perfil */
+const dojosAprobados = () => DOJOS.filter(d => !d.pendiente).map(d => ({ id: d.id, nombre: d.nombre, pais: d.pais }));
+let SEL_DOJO = null;
 const porDefecto = g => (/kyu/.test(g) && parseInt(g) >= 2) ? 'dojo' : 'federacion';
 const e$ = s => document.querySelector(s);
 const h = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -109,7 +112,7 @@ async function iniciar() {
   const app = initializeApp(firebaseConfig);
   const auth = A.getAuth(app);
   const db = F.getFirestore(app);
-  const { doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, orderBy, limit, onSnapshot, serverTimestamp, arrayUnion, deleteField } = F;
+  const { doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, orderBy, limit, onSnapshot, getDocs, serverTimestamp, arrayUnion, deleteField } = F;
 
   /* Quita los datos de ejemplo del inicio y del ranking (foro, mercado y dojos se quedan) */
   POSTS.splice(0, POSTS.length);
@@ -167,7 +170,7 @@ async function iniciar() {
         <div><label for="pfPais">País</label><select id="pfPais">${op(paisesOrden(), d.pais || 'PE')}</select></div>
         <div><label for="pfGrado">Grado</label><select id="pfGrado">${op(GRADOS.map(g => [g, g === SHO ? 'Shoshinsha (sin grado)' : g]), d.grado || '6º kyu')}</select></div>
       </div>
-      <label for="pfDojo">Dojo</label><input id="pfDojo" maxlength="80" value="${h(d.dojo || '')}">
+      <label>Dojo</label><div id="pfDojoW"></div>
       <p class="fb-nota" id="pfShoN">Shoshinsha es para quienes aún no tienen grado. En Kendokas se ordenan por quién empezó kendo hace más tiempo.</p>
       <div id="pfGradoW"><label for="pfPor">¿Quién te otorgó el grado?</label><select id="pfPor">${op([['dojo', 'Mi dojo (examen interno)'], ['federacion', 'La federación']], d.gradoPorTipo || porDefecto(d.grado || '6º kyu'))}</select>
       <div id="pfFedW"><label for="pfFedSel">Federación</label><select id="pfFedSel">${fedOpciones}</select>
@@ -190,7 +193,12 @@ async function iniciar() {
     const verSho = () => { const s = e$('#pfGrado').value === SHO; e$('#pfGradoW').hidden = s; e$('#pfShoN').hidden = !s; };
     const verFed = () => { e$('#pfFedW').hidden = e$('#pfPor').value !== 'federacion'; e$('#pfFedOtraW').hidden = e$('#pfFedSel').value !== '__otra'; };
     e$('#pfFedSel').onchange = () => { fedTocada = true; verFed(); };
-    e$('#pfPais').onchange = () => { if (!fedTocada) { const f = fedDePais(e$('#pfPais').value); e$('#pfFedSel').value = f; verFed(); } };
+    const selDojo = SEL_DOJO = crearSelectorDojo(e$('#pfDojoW'), { lista: dojosAprobados, pais: d.pais || 'PE', nombre: d.dojo || '', id: d.dojoId || '' });
+    /* Si aún no se cargaron los dojos (perfil nuevo), los traemos una vez para el selector */
+    if (!DOJOS_OK.length) getDocs(query(collection(db, 'dojos'), where('estado', '==', 'aprobado'))).then(s => {
+      if (DOJOS_OK.length) return; DOJOS_OK = s.docs.map(x => ({ id: x.id, d: x.data({ serverTimestamps: 'estimate' }) })); armaDojos();
+    }).catch(() => {});
+    e$('#pfPais').onchange = () => { selDojo.setPais(e$('#pfPais').value); if (!fedTocada) { const f = fedDePais(e$('#pfPais').value); e$('#pfFedSel').value = f; verFed(); } };
     e$('#pfPor').onchange = () => { porTocado = true; verFed(); };
     e$('#pfGrado').onchange = () => { verSho(); if (!porTocado) { e$('#pfPor').value = porDefecto(e$('#pfGrado').value); verFed(); } };
     verFed(); verSho();
@@ -203,7 +211,7 @@ async function iniciar() {
       if (sho && !e$('#pfDesde').value) { e$('#pfErr').textContent = 'Como Shoshinsha, elige el año en que empezaste kendo (aproximado está bien).'; return; }
       if (!sho && !!e$('#pfGDm').value !== !!e$('#pfGDa').value) { e$('#pfErr').textContent = 'Elige el mes y el año en que obtuviste tu grado (si no recuerdas el mes, uno aproximado).'; return; }
       const campos = {
-        nombre, pais: e$('#pfPais').value, grado: e$('#pfGrado').value, dojo: e$('#pfDojo').value.trim(),
+        nombre, pais: e$('#pfPais').value, grado: e$('#pfGrado').value, ...selDojo.leer(),
         gradoDesde: !sho && e$('#pfGDa').value && e$('#pfGDm').value ? e$('#pfGDa').value + '-' + e$('#pfGDm').value : '', desde: e$('#pfDesde').value || '',
         edad: Number(e$('#pfEdad').value) || 0,
         gradoPorTipo: sho ? '' : e$('#pfPor').value,
@@ -222,7 +230,7 @@ async function iniciar() {
   /* ---------- datos del usuario actual en el objeto YO de la app ---------- */
   function aplicaYo(d) {
     Object.assign(YO, {
-      id: 'yo', uid: UID, nombre: d.nombre || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '',
+      id: 'yo', uid: UID, nombre: d.nombre || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '',
       grado: d.grado || '6º kyu', gradoDesde: d.gradoDesde || '', desde: d.desde || '',
       edad: Number(d.edad) || 0, pts: Number(d.pts) || 0, combates: Number(d.combates) || 0, logros: d.logros || [],
       gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || ''
@@ -337,6 +345,7 @@ async function iniciar() {
     DOJOS_MIOS.forEach(({ id, d }) => m.set(id, conv(id, d)));
     const l = [...m.values()].sort((a, b) => (b.pendiente - a.pendiente) || a.nombre.localeCompare(b.nombre, 'es'));
     DOJOS.splice(0, DOJOS.length, ...l);
+    if (SEL_DOJO) SEL_DOJO.refresca();
     if (typeof pintaDojos === 'function') pintaDojos();
   }
   function escuchaDojos() {
@@ -544,7 +553,7 @@ async function iniciar() {
       snap.forEach(s => {
         const d = s.data();
         if (s.id === UID) { aplicaYo(d); return; }
-        const j = { id: s.id, uid: s.id, nombre: d.nombre || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', grado: d.grado || '6º kyu',
+        const j = { id: s.id, uid: s.id, nombre: d.nombre || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '', grado: d.grado || '6º kyu',
           gradoDesde: d.gradoDesde || '', desde: d.desde || '', edad: Number(d.edad) || 0, pts: Number(d.pts) || 0,
           combates: Number(d.combates) || 0, logros: d.logros || [],
           gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', reclamado: d.reclamado !== false };
