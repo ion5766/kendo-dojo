@@ -644,6 +644,8 @@ nav::before{width:16.6667%}
 .igp-dojo::before{content:"道場 ";font-family:"Shippori Mincho",serif;color:var(--rojo)}
 .igp-dojo:hover{text-decoration:underline}
 .igp-acc{grid-area:acc;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.igp-acc.solo{grid-template-columns:1fr}
+.igp-acc .meta{grid-column:1/-1;flex-basis:100%;margin:0!important;font-size:.85rem;color:var(--suave)}
 .igp-acc .btn{min-height:42px;padding:6px 14px;font-size:.9rem;border-radius:8px}
 .igp-acc .btn.claro{background:#EAE7E1;box-shadow:none;color:var(--sumi)}
 .igp-acc .btn.claro:hover{background:#DEDAD3}
@@ -678,12 +680,13 @@ nav::before{width:16.6667%}
 @media(max-width:420px){.igp{column-gap:12px}.igp-av .av{width:72px;height:72px;font-size:1.4rem}.igp-st span{font-size:11px;letter-spacing:-.1px}}
 @media(min-width:1024px){
   #p3>.col.pf{max-width:935px}
-  .igp{grid-template-columns:200px auto 1fr;grid-template-areas:"av nm acc" "av st st" "av bio bio";column-gap:0;row-gap:14px;padding:10px 0 40px}
-  .igp-av{justify-self:center;padding-right:28px}
+  .igp{grid-template-columns:200px 1fr;grid-template-areas:"av nm" "av acc" "av st" "av bio";column-gap:0;row-gap:14px;padding:10px 0 40px;align-items:start}
+  .igp-av{justify-self:center;align-self:center;padding-right:28px}
   .igp-av .av{width:150px;height:150px;font-size:3rem;border-width:4px}
   .igp-nm{margin:0}
   .igp-nm h2{font-size:1.6rem}
-  .igp-acc{margin:0 0 0 20px;display:flex;justify-content:flex-start}
+  .igp-acc{margin:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px 10px}
+  .igp-acc .btn{width:auto;flex:none}
   .igp-st{display:flex;gap:36px;text-align:left}
   .igp-st li{flex-direction:row;gap:5px;align-items:baseline}
   .igp-st b{font-size:1.05rem}
@@ -1798,8 +1801,9 @@ pintaPerfil=async function(){
   <section class="igp">
     <div class="igp-av"><span class="ring">${av(y.nombre)}</span></div>
     <div class="igp-nm"><h2>${esc(y.nombre)}</h2><span class="gr ${tipo(y.grado)}">${y.grado}</span></div>
-    <div class="igp-acc">${propio
+    <div class="igp-acc${!propio&&y.reclamado===false?' solo':''}">${propio
       ?`<button type="button" class="btn claro" data-pf-acc="editar">Editar perfil</button><button type="button" class="btn claro" data-pf-acc="compartir">Compartir</button>`
+      :y.reclamado===false?(window.accionesPerfil?window.accionesPerfil(y):'')
       :`<button type="button" class="btn ${seg?'claro':'rojo'}" data-pf-acc="seguir" aria-pressed="${seg}">${seg?'Siguiendo':'Seguir'}</button><button type="button" class="btn claro" data-pf-acc="mensaje">Mensaje</button>${window.accionesPerfil?window.accionesPerfil(y):''}`}</div>
     <ul class="igp-st"><li>${plural(posts.length,'publicación','publicaciones')}</li><li>${plural(seguidores,'seguidor','seguidores')}</li><li>${plural(seguidos,'seguido','seguidos')}</li></ul>
     <div class="igp-bio">
@@ -1807,7 +1811,7 @@ pintaPerfil=async function(){
       ${y.gradoPorTipo?`<p class="igp-por">Grado otorgado por ${esc(y.gradoPorTipo==='federacion'?(y.gradoPor||'la federación'):(y.gradoPor||y.dojo||'su dojo'))}</p>`:''}
       ${nomDojo?(dojo?`<button type="button" class="igp-dojo" data-pf-dojo="${dojo.id}">${esc(nomDojo)}</button>`:`<p><b>${esc(nomDojo)}</b></p>`):''}
       <p>${[PAISES[y.pais],y.edad?y.edad+' años':''].filter(Boolean).join(' · ')}</p>
-      ${y.desde?`<p>Practica kendo desde ${fechaDesde(y.desde)}</p>`:''}
+      ${y.desde&&tipo(y.grado||'')!=='sho'?`<p>Practica kendo desde ${fechaDesde(y.desde)}</p>`:''}
     </div>
   </section>
   <div class="igp-tabs" role="tablist">${tabs.map(([k,n,ic])=>`<button type="button" role="tab" aria-selected="${PTAB===k}" data-ptab="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${n}</span></button>`).join('')}</div>
