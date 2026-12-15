@@ -442,46 +442,129 @@ export function datosFusionados(cuenta, perfil) {
   return r;
 }
 
-/* ---------- Foto de perfil: recorte cuadrado del centro, pequeña para que cargue rápido ---------- */
-export function fotoCuadrada(fuente, lado = 160, maxBytes = 45000) {
-  return new Promise((ok, mal) => {
-    const url = typeof fuente === 'string' ? fuente : URL.createObjectURL(fuente);
-    const img = new Image();
-    img.onload = () => {
-      const m = Math.min(img.width, img.height), sx = (img.width - m) / 2, sy = (img.height - m) / 2;
-      const c = document.createElement('canvas'); c.width = c.height = lado;
-      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, lado, lado);
-      g.drawImage(img, sx, sy, m, m, 0, 0, lado, lado);
-      let q = 0.82, out = c.toDataURL('image/webp', q);
-      if (!/^data:image\/webp/.test(out)) out = c.toDataURL('image/jpeg', q); // Safari antiguo no hace webp
-      const fmt = out.slice(5, out.indexOf(';'));
-      while (out.length > maxBytes && q > 0.3) { q -= 0.1; out = c.toDataURL(fmt, q); }
-      if (typeof fuente !== 'string') URL.revokeObjectURL(url);
-      ok(out);
+/* ---------- Foto de perfil ----------
+   La foto se guarda a 320×320 (nítida en pantallas retina y aún ligera) para que cargue rápido. Al elegirla se puede ajustar como en
+   Instagram: acercar/alejar (deslizador, rueda del ratón o pellizco) y arrastrar para encuadrar. */
+const cargaImg = fuente => new Promise((ok, mal) => {
+  const url = typeof fuente === 'string' ? fuente : URL.createObjectURL(fuente);
+  const img = new Image();
+  img.onload = () => ok({ img, fin: () => { if (typeof fuente !== 'string') URL.revokeObjectURL(url); } });
+  img.onerror = () => { if (typeof fuente !== 'string') URL.revokeObjectURL(url); mal(new Error('No se pudo leer la imagen')); };
+  img.src = url;
+});
+function exportaRecorte(img, sx, sy, sz, lado = 320, maxBytes = 80000) {
+  const c = document.createElement('canvas'); c.width = c.height = lado;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, lado, lado);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, sx, sy, sz, sz, 0, 0, lado, lado);
+  let q = 0.9, out = c.toDataURL('image/webp', q);
+  if (!/^data:image\/webp/.test(out)) out = c.toDataURL('image/jpeg', q); // Safari antiguo no hace webp
+  const fmt = out.slice(5, out.indexOf(';'));
+  while (out.length > maxBytes && q > 0.4) { q -= 0.08; out = c.toDataURL(fmt, q); }
+  return out;
+}
+/* Recorte automático del centro (sin ajustar) */
+export async function fotoCuadrada(fuente, lado = 320) {
+  const { img, fin } = await cargaImg(fuente);
+  const m = Math.min(img.width, img.height);
+  const out = exportaRecorte(img, (img.width - m) / 2, (img.height - m) / 2, m, lado); fin(); return out;
+}
+
+let cssFoto = false;
+function ponCssFoto() {
+  if (cssFoto) return; cssFoto = true;
+  const st = document.createElement('style');
+  st.textContent = `
+.ft-ed{display:flex;gap:14px;align-items:center;margin:6px 0 4px}
+.ft-ed .ft-prev{flex:none;width:72px;height:72px;border-radius:50%;overflow:hidden;background:#2B3A5E;color:#fff;display:grid;place-items:center;font:700 1.3rem system-ui,sans-serif}
+.ft-ed .ft-prev img{width:100%;height:100%;object-fit:cover;display:block}
+.ft-ed .ft-col{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ft-ed .ft-bts{display:flex;flex-wrap:wrap;gap:6px}
+.ft-ed .ft-b{width:auto;min-height:36px;margin:0;padding:0 14px;border:1px solid #BDBBB1;border-radius:8px;background:#fff;color:#14161C;font:600 .82rem/1 system-ui,sans-serif;cursor:pointer}
+.ft-ed .ft-b:hover{border-color:#14161C}
+.ft-ed .ft-b.ft-x{border-color:transparent;background:none;color:#9A2A24}
+.ft-ed .ft-ay{font-size:.74rem;line-height:1.35;color:#5E6272}
+.ft-modal{position:fixed;inset:0;top:0;right:0;bottom:0;left:0;z-index:100000;background:rgba(11,11,13,.8);display:flex;align-items:center;justify-content:center;padding:16px}
+.ft-caja{background:#FAF9F6;border-radius:14px;padding:18px;width:100%;max-width:340px;font-family:system-ui,sans-serif;color:#14161C;text-align:center}
+.ft-caja h3{margin:0 0 12px;font-size:1.05rem}
+.ft-esc{position:relative;width:280px;height:280px;max-width:100%;margin:0 auto;overflow:hidden;border-radius:10px;background:#111;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.ft-esc:active{cursor:grabbing}
+.ft-esc img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;pointer-events:none}
+.ft-esc .ft-mask{position:absolute;top:0;right:0;bottom:0;left:0;border-radius:50%;box-shadow:0 0 0 400px rgba(0,0,0,.55);border:2px solid rgba(255,255,255,.85);pointer-events:none}
+.ft-zoom{display:flex;align-items:center;gap:10px;margin:14px 4px 4px;font-size:1.1rem}
+.ft-zoom input{flex:1;width:auto;min-height:0;accent-color:#9A2A24}
+.ft-ay2{font-size:.76rem;color:#5E6272;margin:4px 0 12px}
+.ft-acc{display:flex;gap:8px}
+.ft-acc button{flex:1;min-height:44px;border-radius:8px;border:1px solid #14161C;background:#fff;font:700 .95rem system-ui,sans-serif;cursor:pointer;color:#14161C}
+.ft-acc .ft-ok{background:#9A2A24;border-color:#9A2A24;color:#fff}`;
+  document.head.appendChild(st);
+}
+
+/* Ventana para ajustar la foto. Devuelve la foto recortada (dataURL) o null si se cancela. */
+export async function ajustarFoto(fuente) {
+  ponCssFoto();
+  const { img, fin } = await cargaImg(fuente);
+  return new Promise(resolve => {
+    const m = document.createElement('div'); m.className = 'ft-modal';
+    m.innerHTML = `<div class="ft-caja" role="dialog" aria-modal="true" aria-label="Ajustar foto">
+      <h3>Ajusta tu foto</h3>
+      <div class="ft-esc"><span class="ft-mask"></span></div>
+      <div class="ft-zoom"><span aria-hidden="true">−</span><input type="range" min="1" max="4" step="0.01" value="1" aria-label="Acercar o alejar"><span aria-hidden="true">+</span></div>
+      <div class="ft-ay2">Arrastra para encuadrar. Acerca o aleja con la barra, la rueda del ratón o pellizcando.</div>
+      <div class="ft-acc"><button type="button" class="ft-no">Cancelar</button><button type="button" class="ft-ok">Guardar</button></div></div>`;
+    document.body.appendChild(m);
+    const esc = m.querySelector('.ft-esc'), rango = m.querySelector('input');
+    esc.insertBefore(img, esc.firstChild);
+    const S = esc.clientWidth || 280, w = img.naturalWidth, h = img.naturalHeight, s0 = S / Math.min(w, h);
+    let z = 1, x = 0, y = 0;
+    const lim = () => { const s = s0 * z; x = Math.min(0, Math.max(S - w * s, x)); y = Math.min(0, Math.max(S - h * s, y)); };
+    const pinta = () => { lim(); img.style.transform = `translate(${x}px,${y}px) scale(${s0 * z})`; rango.value = z; };
+    const zoomEn = (nz, px = S / 2, py = S / 2) => {
+      nz = Math.min(4, Math.max(1, nz)); const s = s0 * z, ns = s0 * nz;
+      const ix = (px - x) / s, iy = (py - y) / s; z = nz; x = px - ix * ns; y = py - iy * ns; pinta();
     };
-    img.onerror = () => { if (typeof fuente !== 'string') URL.revokeObjectURL(url); mal(new Error('No se pudo leer la imagen')); };
-    img.src = url;
+    x = (S - w * s0) / 2; y = (S - h * s0) / 2; pinta();
+    rango.oninput = () => zoomEn(+rango.value);
+    esc.addEventListener('wheel', e => { e.preventDefault(); const r = esc.getBoundingClientRect(); zoomEn(z * (e.deltaY < 0 ? 1.08 : 1 / 1.08), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+    const ptrs = new Map(); let dist0 = 0, z0 = 1;
+    const centro = () => { const r = esc.getBoundingClientRect(), p = [...ptrs.values()]; return [(p[0].x + p[1].x) / 2 - r.left, (p[0].y + p[1].y) / 2 - r.top]; };
+    const d = () => { const p = [...ptrs.values()]; return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y); };
+    esc.addEventListener('pointerdown', e => { esc.setPointerCapture && esc.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (ptrs.size === 2) { dist0 = d(); z0 = z; } });
+    esc.addEventListener('pointermove', e => {
+      const p = ptrs.get(e.pointerId); if (!p) return;
+      if (ptrs.size === 1) { x += e.clientX - p.x; y += e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; pinta(); }
+      else { p.x = e.clientX; p.y = e.clientY; if (dist0) { const [cx, cy] = centro(); zoomEn(z0 * d() / dist0, cx, cy); } }
+    });
+    const suelta = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) dist0 = 0; };
+    esc.addEventListener('pointerup', suelta); esc.addEventListener('pointercancel', suelta);
+    const cerrar = r => { m.remove(); fin(); document.removeEventListener('keydown', tecla); resolve(r); };
+    const tecla = e => { if (e.key === 'Escape') cerrar(null); };
+    document.addEventListener('keydown', tecla);
+    m.querySelector('.ft-no').onclick = () => cerrar(null);
+    m.querySelector('.ft-ok').onclick = () => { const s = s0 * z; cerrar(exportaRecorte(img, -x / s, -y / s, S / s)); };
   });
 }
+
 export function crearEditorFoto(el, fotoActual, iniciales = '') {
-  ponCss();
-  let foto = fotoActual || '', archivo = null, previa = '';
+  ponCssFoto();
+  let foto = fotoActual || '', archivo = null;
   const pinta = () => {
-    const src = previa || foto;
-    el.innerHTML = `<div class="lg-ed"><span class="lg-prev" style="border-radius:50%;overflow:hidden;background:#2B3A5E;color:#fff;font-weight:700">${src ? `<img src="${src}" alt="Foto de perfil" style="width:100%;height:100%;object-fit:cover;padding:0">` : esc(iniciales || '剣')}</span>
-      <div><label class="sd-mas lg-btn">${src ? 'Cambiar foto' : 'Subir foto de perfil'}<input type="file" accept="image/*" hidden data-foto-in></label>
-      ${src ? '<button type="button" class="sd-x" data-foto-quita>Quitar foto</button>' : ''}<p class="sd-ayuda">Opcional. Se recorta en círculo y se ve en tu perfil, publicaciones y comentarios.</p></div></div>`;
+    el.innerHTML = `<div class="ft-ed"><span class="ft-prev">${foto ? `<img src="${foto}" alt="Foto de perfil">` : esc(iniciales || '剣')}</span>
+      <div class="ft-col"><div class="ft-bts"><button type="button" class="ft-b" data-ft-sube>${foto ? 'Cambiar foto' : 'Subir foto'}</button>
+      ${foto ? `<button type="button" class="ft-b" data-ft-ajusta>Ajustar</button><button type="button" class="ft-b ft-x" data-ft-quita>Quitar</button>` : ''}</div>
+      <span class="ft-ay">Opcional. Podrás acercarla y encuadrarla.</span></div>
+      <input type="file" accept="image/*" hidden data-foto-in></div>`;
   };
-  el.addEventListener('change', e => { if (!e.target.matches('[data-foto-in]')) return; const f = e.target.files[0]; if (!f) return;
-    if (previa) URL.revokeObjectURL(previa); archivo = f; previa = URL.createObjectURL(f); pinta(); });
-  el.addEventListener('click', e => { if (!e.target.closest('[data-foto-quita]')) return; e.preventDefault();
-    if (previa) URL.revokeObjectURL(previa); archivo = null; previa = ''; foto = ''; pinta(); });
+  const ajusta = async f => { try { const r = await ajustarFoto(f); if (r) { foto = r; pinta(); } } catch (e) { alert(e.message); } };
+  el.addEventListener('change', e => { if (!e.target.matches('[data-foto-in]')) return; const f = e.target.files[0]; if (!f) return; archivo = f; ajusta(f); });
+  el.addEventListener('click', e => {
+    if (e.target.closest('[data-ft-sube]')) { e.preventDefault(); el.querySelector('[data-foto-in]').click(); }
+    else if (e.target.closest('[data-ft-ajusta]')) { e.preventDefault(); ajusta(archivo || foto); }
+    else if (e.target.closest('[data-ft-quita]')) { e.preventDefault(); archivo = null; foto = ''; pinta(); }
+  });
   pinta();
   return {
     /* undefined = sin cambios · '' = quitada · dataURL = nueva */
-    async leer() {
-      if (archivo) return fotoCuadrada(archivo);
-      return foto === (fotoActual || '') ? undefined : foto;
-    }
+    async leer() { return foto === (fotoActual || '') ? undefined : foto; }
   };
 }
