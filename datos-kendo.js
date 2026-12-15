@@ -401,3 +401,8 @@ export function crearSelectorDojo(el, { lista, pais, nombre = '', id = '', estil
     }
   };
 }
+
+/* Nombre completo: al menos nombre y apellido (dos palabras con letras). Ej.: «Nayeli López». */
+const LETRA = /[A-Za-z\u00c0-\u024f\u0370-\u04ff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/;
+export const limpiaNombre = n => String(n || '').trim().replace(/\s+/g, ' ');
+export const nombreCompletoOk = n => { const p = limpiaNombre(n).split(' '); return p.length >= 2 && p.every(w => LETRA.test(w)) && limpiaNombre(n).length >= 5; };
