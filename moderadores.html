@@ -48,6 +48,8 @@ main{max-width:980px;margin:0 auto;padding:24px}
 .vacio{color:#9A9AA3;text-align:center;padding:40px 10px;border:1px dashed #333;border-radius:10px}
 .aviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111;color:#fff;border-left:3px solid var(--rojo2);padding:10px 18px;border-radius:6px;opacity:0;transition:opacity .2s;pointer-events:none}
 .aviso.ver{opacity:1}
+.sedes-mod .dj-sede{border-top:1px solid #2A2A2E;padding:6px 0;font-size:.88rem}.sedes-mod a{color:#F2B8BD}.dj-hor{list-style:none;margin:2px 0 0;padding:0}
+.caja .sd{color:#14161C}
 .dup{color:#F2B8BD;font-size:.8rem;margin-top:4px}
 </style>
 </head>
@@ -58,7 +60,7 @@ main{max-width:980px;margin:0 auto;padding:24px}
 
 <script type="module">
 import { firebaseConfig } from './firebase-config.js';
-import { NOMBRES_PAIS, bandera } from './datos-kendo.js';
+import { NOMBRES_PAIS, bandera, claveDojo, crearEditorSedes, htmlSedes } from './datos-kendo.js';
 const CDN = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const $ = s => document.querySelector(s);
 const h = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -73,7 +75,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
   const [{ initializeApp }, A, F] = await Promise.all([import(CDN + 'firebase-app.js'), import(CDN + 'firebase-auth.js'), import(CDN + 'firebase-firestore.js')]);
   const app = initializeApp(firebaseConfig), auth = A.getAuth(app), db = F.getFirestore(app);
   const { doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, deleteField, writeBatch, collection, query, where, onSnapshot, serverTimestamp } = F;
-  let parar = [], TAB = 'pendiente', UID = null, YO_NOMBRE = 'Moderador';
+  let parar = [], TAB = 'pendiente', UID = null, YO_NOMBRE = 'Moderador', edCrear = null;
   const DATOS = { pendiente: [], aprobado: [], solicitudes: [], perfiles: [] };
   const GRADOS = ['6º kyu','5º kyu','4º kyu','3º kyu','2º kyu','1º kyu','1º dan','2º dan','3º dan','4º dan','5º dan','6º dan','7º dan','8º dan'];
   const paisesOpc = sel => '<option value="">Elige el país…</option>' + Object.entries(NOMBRES_PAIS).sort((a, b) => a[1].localeCompare(b[1], 'es'))
@@ -112,7 +114,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
       <div class="fotos">${(d.fotos || []).length ? d.fotos.map(u => `<img src="${u}" alt="">`).join('') : '<span class="sinfoto" aria-hidden="true">道場</span>'}</div>
       <div><h3>${h(d.nombre)}</h3>
         <p class="meta">${bandera(d.pais)}${h(d.ubic)}, ${h(pais(d.pais))} · <a href="https://www.google.com/maps?q=${d.lat},${d.lon}" target="_blank" rel="noopener" style="color:#F2B8BD">ver ubicación</a></p>
-        ${d.direccion ? `<p class="meta">📍 ${h(d.direccion)}</p>` : ''}
+        <div class="sedes-mod">${htmlSedes(d)}</div>
         <p class="meta">${d.estado === 'aprobado' && !(d.creado) ? '' : 'Propuesto por ' + h(d.autor || 'un kendoka')}${fecha(d.creado) ? ' · ' + fecha(d.creado) : ''}</p>
         ${(d.admins || []).length ? `<p class="meta">Administradores: ${d.admins.length}</p>` : ''}
         ${parecidos.length ? `<p class="dup">También hay un dojo con este nombre en: ${parecidos.map(x => bandera(x.d.pais) + h(pais(x.d.pais))).join(', ')} (permitido, es otro país)</p>` : ''}
@@ -147,9 +149,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
       <label for="cNom">Nombre del dojo</label><input id="cNom" maxlength="60">
       <label for="cPais">País</label><select id="cPais" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${paisesOpc('PE')}</select>
       <label for="cCiu">Ciudad</label><input id="cCiu" maxlength="60">
-      <label for="cDir">Dirección exacta</label><input id="cDir" maxlength="150" placeholder="Ej.: Av. Arequipa 1234, Miraflores">
-      <label for="cCoord">Coordenadas (latitud, longitud)</label><input id="cCoord" placeholder="Ej.: -12.0464, -77.0428">
-      <p class="nota" style="font-size:.78rem;margin-top:4px">En Google Maps, haz clic derecho sobre el dojo y pulsa las coordenadas para copiarlas.</p>
+      <label>Sedes y horarios</label><div id="cSedes"></div>
       <label for="cDesc">Descripción</label><textarea id="cDesc" maxlength="600" style="width:100%;min-height:100px;border:1px solid #BDBBB1;border-radius:6px;padding:10px;font:inherit"></textarea>
       <button type="button" class="btn rojo" id="cOk">Crear dojo</button><p class="err" id="cErr"></p></div>`;
   }
@@ -178,26 +178,23 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
     else if (TAB === 'crear') cuerpo = vistaCrearDojo();
     else cuerpo = vistaPerfiles();
     main.innerHTML = `<div class="tabs" role="tablist">${tabs.map(([k, n, c]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${TAB === k}">${n}${c != null ? `<b>${c}</b>` : ''}</button>`).join('')}</div><div class="lista">${cuerpo}</div>`;
-    if (TAB === 'crear') $('#cOk').onclick = crearDojo;
+    if (TAB === 'crear') { edCrear = crearEditorSedes($('#cSedes'), null); $('#cOk').onclick = crearDojo; }
     if (TAB === 'perfiles') $('#uOk').onclick = crearPerfil;
   }
   /* No repintar formularios mientras se escribe */
   const refresca = () => { if (TAB !== 'crear' && !(TAB === 'perfiles' && document.activeElement && document.activeElement.closest('.caja'))) pinta(); else { const b = document.querySelector('[data-tab="perfiles"] b'); if (b) b.textContent = DATOS.perfiles.length; } };
 
-  const claveDojo = n => n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 80);
   async function crearDojo() {
     const err = t => { $('#cErr').textContent = t; };
-    const nombre = $('#cNom').value.trim().replace(/\s+/g, ' '), p = $('#cPais').value, ubic = $('#cCiu').value.trim(), desc = $('#cDesc').value.trim(), direccion = $('#cDir').value.trim();
-    const m = $('#cCoord').value.match(/(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)/);
-    if (!nombre || !p || !ubic || !desc || !direccion) return err('Completa nombre, país, ciudad, dirección y descripción.');
-    if (!m) return err('Escribe las coordenadas como «latitud, longitud».');
-    const lat = +m[1], lon = +m[2];
-    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return err('Las coordenadas no son válidas.');
+    const nombre = $('#cNom').value.trim().replace(/\s+/g, ' '), p = $('#cPais').value, ubic = $('#cCiu').value.trim(), desc = $('#cDesc').value.trim();
+    if (!nombre || !p || !ubic || !desc) return err('Completa nombre, país, ciudad y descripción.');
+    const r = edCrear.leer(); if (r.error) return err(r.error);
+    const sedes = r.sedes, direccion = sedes[0].direccion, lat = sedes[0].lat, lon = sedes[0].lon;
     const clave = claveDojo(nombre), id = p + '_' + clave;
     $('#cOk').disabled = true;
     try {
       if ((await getDoc(doc(db, 'dojos', id))).exists()) { $('#cOk').disabled = false; return err(`Ya existe un dojo llamado «${nombre}» en ${pais(p)}.`); }
-      await setDoc(doc(db, 'dojos', id), { nombre, clave, pais: p, ubic, direccion, desc, lat, lon, fotos: [], admins: [], uid: UID, autor: YO_NOMBRE, estado: 'aprobado', creado: serverTimestamp() });
+      await setDoc(doc(db, 'dojos', id), { nombre, clave, pais: p, ubic, direccion, sedes, desc, lat, lon, fotos: [], admins: [], uid: UID, autor: YO_NOMBRE, estado: 'aprobado', creado: serverTimestamp() });
       aviso('Dojo creado y publicado en el mapa'); TAB = 'aprobado'; pinta();
     } catch (e) { $('#cOk').disabled = false; err('No se pudo: ' + (e.code || e.message)); }
   }
