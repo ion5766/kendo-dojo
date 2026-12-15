@@ -406,3 +406,38 @@ export function crearSelectorDojo(el, { lista, pais, nombre = '', id = '', estil
 const LETRA = /[A-Za-z\u00c0-\u024f\u0370-\u04ff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/;
 export const limpiaNombre = n => String(n || '').trim().replace(/\s+/g, ' ');
 export const nombreCompletoOk = n => { const p = limpiaNombre(n).split(' '); return p.length >= 2 && p.every(w => LETRA.test(w)) && limpiaNombre(n).length >= 5; };
+
+/* Si un nombre se escribió TODO EN MAYÚSCULAS (o todo en minúsculas), lo pasamos a «Nombre Propio».
+   Los nombres escritos con mayúsculas normales no se tocan. */
+const PARTICULAS = ['de', 'del', 'la', 'las', 'los', 'y', 'e', 'da', 'do', 'dos', 'van', 'von'];
+export const nombreBonito = n => {
+  const t = limpiaNombre(n);
+  if (!t || (t !== t.toUpperCase() && t !== t.toLowerCase())) return t;
+  return t.toLowerCase().split(' ').map((w, i) => i > 0 && PARTICULAS.includes(w) ? w
+    : w.split('-').map(x => x.charAt(0).toUpperCase() + x.slice(1)).join('-')).join(' ');
+};
+
+/* ¿Dos nombres parecen de la misma persona? Sin tildes ni mayúsculas; basta con que compartan
+   al menos dos palabras (por ejemplo «Nayeli López» y «NAYELI MIRELLA LÓPEZ ROJAS»). */
+const palabras = n => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  .split(/[^a-z0-9ß-ɏ぀-ヿ一-鿿가-힯]+/).filter(w => w.length >= 2 && !PARTICULAS.includes(w));
+export const nombresParecidos = (a, b) => {
+  const A = palabras(a), B = new Set(palabras(b));
+  if (!A.length || !B.size) return false;
+  const comunes = new Set(A.filter(w => B.has(w))).size;
+  return comunes >= 2 || (comunes >= 1 && Math.min(A.length, B.size) === 1);
+};
+
+/* Une un perfil «sin dueño» con la cuenta de una persona: lo que la cuenta ya tiene se respeta,
+   lo que le falta se toma del perfil; puntos y combates se quedan con el mayor y los logros se suman. */
+export function datosFusionados(cuenta, perfil) {
+  const vacio = v => v == null || v === '' || v === 0 || (Array.isArray(v) && !v.length);
+  const { reclamado, creadoPor, creado, ...p } = perfil || {};
+  const r = {};
+  for (const [k, v] of Object.entries(p)) if (vacio((cuenta || {})[k]) && !vacio(v)) r[k] = v;
+  r.pts = Math.max(Number((cuenta || {}).pts) || 0, Number(p.pts) || 0);
+  r.combates = Math.max(Number((cuenta || {}).combates) || 0, Number(p.combates) || 0);
+  r.logros = [...new Set([...((cuenta || {}).logros || []), ...(p.logros || [])])];
+  r.reclamado = true;
+  return r;
+}
