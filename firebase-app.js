@@ -10,10 +10,11 @@
    ============================================================ */
 import { firebaseConfig } from './firebase-config.js';
 import { FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo } from './datos-kendo.js';
+window.KENDO_OK = true; // la app cargó: el aviso de «no terminó de cargar» no hace falta
 window.htmlSedes = htmlSedes;
 activaVisor();
 
-const V = '13.5.1';
+const V = '11.10.0'; // versión con la que funcionan también celulares y navegadores de hace varios años
 const CDN = `https://www.gstatic.com/firebasejs/${V}/`;
 
 
@@ -44,7 +45,7 @@ function hace(ms) {
 /* ---------- pantalla de acceso (estilos propios) ---------- */
 const css = document.createElement('style');
 css.textContent = `
-.fb-cap{position:fixed;inset:0;z-index:9999;background:#ECEBE6;display:flex;padding:20px;overflow:auto}
+.fb-cap{position:fixed;top:0;right:0;bottom:0;left:0;z-index:9999;background:#ECEBE6;display:flex;padding:20px;overflow:auto}
 .fb-caja{margin:auto;width:100%;max-width:440px;background:var(--papel);border:1px solid var(--linea);border-radius:10px;padding:28px 24px;box-shadow:0 10px 40px rgba(0,0,0,.08)}
 .fb-top{display:flex;align-items:center;gap:12px;margin-bottom:18px}
 .fb-top .sello{color:#fff}
@@ -80,6 +81,8 @@ function capaAbre(html) {
     <div class="fb-top"><span class="sello" aria-hidden="true">剣</span><h2>Kendo Dojo<small>La comunidad de kendokas</small></h2></div>${html}</div>`;
   capa.hidden = false;
 }
+/* ¿Estamos dentro del navegador de otra app (Facebook, Instagram, TikTok…)? Ahí Google no deja entrar. */
+const DENTRO_DE_APP = /FBAN|FBAV|FB_IAB|Instagram|Line\/|TikTok|musical_ly|Twitter|Snapchat|; wv\)/i.test(navigator.userAgent || '');
 function capaCierra() { if (capa) capa.hidden = true; }
 function muestraError(t) { capaAbre(`<p class="fb-err">${h(t)}</p>`); }
 
@@ -96,6 +99,10 @@ const ERR = {
   'auth/unauthorized-domain': 'Este dominio no está autorizado en Firebase (Authentication → Configuración → Dominios autorizados).',
   'auth/operation-not-allowed': 'Este método de acceso no está activado en Firebase (Authentication → Método de acceso).',
   'auth/too-many-requests': 'Demasiados intentos. Espera un momento y vuelve a probar.',
+  'auth/operation-not-supported-in-this-environment': 'Este navegador no permite entrar con Google. Abre la página en Chrome o Safari, o entra con tu correo.',
+  'auth/web-storage-unsupported': 'Tu navegador tiene bloqueado el almacenamiento (modo privado o cookies desactivadas). Actívalo o usa otro navegador.',
+  'auth/network-request-failed': 'No hay conexión a internet. Revisa tu conexión y vuelve a intentar.',
+  'auth/internal-error': 'Hubo un problema al entrar. Si estás dentro de Facebook o Instagram, abre la página en Chrome o Safari.',
   'permission-denied': 'Firebase rechazó la operación. Revisa que hayas publicado las reglas de Firestore.'
 };
 const msg = e => ERR[e && e.code] || ('Error: ' + (e && (e.code || e.message) || 'desconocido'));
@@ -130,7 +137,7 @@ async function iniciar() {
 
   /* ---------- acceso ---------- */
   function pantallaAcceso(err) {
-    capaAbre(`
+    capaAbre(`${DENTRO_DE_APP ? '<p class="fb-nota" style="background:#FFF4D6;border-radius:6px;padding:10px">Estás abriendo la página dentro de otra app (Facebook, Instagram…). <b>Para entrar con Google</b>, toca el menú ⋯ y elige «Abrir en el navegador» (Chrome o Safari). Con tu correo sí puedes entrar aquí.</p>' : ''}
       <button type="button" class="btn claro fb-g" id="fbGoogle"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Entrar con Google</button>
       <div class="fb-o">o con tu correo</div>
       <label for="fbMail">Correo</label><input id="fbMail" type="email" autocomplete="email">
@@ -671,8 +678,15 @@ async function iniciar() {
 }
 
 /* ---------- arranque ---------- */
-if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
+if (window.KENDO_VIEJO) {
+  /* Navegador demasiado antiguo: ya se muestra la página sencilla con instrucciones */
+} else if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
   console.info('Kendo Dojo: modo demostración. Rellena firebase-config.js para conectar Firebase.');
 } else {
-  iniciar().catch(e => { console.error(e); muestraError('No se pudo conectar con Firebase. Revisa firebase-config.js.'); });
+  iniciar().catch(e => {
+    console.error(e);
+    const sinRed = navigator.onLine === false || /fetch|network|load|import/i.test(String(e && e.message));
+    capaAbre(`<p class="fb-err">${sinRed ? 'No se pudo conectar. Revisa tu conexión a internet.' : 'Tu navegador no pudo cargar la app. Prueba actualizándolo o usa Chrome, Safari o Firefox.'}</p>
+      <button type="button" class="btn rojo" onclick="location.reload()">Reintentar</button>`);
+  });
 }
