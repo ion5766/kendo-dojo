@@ -908,12 +908,17 @@ const GRADO_DESDE={a:'2012-11',b:'2016-05',c:'2009-11',d:'2015-08',e:'2018-03',f
 JUGADORES.forEach(j=>{if(GRADO_DESDE[j.id])j.gradoDesde=GRADO_DESDE[j.id]});
 /* Meses que lleva en su grado actual */
 const mesesGrado=j=>{if(!j.gradoDesde)return 0;const [a,m]=j.gradoDesde.split('-').map(Number),h=new Date();return Math.max(0,(h.getFullYear()-a)*12+(h.getMonth()+1-m))};
-const tiempoGrado=j=>{if(tipo(j.grado||'')==='sho')return j.desde?'Practica desde '+j.desde:'';if(!j.gradoDesde)return '';const n=mesesGrado(j);if(n<1)return 'Menos de 1 mes en el grado';
+const tiempoGrado=j=>{if(tipo(j.grado||'')==='sho')return j.desde?tiempoPractica(j)+' · desde '+fechaDesde(j.desde):'';if(!j.gradoDesde)return '';const n=mesesGrado(j);if(n<1)return 'Menos de 1 mes en el grado';
   if(n<12)return n+(n===1?' mes en el grado':' meses en el grado');const a=Math.floor(n/12);return a+(a===1?' año en el grado':' años en el grado')};
 /* Orden dentro del mismo grado: 'mas' = más tiempo primero (también hay 'menos' y 'mixto': dan más tiempo, kyu menos) */
 let ORDEN_TIEMPO='mas';
 /* Shoshinsha (sin grado): solo cuenta quién empezó kendo hace más tiempo; sin año, al final */
-const anioIni=j=>parseInt(j.desde)||9999;
+/* «desde» es AAAA o AAAA-MM. Sin mes cuenta como diciembre de ese año. */
+const anioIni=j=>{const [a,m]=String(j.desde||'').split('-').map(Number);return a?a*12+(m||12):1e9};
+const MES_C=['ene.','feb.','mar.','abr.','may.','jun.','jul.','ago.','sep.','oct.','nov.','dic.'];
+const fechaDesde=s=>{const [a,m]=String(s||'').split('-');return a?(m?MES_C[+m-1]+' '+a:a):''};
+const tiempoPractica=j=>{const [a,m]=String(j.desde||'').split('-').map(Number);if(!a)return '';const h=new Date(),n=(h.getFullYear()-a)*12+(h.getMonth()+1-(m||1));
+  if(n<1)return 'Empezó este mes';if(n<12)return n+(n===1?' mes practicando':' meses practicando');const y=Math.floor(n/12),r=n%12;return y+(y===1?' año':' años')+(m&&r?' y '+r+(r===1?' mes':' meses'):'')+' practicando'};
 const porTiempo=(x,y)=>{if(tipo(x.grado)==='sho')return anioIni(x)-anioIni(y);const d=mesesGrado(y)-mesesGrado(x);return ORDEN_TIEMPO==='menos'||(ORDEN_TIEMPO==='mixto'&&tipo(x.grado)==='kyu')?-d:d};
 /* valor del grado: dan sube (1º dan=101 … 8º dan=108), kyu baja (1º kyu=99, 2º kyu=98 …) */
 const gv=g=>{const n=parseInt(g);return /dan/.test(g)?100+n:/kyu/.test(g)?100-n:0};
@@ -1666,7 +1671,7 @@ function pintaRail(){
   const kds=JUGADORES.filter(j=>j.pais===y.pais&&j!==y).sort((a,b)=>gv(b.grado)-gv(a.grado)||porTiempo(a,b)).slice(0,3);
   rail.innerHTML=`
   <section class="rc rme"><div class="rmh">${av(y.nombre)}<div><b>${esc(y.nombre)}</b><span class="meta">${esc(y.dojo)}</span></div></div>
-    <div class="rst"><div><b>${esc(y.grado)}</b><span>Grado</span></div><div><b>${y.combates}</b><span>Combates</span></div><div><b>${esc(y.desde)}</b><span>Practica desde</span></div></div>
+    <div class="rst"><div><b>${esc(y.grado)}</b><span>Grado</span></div><div><b>${y.combates}</b><span>Combates</span></div><div><b>${esc(fechaDesde(y.desde))}</b><span>Practica desde</span></div></div>
     <button type="button" class="btn claro sm" data-go="4">Ver mi perfil</button></section>
   <section class="rc"><h3>Temas activos</h3>${temas.length?'':'<p class="meta">Aún no hay temas.</p>'}${temas.map(t=>`<button type="button" class="rli" data-tema="${t.id}"><span class="cat">${t.cat}</span><b>${esc(t.titulo)}</b><span class="meta">${coms(t.coms.length)}</span></button>`).join('')}<button type="button" class="rmas" data-go="1">Ver el foro</button></section>
   <section class="rc"><h3>Kendokas de tu país</h3>${kds.length?'':'<p class="meta">Aún no hay otros kendokas de tu país.</p>'}${kds.map(j=>`<button type="button" class="rli rkd" data-kd="${j.id}">${av(j.nombre)}<span><b>${esc(j.nombre)}</b><span class="meta">${PAISES[j.pais]}</span></span><span class="gr ${tipo(j.grado)}">${j.grado}</span></button>`).join('')}<button type="button" class="rmas" data-go="3">Ver todos</button></section>
@@ -1778,7 +1783,7 @@ pintaPerfil=async function(){
       ${y.gradoPorTipo?`<p class="igp-por">Grado otorgado por ${esc(y.gradoPorTipo==='federacion'?(y.gradoPor||'la federación'):(y.gradoPor||y.dojo||'su dojo'))}</p>`:''}
       ${nomDojo?(dojo?`<button type="button" class="igp-dojo" data-pf-dojo="${dojo.id}">${esc(nomDojo)}</button>`:`<p><b>${esc(nomDojo)}</b></p>`):''}
       <p>${[PAISES[y.pais],y.edad?y.edad+' años':''].filter(Boolean).join(' · ')}</p>
-      ${y.desde?`<p>Practica kendo desde ${y.desde}</p>`:''}
+      ${y.desde?`<p>Practica kendo desde ${fechaDesde(y.desde)}</p>`:''}
     </div>
   </section>
   <div class="igp-tabs" role="tablist">${tabs.map(([k,n,ic])=>`<button type="button" role="tab" aria-selected="${PTAB===k}" data-ptab="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${n}</span></button>`).join('')}</div>
