@@ -432,6 +432,9 @@ nav::before{width:16.6667%}
 .dtx{display:flex;flex-direction:column;gap:2px;min-width:0}
 .dn{font-size:1.05rem}
 .dj-sedes{margin:10px 0}
+.dth img.dlogo{object-fit:contain;background:#fff}
+.hoja.dj .igw.dj-logo{display:grid;place-items:center;background:#fff;aspect-ratio:auto;height:170px}
+.hoja.dj .dj-logo img{max-width:70%;max-height:85%;object-fit:contain}
 .dj-sede{border-top:1px solid rgba(128,128,128,.3);padding:8px 0}
 .dj-sede a{color:inherit;font-weight:700}
 .dj-hor{list-style:none;margin:4px 0 0;padding:0;font-size:.9rem}
@@ -1313,7 +1316,7 @@ function pintaDojos(){
   const q=$('#dBus').value.trim().toLowerCase();
   const l=DOJOS.filter(d=>!q||(d.nombre+' '+lugarDojo(d)).toLowerCase().includes(q));
   $('#dCnt').textContent=DOJOS.length;
-  $('#dList').innerHTML=l.length?l.map(d=>`<button type="button" class="dj-i" data-dj="${d.id}"><span class="dth">${d.fotos.length?`<img src="${d.fotos[0]}" alt="">`:'道場'}</span><span class="dtx"><b class="dn">${esc(d.nombre)}${d.pendiente?'<span class="dj-rev">En revisión</span>':''}</b><span class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}</span><span class="dd">${esc(d.desc)}</span></span></button>`).join(''):(DOJOS.length?'<div class="card">No se encontraron dojos.</div>':'<div class="card"><b>Aún no hay dojos registrados.</b><br>Registra el tuyo para que aparezca en el mapa.</div>');
+  $('#dList').innerHTML=l.length?l.map(d=>`<button type="button" class="dj-i" data-dj="${d.id}"><span class="dth">${d.logo?`<img src="${d.logo}" alt="" class="dlogo">`:d.fotos.length?`<img src="${d.fotos[0]}" alt="">`:'道場'}</span><span class="dtx"><b class="dn">${esc(d.nombre)}${d.pendiente?'<span class="dj-rev">En revisión</span>':''}</b><span class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}</span><span class="dd">${esc(d.desc)}</span></span></button>`).join(''):(DOJOS.length?'<div class="card">No se encontraron dojos.</div>':'<div class="card"><b>Aún no hay dojos registrados.</b><br>Registra el tuyo para que aparezca en el mapa.</div>');
 }
 $('#dBus').oninput=pintaDojos;
 $('#dList').onclick=e=>{const b=e.target.closest('[data-dj]');if(b)abreDojo(DOJOS.find(d=>d.id==b.dataset.dj))};
@@ -1321,6 +1324,7 @@ function abreDojo(d){
   G.sel=d.id;
   const gr=grDe(d.autor);
   const ph=d.fotos.length?`<div class="igw"><div class="igm">${d.fotos.map(u=>`<div class="igs"><img src="${u}" alt=""></div>`).join('')}</div>${d.fotos.length>1?`<span class="cnt">1/${d.fotos.length}</span>`:''}</div>`
+    :d.logo?`<div class="igw tile ph dj-logo"><img src="${d.logo}" alt="Logo de ${esc(d.nombre)}"></div>`
     :`<div class="igw tile ph"><span class="kz2" aria-hidden="true">道場</span><span class="lab">${esc(d.nombre)}</span></div>`;
   $('#dFicha').innerHTML=`${ph}<h3>${esc(d.nombre)}</h3><p class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}${d.pendiente?' · En revisión por los moderadores':''}</p>${window.htmlSedes?window.htmlSedes(d):(d.direccion?`<p class="meta dj-dir">📍 ${esc(d.direccion)} · <a href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Cómo llegar</a></p>`:'')}<p class="ddesc">${esc(d.desc)}</p><p class="meta">Registrado por ${esc(d.autor)}${gr?' · '+gr:''}</p>${window.accionesDojo?window.accionesDojo(d):''}`;
   G.mapa={lat:d.lat,lon:d.lon};cierraMapa();
@@ -1662,7 +1666,7 @@ function pintaRail(){
     <button type="button" class="btn claro sm" data-go="4">Ver mi perfil</button></section>
   <section class="rc"><h3>Temas activos</h3>${temas.length?'':'<p class="meta">Aún no hay temas.</p>'}${temas.map(t=>`<button type="button" class="rli" data-tema="${t.id}"><span class="cat">${t.cat}</span><b>${esc(t.titulo)}</b><span class="meta">${coms(t.coms.length)}</span></button>`).join('')}<button type="button" class="rmas" data-go="1">Ver el foro</button></section>
   <section class="rc"><h3>Kendokas de tu país</h3>${kds.length?'':'<p class="meta">Aún no hay otros kendokas de tu país.</p>'}${kds.map(j=>`<button type="button" class="rli rkd" data-kd="${j.id}">${av(j.nombre)}<span><b>${esc(j.nombre)}</b><span class="meta">${PAISES[j.pais]}</span></span><span class="gr ${tipo(j.grado)}">${j.grado}</span></button>`).join('')}<button type="button" class="rmas" data-go="3">Ver todos</button></section>
-  <section class="rc"><h3>Dojos registrados</h3>${djs.length?'':'<p class="meta">Aún no hay dojos registrados.</p>'}${djs.map(d=>`<button type="button" class="rli rdj" data-dojo="${d.id}"><span class="rk" aria-hidden="true">道</span><span><b>${esc(d.nombre)}</b><span class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}</span></span></button>`).join('')}<button type="button" class="rmas" data-go="5">Ver el mapa</button></section>
+  <section class="rc"><h3>Dojos registrados</h3>${djs.length?'':'<p class="meta">Aún no hay dojos registrados.</p>'}${djs.map(d=>`<button type="button" class="rli rdj" data-dojo="${d.id}"><span class="rk" aria-hidden="true">${d.logo?`<img src="${d.logo}" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:inherit;background:#fff">`:'道'}</span><span><b>${esc(d.nombre)}</b><span class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}</span></span></button>`).join('')}<button type="button" class="rmas" data-go="5">Ver el mapa</button></section>
   <p class="rkb">Atajos: <kbd>1</kbd>–<kbd>6</kbd> cambian de sección</p>`;
 }
 rail.onclick=e=>{
