@@ -60,7 +60,7 @@ main{max-width:980px;margin:0 auto;padding:24px}
 
 <script type="module">
 import { firebaseConfig } from './firebase-config.js';
-import { NOMBRES_PAIS, bandera, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes } from './datos-kendo.js';
+import { NOMBRES_PAIS, bandera, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo } from './datos-kendo.js';
 activaVisor();
 const CDN = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const $ = s => document.querySelector(s);
@@ -76,7 +76,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
   const [{ initializeApp }, A, F] = await Promise.all([import(CDN + 'firebase-app.js'), import(CDN + 'firebase-auth.js'), import(CDN + 'firebase-firestore.js')]);
   const app = initializeApp(firebaseConfig), auth = A.getAuth(app), db = F.getFirestore(app);
   const { doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, deleteField, writeBatch, collection, query, where, onSnapshot, serverTimestamp } = F;
-  let parar = [], TAB = 'pendiente', UID = null, YO_NOMBRE = 'Moderador', edCrear = null, edLogo = null, EDIT = null, VOLVER = 'aprobado';
+  let selDojo = null, parar = [], TAB = 'pendiente', UID = null, YO_NOMBRE = 'Moderador', edCrear = null, edLogo = null, EDIT = null, VOLVER = 'aprobado';
   const FOTOS = new Map();
   const DATOS = { pendiente: [], aprobado: [], solicitudes: [], perfiles: [] };
   const GRADOS = ['Shoshinsha','6º kyu','5º kyu','4º kyu','3º kyu','2º kyu','1º kyu','1º dan','2º dan','3º dan','4º dan','5º dan','6º dan','7º dan','8º dan'];
@@ -167,7 +167,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
       <label for="uNom">Nombre y apellido</label><input id="uNom" maxlength="60">
       <label for="uPais">País</label><select id="uPais" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${paisesOpc('PE')}</select>
       <label for="uGrado">Grado</label><select id="uGrado" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${GRADOS.map(g => `<option>${g}</option>`).join('')}</select>
-      <label for="uDojo">Dojo</label><input id="uDojo" maxlength="80">
+      <label>Dojo</label><div id="uDojoW"></div>
       <label for="uGD">Grado obtenido en (opcional, AAAA-MM)</label><input id="uGD" placeholder="Ej.: 2019-11" maxlength="7">
       <button type="button" class="btn rojo" id="uOk">Crear perfil</button><p class="err" id="uErr"></p></div>
       <h3 style="margin-bottom:10px">Perfiles sin reclamar (${l.length})</h3>
@@ -193,7 +193,12 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
       $('#cOk').onclick = guardarEdicion; $('#cNo').onclick = () => { TAB = VOLVER; pinta(); };
     }
     if (TAB === 'pendiente' || TAB === 'aprobado') main.querySelectorAll('[data-dojo]').forEach(a => cargaFotos(a.dataset.dojo).then(f => pintaFotosSedes(a, f)).catch(() => {}));
-    if (TAB === 'perfiles') $('#uOk').onclick = crearPerfil;
+    if (TAB === 'perfiles') {
+      const est = 'width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff';
+      selDojo = crearSelectorDojo($('#uDojoW'), { lista: () => DATOS.aprobado.map(({ id, d }) => ({ id, nombre: d.nombre, pais: d.pais })), pais: $('#uPais').value, estilo: est });
+      $('#uPais').onchange = () => selDojo.setPais($('#uPais').value);
+      $('#uOk').onclick = crearPerfil;
+    }
   }
   /* No repintar formularios mientras se escribe */
   const refresca = () => { if (TAB !== 'crear' && TAB !== 'editar' && !(TAB === 'perfiles' && document.activeElement && document.activeElement.closest('.caja'))) pinta(); else { const b = document.querySelector('[data-tab="perfiles"] b'); if (b) b.textContent = DATOS.perfiles.length; } };
@@ -243,7 +248,7 @@ if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
     if (gd && !/^\d{4}-(0[1-9]|1[0-2])$/.test(gd)) return err('La fecha del grado debe ser AAAA-MM, por ejemplo 2019-11.');
     $('#uOk').disabled = true;
     try {
-      await addDoc(collection(db, 'usuarios'), { nombre, pais: p, grado: $('#uGrado').value, dojo: $('#uDojo').value.trim(), gradoDesde: gd, desde: '', edad: 0,
+      await addDoc(collection(db, 'usuarios'), { nombre, pais: p, grado: $('#uGrado').value, ...selDojo.leer(), gradoDesde: gd, desde: '', edad: 0,
         pts: 0, combates: 0, logros: [], reclamado: false, creadoPor: UID, creado: serverTimestamp() });
       aviso('Perfil creado'); pinta();
     } catch (e) { $('#uOk').disabled = false; err('No se pudo: ' + (e.code || e.message)); }
