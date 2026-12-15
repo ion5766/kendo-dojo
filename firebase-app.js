@@ -326,7 +326,7 @@ async function iniciar() {
   function armaDojos() {
     const m = new Map();
     const conv = (id, d) => ({ id, nombre: d.nombre, desc: d.desc || '', ubic: d.ubic || '', pais: d.pais || '', lon: d.lon, lat: d.lat,
-      direccion: d.direccion || '', sedes: d.sedes || [], logo: d.logo || '', autor: (USERS[d.uid] && USERS[d.uid].nombre) || d.autor || '', uid: d.uid, fotos: d.fotos || [], pendiente: d.estado !== 'aprobado', admins: d.admins || [],
+      direccion: d.direccion || '', sedes: d.sedes || [], logo: d.logo || '', autor: (USERS[d.uid] && USERS[d.uid].nombre) || d.autor || '', uid: d.uid, creadoPorMod: !!d.creadoPorMod, fotos: d.fotos || [], pendiente: d.estado !== 'aprobado', admins: d.admins || [],
       t: d.creado && d.creado.toMillis ? d.creado.toMillis() : 0 });
     DOJOS_OK.forEach(({ id, d }) => m.set(id, conv(id, d)));
     DOJOS_MIOS.forEach(({ id, d }) => m.set(id, conv(id, d)));
@@ -437,7 +437,7 @@ async function iniciar() {
   window.accionesDojo = d => {
     if (!UID) return '';
     setTimeout(() => llenaFotos(d.id), 0);
-    if ((d.admins || []).includes(UID) || d.uid === UID) return `<p class="meta" style="margin-top:10px">${d.uid === UID ? 'Registraste este dojo.' : 'Eres administrador de este dojo.'}</p><button type="button" class="btn claro" data-dj-editar="${h(d.id)}" style="margin-top:8px">Editar dojo</button>`;
+    if ((d.admins || []).includes(UID) || d.uid === UID) return `<p class="meta" style="margin-top:10px">${d.uid === UID ? (d.creadoPorMod ? 'Creaste este dojo desde el panel de moderadores.' : 'Registraste este dojo.') : 'Eres administrador de este dojo.'}</p><button type="button" class="btn claro" data-dj-editar="${h(d.id)}" style="margin-top:8px">Editar dojo</button>`;
     if (d.pendiente) return '';
     if (solPendiente('dojo', d.id)) return '<p class="meta" style="margin-top:10px">Tu solicitud para administrar este dojo está en revisión.</p>';
     return `<button type="button" class="btn claro" data-dj-reclamar="${h(d.id)}" style="margin-top:10px">¿Eres el sensei o responsable? Solicita administrarlo</button>`;
