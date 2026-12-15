@@ -9,6 +9,7 @@
    demostración y este archivo no hace nada.
    ============================================================ */
 import { firebaseConfig } from './firebase-config.js';
+import { FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo } from './datos-kendo.js';
 
 const V = '13.5.1';
 const CDN = `https://www.gstatic.com/firebasejs/${V}/`;
@@ -16,105 +17,6 @@ const CDN = `https://www.gstatic.com/firebasejs/${V}/`;
 
 /* ---------- utilidades de la app original (ya existen como globales) ---------- */
 const GRADOS = ['6º kyu','5º kyu','4º kyu','3º kyu','2º kyu','1º kyu','1º dan','2º dan','3º dan','4º dan','5º dan','6º dan','7º dan','8º dan'];
-/* Federaciones nacionales de kendo afiliadas a la FIK (Federación Internacional de Kendo).
-   Fuente: lista de miembros de la FIK (kendo-fik.org / Wikipedia), revisada en diciembre de 2026.
-   [código de país, país, nombre de la federación] */
-const FEDS = [
-  ['América', [
-    ['AR', 'Argentina', 'Federación Argentina de Kendo (FAK)'],
-    ['AW', 'Aruba', 'Kendo Aruba / Bun Bu Itchi (estatus especial)'],
-    ['BO', 'Bolivia', 'Asociación Boliviana de Kendo (ABK)'],
-    ['BR', 'Brasil', 'Confederação Brasileira de Kendo (CBK)'],
-    ['CA', 'Canadá', 'Canadian Kendo Federation (CKF)'],
-    ['CL', 'Chile', 'Federación Chilena de Kendo'],
-    ['CO', 'Colombia', 'Asociación Colombiana de Kendo'],
-    ['CR', 'Costa Rica', 'Asociación de Kendo Daigo Tsuji de Costa Rica'],
-    ['CU', 'Cuba', 'Asociación Cubana de Kendo e Iaido (ACKI)'],
-    ['EC', 'Ecuador', 'Asociación Ecuatoriana de Kendo'],
-    ['SV', 'El Salvador', 'Federación Salvadoreña de Kendo e Iaido'],
-    ['US', 'Estados Unidos', 'All United States Kendo Federation (AUSKF)'],
-    ['GT', 'Guatemala', 'Asociación de Kendo de Guatemala'],
-    ['HI', 'Hawái', 'Hawaii Kendo Federation (HKF)'],
-    ['HN', 'Honduras', 'Asociación de Kendo e Iaido de Honduras'],
-    ['MX', 'México', 'Federación Mexicana de Kendo (FMK)'],
-    ['PA', 'Panamá', 'All Panamá Kendo Dojo'],
-    ['PE', 'Perú', 'Federación Deportiva Nacional de Kendo del Perú (FDNKP)'],
-    ['PR', 'Puerto Rico', 'Federación Puertorriqueña de Kendo e Iaido'],
-    ['DO', 'República Dominicana', 'Federación Dominicana de Kendo'],
-    ['TT', 'Trinidad y Tobago', 'Kendo Federation of Trinidad & Tobago'],
-    ['UY', 'Uruguay', 'Asociación Uruguaya de Kendo-Iaido (AUKI)'],
-    ['VE', 'Venezuela', 'Federación Venezolana de Kendo (FVK)']
-  ]],
-  ['Asia', [
-    ['CN', 'China', 'Chinese Kendo Network (中国剑道网)'],
-    ['KR', 'Corea del Sur', 'Korea Kendo Association (KKA)'],
-    ['PH', 'Filipinas', 'United Kendo Federation of the Philippines'],
-    ['HK', 'Hong Kong', 'Kendo Association of Hong Kong, China'],
-    ['ID', 'Indonesia', 'Indonesian Kendo Association'],
-    ['IL', 'Israel', 'Israel Kendo & Budo Federation (IKBF)'],
-    ['JP', 'Japón', 'All Japan Kendo Federation (ZNKR / 全日本剣道連盟)'],
-    ['JO', 'Jordania', 'Jordan Kendo Federation (JKF)'],
-    ['MO', 'Macao', 'Macau SAR Kendo Associations Union (estatus especial)'],
-    ['MY', 'Malasia', 'Malaysia Kendo Association (MKA)'],
-    ['MN', 'Mongolia', 'Mongolian Kendo Federation (MKF)'],
-    ['SG', 'Singapur', 'Singapore Kendo Club'],
-    ['TW', 'Taiwán', 'Republic of China Kendo Federation (中華民國劍道協會)'],
-    ['TH', 'Tailandia', 'Thailand Kendo Club'],
-    ['UZ', 'Uzbekistán', 'Uzbekistan Kendo Federation (UzKF)']
-  ]],
-  ['Oceanía', [
-    ['AU', 'Australia', 'Australian Kendo Renmei (AKR)'],
-    ['NZ', 'Nueva Zelanda', 'New Zealand Kendo Federation (NZKF)']
-  ]],
-  ['Europa', [
-    ['DE', 'Alemania', 'Deutscher Kendo Bund (DKenB)'],
-    ['AT', 'Austria', 'Austrian Kendo Association (AKA)'],
-    ['BE', 'Bélgica', 'All Belgium Kendo Federation (ABKF)'],
-    ['BG', 'Bulgaria', 'Bulgarian Kendo Federation (BKF)'],
-    ['HR', 'Croacia', 'Croatian Kendo Association (CKA)'],
-    ['DK', 'Dinamarca', 'Danish Kendo Federation (DKF)'],
-    ['SK', 'Eslovaquia', 'Slovak Kendo Federation (SKF)'],
-    ['SI', 'Eslovenia', 'Kendo Federation of Slovenia (KFSLO)'],
-    ['ES', 'España', 'Real Federación Española de Judo y Deportes Asociados (RFEJYDA)'],
-    ['EE', 'Estonia', 'Estonian Kendo Federation (EsKF)'],
-    ['FI', 'Finlandia', 'Finnish Kendo Association (FKA)'],
-    ['FR', 'Francia', 'Comité National de Kendo et Disciplines Rattachées (CNKDR)'],
-    ['GE', 'Georgia', 'Georgian Kendo Association (GKA)'],
-    ['GR', 'Grecia', 'Hellenic Kendo Iaido Naginata Federation (HKINF)'],
-    ['HU', 'Hungría', 'Hungarian Kendo, Iaido and Jodo Federation (HKF)'],
-    ['IE', 'Irlanda', 'Kendo na hÉireann (KnhÉ)'],
-    ['IT', 'Italia', 'Confederazione Italiana Kendo (CIK)'],
-    ['LV', 'Letonia', 'Latvian Kendo Federation (LKF)'],
-    ['LT', 'Lituania', 'Lithuanian Kendo Association (LKA)'],
-    ['LU', 'Luxemburgo', 'Fédération Luxembourgeoise des Arts Martiaux (FLAM)'],
-    ['MK', 'Macedonia del Norte', 'Macedonian Kendo-Iaido Federation (MKIF)'],
-    ['MT', 'Malta', 'Maltese Kendo Federation (MKF)'],
-    ['MD', 'Moldavia', 'Kendo Federation of the Republic of Moldova'],
-    ['ME', 'Montenegro', 'Montenegrin Kendo Federation (KSCG)'],
-    ['NO', 'Noruega', 'Norges Kendo Komité (NKK)'],
-    ['NL', 'Países Bajos', 'Nederlandse Kendo Renmei (NKR)'],
-    ['PL', 'Polonia', 'Polski Związek Kendo (PZK)'],
-    ['PT', 'Portugal', 'Associação Portuguesa de Kendo (APK)'],
-    ['GB', 'Reino Unido', 'British Kendo Association (BKA)'],
-    ['CZ', 'República Checa', 'Czech Kendo Federation (CKF)'],
-    ['RO', 'Rumania', 'Asociația Cluburilor de Kendo, Iaido și Jodo (ACKIJ)'],
-    ['RU', 'Rusia', 'Russian Kendo Federation (RKF)'],
-    ['RS', 'Serbia', 'Serbian Kendo Federation (SKF)'],
-    ['SE', 'Suecia', 'Svenska Kendoförbundet (SB&K)'],
-    ['CH', 'Suiza', 'Swiss Kendo + Iaido SJV/FSJ (SKI)'],
-    ['TR', 'Turquía', 'Turkish Kendo Association (TKC)'],
-    ['UA', 'Ucrania', 'Ukraine Kendo Federation (UKF)']
-  ]],
-  ['África', [
-    ['MG', 'Madagascar', 'Fédération Malagasy de Kendo (FMKDA)'],
-    ['MA', 'Marruecos', 'Fédération Royale Marocaine d\'Aïkido, Iaido et Arts Martiaux (FRMAIAM)'],
-    ['MZ', 'Mozambique', 'Associação de Kendo e Iaido de Moçambique (AKIMO)'],
-    ['ZA', 'Sudáfrica', 'South African Kendo Federation (SAKF)'],
-    ['TN', 'Túnez', 'Association Sportive de Kendo (ASK)']
-  ]]
-];
-const FED_LISTA = FEDS.flatMap(([, l]) => l);
-const fedDePais = p => { const f = FED_LISTA.find(x => x[0] === p); return f ? f[2] : ''; };
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const ANIOS = Array.from({ length: new Date().getFullYear() - 1949 }, (_, i) => String(new Date().getFullYear() - i));
@@ -203,11 +105,19 @@ async function iniciar() {
   const app = initializeApp(firebaseConfig);
   const auth = A.getAuth(app);
   const db = F.getFirestore(app);
-  const { doc, getDoc, setDoc, updateDoc, addDoc, collection, query, orderBy, limit, onSnapshot, serverTimestamp, arrayUnion, deleteField } = F;
+  const { doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, orderBy, limit, onSnapshot, serverTimestamp, arrayUnion, deleteField } = F;
 
   /* Quita los datos de ejemplo del inicio y del ranking (foro, mercado y dojos se quedan) */
   POSTS.splice(0, POSTS.length);
   JUGADORES.splice(0, JUGADORES.length, YO);
+  DOJOS.splice(0, DOJOS.length);
+
+  /* Todos los países con federación de kendo (no solo los 6 de ejemplo) */
+  Object.entries(NOMBRES_PAIS).forEach(([c, n]) => { if (!PAISES[c]) PAISES[c] = n; });
+  const paisesOrden = () => Object.entries(PAISES).sort((a, b) => a[1].localeCompare(b[1], 'es'));
+  const rehaceSelect = (sel, primera) => { const e = e$(sel); if (!e) return; const v = e.value;
+    e.innerHTML = (primera || '') + paisesOrden().map(([k, n]) => `<option value="${k}">${h(n)}</option>`).join(''); e.value = v; };
+  rehaceSelect('#pais'); rehaceSelect('#mpais', '<option value="">Todos los países</option>');
 
   let UID = null, USERS = {}, RAW_POSTS = [], parar = [], primeraVez = true;
 
@@ -250,7 +160,7 @@ async function iniciar() {
       <p><b>${editar ? 'Editar mi perfil' : 'Completa tu perfil de kendoka'}</b></p>
       <label for="pfNom">Nombre y apellido</label><input id="pfNom" maxlength="60" value="${h(d.nombre || (user && user.displayName) || '')}">
       <div class="fb-dos">
-        <div><label for="pfPais">País</label><select id="pfPais">${op(Object.entries(PAISES), d.pais || 'PE')}</select></div>
+        <div><label for="pfPais">País</label><select id="pfPais">${op(paisesOrden(), d.pais || 'PE')}</select></div>
         <div><label for="pfGrado">Grado</label><select id="pfGrado">${op(GRADOS.map(g => [g, g]), d.grado || '6º kyu')}</select></div>
       </div>
       <label for="pfDojo">Dojo</label><input id="pfDojo" maxlength="80" value="${h(d.dojo || '')}">
@@ -407,6 +317,75 @@ async function iniciar() {
     nfBotones.forEach(b => { b.querySelector('.nf-num').hidden = true; b.setAttribute('aria-label', 'Notificaciones'); });
   }
 
+
+  /* ---------- dojos: se guardan en Firebase y los aprueba un moderador ---------- */
+  let DOJOS_OK = [], DOJOS_MIOS = [], estadoMios = null;
+  function armaDojos() {
+    const m = new Map();
+    const conv = (id, d) => ({ id, nombre: d.nombre, desc: d.desc || '', ubic: d.ubic || '', pais: d.pais || '', lon: d.lon, lat: d.lat,
+      autor: (USERS[d.uid] && USERS[d.uid].nombre) || d.autor || '', uid: d.uid, fotos: d.fotos || [], pendiente: d.estado !== 'aprobado',
+      t: d.creado && d.creado.toMillis ? d.creado.toMillis() : 0 });
+    DOJOS_OK.forEach(({ id, d }) => m.set(id, conv(id, d)));
+    DOJOS_MIOS.forEach(({ id, d }) => m.set(id, conv(id, d)));
+    const l = [...m.values()].sort((a, b) => (b.pendiente - a.pendiente) || a.nombre.localeCompare(b.nombre, 'es'));
+    DOJOS.splice(0, DOJOS.length, ...l);
+    if (typeof pintaDojos === 'function') pintaDojos();
+  }
+  function escuchaDojos() {
+    parar.push(onSnapshot(query(collection(db, 'dojos'), where('estado', '==', 'aprobado')), snap => {
+      DOJOS_OK = snap.docs.map(x => ({ id: x.id, d: x.data({ serverTimestamps: 'estimate' }) })); armaDojos();
+    }, e => console.warn('dojos', e)));
+    parar.push(onSnapshot(query(collection(db, 'dojos'), where('uid', '==', UID)), snap => {
+      DOJOS_MIOS = snap.docs.map(x => ({ id: x.id, d: x.data({ serverTimestamps: 'estimate' }) }));
+      const ahora = new Map(DOJOS_MIOS.map(({ id, d }) => [id, d.estado]));
+      if (estadoMios) ahora.forEach((est, id) => { if (est === 'aprobado' && estadoMios.get(id) === 'pendiente') aviso('¡Tu dojo fue aprobado y ya aparece en el mapa!'); });
+      if (estadoMios) estadoMios.forEach((est, id) => { if (est === 'pendiente' && !ahora.has(id)) aviso('Tu solicitud de dojo no fue aprobada'); });
+      estadoMios = ahora; armaDojos();
+    }, e => console.warn('mis dojos', e)));
+  }
+
+  /* Formulario «Registrar mi dojo»: se añade el país y se guarda en Firebase */
+  const lblCiu = document.querySelector('label[for="dCiu"]');
+  if (lblCiu) {
+    const w = document.createElement('div');
+    w.innerHTML = '<label for="dPais">País</label><select id="dPais"></select>';
+    lblCiu.parentNode.insertBefore(w, lblCiu);
+    lblCiu.textContent = 'Ciudad';
+    e$('#dCiu').placeholder = 'Ej.: Lima';
+    const nota = document.createElement('p'); nota.className = 'meta';
+    nota.textContent = 'Un moderador revisará el dojo antes de que aparezca en el mapa. No puede haber dos dojos con el mismo nombre en el mismo país.';
+    e$('#dGuardar').closest('.acc2').before(nota);
+  }
+  e$('#dReg').addEventListener('click', () => {
+    const sel = e$('#dPais'); if (!sel) return;
+    sel.innerHTML = '<option value="">Elige el país…</option>' + paisesOrden().map(([k, n]) => `<option value="${k}">${h(n)}</option>`).join('');
+    sel.value = YO.pais || '';
+  });
+  e$('#dGuardar').onclick = async () => {
+    const nombre = e$('#dNom').value.trim().replace(/\s+/g, ' '), desc = e$('#dDesc').value.trim(), ciudad = e$('#dCiu').value.trim(), pais = e$('#dPais').value;
+    if (!nombre || !desc || !ciudad || !pais) { aviso('Escribe el nombre, la descripción, el país y la ciudad'); return; }
+    if (!G.pin) { aviso('Marca la ubicación en el globo'); return; }
+    const clave = claveDojo(nombre);
+    if (!clave) { aviso('El nombre del dojo no es válido'); return; }
+    const id = pais + '_' + clave, btn = e$('#dGuardar');
+    btn.disabled = true;
+    try {
+      let existe = false;
+      try { existe = (await getDoc(doc(db, 'dojos', id))).exists(); } catch (e) { if (e.code === 'permission-denied') existe = true; else throw e; }
+      if (existe) { aviso(`Ya existe un dojo llamado «${nombre}» en ${PAISES[pais] || pais}`); return; }
+      const fotos = [];
+      for (const u of adjD) fotos.push(await comprime(u, 800, 0.7));
+      if (fotos.reduce((n, f) => n + f.length, 0) > 850000) { aviso('Las fotos pesan demasiado; prueba con menos fotos'); return; }
+      await setDoc(doc(db, 'dojos', id), {
+        nombre, clave, pais, ubic: ciudad, desc: desc.slice(0, 600), lon: G.pin[0], lat: G.pin[1], fotos,
+        uid: UID, autor: YO.nombre, estado: 'pendiente', creado: serverTimestamp()
+      });
+      cierraReg(true);
+      aviso('Dojo enviado. Un moderador lo revisará antes de que salga en el mapa.');
+    } catch (e) { aviso(e.code === 'permission-denied' ? `Ya existe un dojo llamado «${nombre}» en ${PAISES[pais] || pais}` : msg(e)); }
+    finally { btn.disabled = false; }
+  };
+
   /* ---------- escuchar cambios en tiempo real ---------- */
   function entrar() {
     capaCierra();
@@ -423,13 +402,14 @@ async function iniciar() {
         USERS[s.id] = j; otros.push(j);
       });
       JUGADORES.splice(0, JUGADORES.length, ...otros, YO);
-      armaPosts(); repinta();
+      armaPosts(); armaDojos(); repinta();
       if (primeraVez) {
         primeraVez = false;
         const m = /#perfil=([^&]+)/.exec(location.hash);
         if (m && m[1] !== UID) setTimeout(() => window.verPerfil(decodeURIComponent(m[1])), 150);
       }
     }, e => aviso(msg(e))));
+    escuchaDojos();
     parar.push(onSnapshot(query(collection(db, 'posts'), orderBy('creado', 'desc'), limit(100)), snap => {
       RAW_POSTS = snap.docs.map(s => ({ id: s.id, d: s.data({ serverTimestamps: 'estimate' }) }));
       armaPosts(); repinta(); actualizaNotif();
@@ -512,7 +492,7 @@ async function iniciar() {
   A.onAuthStateChanged(auth, async user => {
     parar.forEach(f => f()); parar = [];
     if (!user) {
-      UID = null; USERS = {}; RAW_POSTS = []; primeraVez = true; VISTO = null; EVENTOS = []; nfListo = false; nfBotones.forEach(b => { b.querySelector('.nf-num').hidden = true; });
+      UID = null; USERS = {}; RAW_POSTS = []; primeraVez = true; VISTO = null; EVENTOS = []; nfListo = false; DOJOS_OK = []; DOJOS_MIOS = []; estadoMios = null; DOJOS.splice(0, DOJOS.length); nfBotones.forEach(b => { b.querySelector('.nf-num').hidden = true; });
       POSTS.splice(0, POSTS.length); JUGADORES.splice(0, JUGADORES.length, YO);
       pantallaAcceso(); return;
     }
