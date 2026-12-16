@@ -11,7 +11,8 @@ let C = null;                       // contexto: db, F, parar, uid(), aviso, hac
 const CHATS = new Map();            // id → chat
 let ABIERTO = null;                 // id del chat abierto
 let OTRO = null;                    // uid de la otra persona del chat abierto
-let MSJS = [], paraMsj = null, Q = '';
+let MSJS = [], paraMsj = null, Q = '', EDITA = null;
+const ENTREGUE = new Map();          // chat → último mensaje que ya marqué como entregado   // EDITA: mensaje que estoy editando
 const botones = [];
 
 const $q = s => document.querySelector(s);
@@ -76,7 +77,29 @@ function ponCss() {
 .msj-b.msj-reac .msj-hp{font-size:1rem}
 .msj-b{max-width:75%;padding:8px 12px;border-radius:16px;background:#EDEBE6;color:#1E1F24;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.93rem;line-height:1.35}
 .msj-b.mio{align-self:flex-end;background:#1E1F24;color:#fff}
-.msj-b small{display:block;font-size:.68rem;opacity:.65;margin-top:2px}
+.msj-b{position:relative}
+.msj-b small{display:flex;justify-content:flex-end;align-items:center;gap:3px;font-size:.68rem;opacity:.75;margin-top:2px}
+.msj-b small .ed{font-style:italic;margin-right:2px}
+.msj-tk{display:inline-flex;width:17px;height:11px;flex:none}
+.msj-tk svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.msj-b.mio .msj-tk{color:rgba(255,255,255,.7)}
+.msj-b.mio .msj-tk.visto{color:#53BDEB}
+.msj-b.mio .msj-tk.reloj{width:11px}
+.msj-b.borrado{font-style:italic;opacity:.75}
+.msj-b.mio.borrado{background:#3A3B41}
+.msj-op{position:absolute;top:2px;right:4px;width:24px;height:22px;border:0;border-radius:6px;background:inherit;color:inherit;opacity:0;cursor:pointer;font-size:.8rem;line-height:1}
+.msj-b:hover .msj-op,.msj-op:focus-visible{opacity:.9}
+@media(hover:none){.msj-op{display:none}}
+.msj-menu{position:fixed;z-index:10050;background:#fff;color:#1E1F24;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);padding:4px;min-width:170px}
+.msj-menu button{display:block;width:100%;border:0;background:none;text-align:left;padding:10px 12px;border-radius:6px;font:inherit;font-size:.92rem;cursor:pointer;color:inherit}
+.msj-menu button:hover{background:#F1EFEA}
+.msj-menu button.peligro{color:#9E1B1E}
+.msj-edita{display:flex;align-items:center;gap:8px;padding:8px 14px;border-top:1px solid var(--linea,#E4E1DA);background:#F6F5F1;font-size:.82rem}
+.msj-edita span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#6B6E78}
+.msj-edita b{color:#1E1F24}
+.msj-edita button{border:0;background:none;font-size:1.1rem;cursor:pointer;color:inherit}
+.msj-it small .msj-tk{vertical-align:-1px;margin-right:2px;color:#8A8D96}
+.msj-it small .msj-tk.visto{color:#34A3D6}
 .msj-visto{align-self:flex-end;font-size:.72rem;color:#6B6E78;margin:-1px 4px 2px}
 .msj-dia{align-self:center;font-size:.72rem;color:#6B6E78;margin:8px 0 2px}
 .msj-f{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--linea,#E4E1DA);background:#fff}
@@ -148,6 +171,17 @@ function eventos() {
    ============================================================ */
 const sinLeer = c => !!(c.ult && c.ult.uid && c.ult.uid !== yo() && c.ult.t > ((c.leido || {})[yo()] || 0));
 const otroDe = c => c.miembros.find(u => u !== yo()) || '';
+/* Palomitas como WhatsApp: 🕓 enviando · ✓ enviado · ✓✓ entregado · ✓✓ azul visto */
+const TK1 = '<svg viewBox="0 0 17 11" aria-hidden="true"><path d="M5 5.8l2.6 2.6L13 3"/></svg>';
+const TK2 = '<svg viewBox="0 0 17 11" aria-hidden="true"><path d="M1.5 5.8l2.6 2.6L9.5 3M7.2 8l.4.4L13 3"/></svg>';
+const RELOJ = '<svg viewBox="0 0 11 11" aria-hidden="true"><circle cx="5.5" cy="5.5" r="4.2"/><path d="M5.5 3v2.6l1.6 1"/></svg>';
+function palomitas(c, t, pend) {
+  if (pend) return `<span class="msj-tk reloj" title="Enviando" aria-label="Enviando">${RELOJ}</span>`;
+  const o = c ? otroDe(c) : '', le = c && c.leido ? (c.leido[o] || 0) : 0, en = c && c.entregado ? (c.entregado[o] || 0) : 0;
+  if (le && le >= t) return `<span class="msj-tk visto" title="Visto" aria-label="Visto">${TK2}</span>`;
+  if (en && en >= t) return `<span class="msj-tk" title="Entregado" aria-label="Entregado">${TK2}</span>`;
+  return `<span class="msj-tk" title="Enviado" aria-label="Enviado">${TK1}</span>`;
+}
 function marcaBoton() {
   const n = [...CHATS.values()].filter(sinLeer).length;
   botones.forEach(b => { const s = b.querySelector('.nf-num'); s.hidden = !n; s.textContent = n > 99 ? '99+' : n; b.setAttribute('aria-label', n ? `Mensajes: ${n} sin leer` : 'Mensajes'); });
@@ -178,10 +212,19 @@ function modal() {
     const it = e.target.closest('[data-ms-con]'); if (it) { abreChat(it.dataset.msCon); return; }
     const hb = e.target.closest('[data-ms-hist]'); if (hb) { const hid = hb.dataset.msHist; cierra(); if (window.KB && window.KB.abreHistoria) window.KB.abreHistoria(hid); return; }
     const q = e.target.closest('[data-ms-perfil]'); if (q) { const u = q.dataset.msPerfil; cierra(); if (window.verPerfil) window.verPerfil(u); return; }
+    if (e.target.closest('[data-ms-noedita]')) { terminaEdicion(); return; }
+    const op = e.target.closest('[data-ms-op]'); if (op) { const r = op.getBoundingClientRect(); menuMsj(op.dataset.msOp, r.right, r.bottom); return; }
     if (e.target.closest('[data-ms-enviar]')) enviar();
   });
+  /* mantener pulsado (o clic derecho) sobre un mensaje abre sus opciones */
+  m.addEventListener('contextmenu', e => { const b = e.target.closest('[data-ms-id]'); if (!b) return; e.preventDefault(); menuMsj(b.dataset.msId, e.clientX, e.clientY); });
+  let lp = null;
+  m.addEventListener('touchstart', e => { const b = e.target.closest('[data-ms-id]'); if (!b || e.target.closest('button')) return; const t = e.touches[0];
+    lp = setTimeout(() => { lp = null; if (navigator.vibrate) navigator.vibrate(15); menuMsj(b.dataset.msId, t.clientX, t.clientY); }, 500); }, { passive: true });
+  ['touchend', 'touchmove', 'touchcancel'].forEach(k => m.addEventListener(k, () => { if (lp) { clearTimeout(lp); lp = null; } }, { passive: true }));
   m.addEventListener('input', e => { if (e.target.id === 'msBus') { Q = e.target.value; pintaLista(); } if (e.target.id === 'msTxt') { e.target.style.height = '42px'; e.target.style.height = Math.min(120, e.target.scrollHeight) + 'px'; } });
-  m.addEventListener('keydown', e => { if (e.target.id === 'msTxt' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } });
+  m.addEventListener('keydown', e => { if (e.target.id === 'msTxt' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } if (e.target.id === 'msTxt' && e.key === 'Escape' && EDITA) { e.stopPropagation(); terminaEdicion(); } });
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('#msMenu')) cierraMenu(); }, true);
   addEventListener('keydown', e => { if (e.key === 'Escape' && !m.hidden) cierra(); });
   return m;
 }
@@ -192,7 +235,7 @@ function abre(uid) {
   else { m.classList.remove('en-chat'); if (!ABIERTO) $q('#msChat').innerHTML = '<p class="msj-nada">Elige una conversación o busca a un kendoka para escribirle.</p>'; }
 }
 function cierra() { const m = $q('#mMsj'); if (m) { m.hidden = true; m.classList.remove('en-chat'); } cierraChat(); }
-function cierraChat() { if (paraMsj) { paraMsj(); paraMsj = null; } ABIERTO = null; OTRO = null; MSJS = []; }
+function cierraChat() { if (paraMsj) { paraMsj(); paraMsj = null; } ABIERTO = null; OTRO = null; MSJS = []; EDITA = null; cierraMenu(); }
 
 function pintaLista() {
   const L = $q('#msLista'); if (!L) return;
@@ -201,8 +244,8 @@ function pintaLista() {
     .filter(c => !q || sinTildes(nombreDe(otroDe(c))).includes(q));
   let html = chats.map(c => {
     const u = otroDe(c), n = nombreDe(u), nuevo = sinLeer(c);
-    const prev = c.ult ? (c.ult.uid === yo() ? 'Tú: ' : '') + c.ult.texto : '';
-    return `<button type="button" class="msj-it${nuevo ? ' nuevo' : ''}${c.id === ABIERTO ? ' on' : ''}" data-ms-con="${h(u)}">${avatar(n)}<span><b>${h(n)}</b><small>${h(prev)}${c.ult && c.ult.t ? ' · ' + h(C.hace(c.ult.t)) : ''}</small></span>${nuevo ? '<i aria-label="sin leer"></i>' : ''}</button>`;
+    const mio = c.ult && c.ult.uid === yo(), prev = c.ult ? (mio ? 'Tú: ' : '') + c.ult.texto : '';
+    return `<button type="button" class="msj-it${nuevo ? ' nuevo' : ''}${c.id === ABIERTO ? ' on' : ''}" data-ms-con="${h(u)}">${avatar(n)}<span><b>${h(n)}</b><small>${mio ? palomitas(c, c.ult.t) : ''}${h(prev)}${c.ult && c.ult.t ? ' · ' + h(C.hace(c.ult.t)) : ''}</small></span>${nuevo ? '<i aria-label="sin leer"></i>' : ''}</button>`;
   }).join('');
   if (q) {
     const ya = new Set(chats.map(otroDe));
@@ -229,9 +272,11 @@ function abreChat(uid) {
 function escuchaMsjs() {
   if (paraMsj || !ABIERTO || !CHATS.has(ABIERTO)) return;   // el chat se crea con el primer mensaje
   const id = ABIERTO;
-  paraMsj = C.F.onSnapshot(C.F.query(C.F.collection(C.db, 'chats', id, 'msjs'), C.F.orderBy('t', 'desc'), C.F.limit(150)), s => {
+  paraMsj = C.F.onSnapshot(C.F.query(C.F.collection(C.db, 'chats', id, 'msjs'), C.F.orderBy('t', 'desc'), C.F.limit(150)), { includeMetadataChanges: true }, s => {
     if (ABIERTO !== id) return;
-    MSJS = s.docs.map(d => { const v = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, uid: v.uid, texto: v.texto || '', hist: v.hist || null, t: C.msDe(v.t) || Date.now() }; }).sort((a, b) => a.t - b.t);
+    MSJS = s.docs.map(d => { const v = d.data({ serverTimestamps: 'estimate' });
+      return { id: d.id, uid: v.uid, texto: v.texto || '', hist: v.hist || null, t: C.msDe(v.t) || Date.now(), editado: !!v.editado, borrado: !!v.borrado,
+        pend: !!(d.metadata && d.metadata.hasPendingWrites) }; }).sort((a, b) => a.t - b.t);
     pintaMsjs(); leido();
   }, e => console.warn('mensajes', e));
 }
@@ -251,15 +296,15 @@ function previa(hs) {
 function pintaMsjs() {
   const box = $q('#msMs'); if (!box) return;
   if (!MSJS.length) { box.innerHTML = `<p class="msj-nada">Escríbele el primer mensaje a ${h(nombreDe(OTRO))}.</p>`; return; }
-  const c = CHATS.get(ABIERTO), suLeido = c && c.leido ? (c.leido[OTRO] || 0) : 0;
+  const c = CHATS.get(ABIERTO);
   let dia = '', html = '';
-  const ultMio = [...MSJS].reverse().find(x => x.uid === yo());
   MSJS.forEach(x => {
     const d = new Date(x.t).toLocaleDateString(LOC(), { weekday: 'long', day: 'numeric', month: 'long' });
     if (d !== dia) { dia = d; html += `<p class="msj-dia">${h(d)}</p>`; }
-    const hs = x.hist ? `<button type="button" class="msj-hist" data-ms-hist="${h(x.hist.id)}">${x.hist.tipo === 'reac' ? (x.uid === yo() ? 'Reaccionaste a su historia' : 'Reaccionó a tu historia') : (x.uid === yo() ? 'Respondiste a su historia' : 'Respondió a tu historia')} ›</button>${previa(x.hist)}` : '';
-    html += `<div class="msj-b${x.uid === yo() ? ' mio' : ''}${x.hist && x.hist.tipo === 'reac' ? ' msj-reac' : ''}">${hs}${h(x.texto)}<small>${h(new Date(x.t).toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' }))}</small></div>`;
-    if (ultMio && x === ultMio && suLeido >= x.t && MSJS[MSJS.length - 1] === x) html += '<p class="msj-visto">Visto</p>';
+    const mio = x.uid === yo(), hr = h(new Date(x.t).toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' }));
+    if (x.borrado) { html += `<div class="msj-b borrado${mio ? ' mio' : ''}">🚫 ${mio ? 'Eliminaste este mensaje' : 'Se eliminó este mensaje'}<small>${hr}</small></div>`; return; }
+    const hs = x.hist ? `<button type="button" class="msj-hist" data-ms-hist="${h(x.hist.id)}">${x.hist.tipo === 'reac' ? (mio ? 'Reaccionaste a su historia' : 'Reaccionó a tu historia') : (mio ? 'Respondiste a su historia' : 'Respondió a tu historia')} ›</button>${previa(x.hist)}` : '';
+    html += `<div class="msj-b${mio ? ' mio' : ''}${x.hist && x.hist.tipo === 'reac' ? ' msj-reac' : ''}" data-ms-id="${h(x.id)}">${x.id.startsWith('tmp') ? '' : `<button type="button" class="msj-op" data-ms-op="${h(x.id)}" aria-label="Opciones del mensaje">⌄</button>`}${hs}${h(x.texto)}<small>${x.editado ? '<span class="ed">editado</span>' : ''}${hr}${mio ? palomitas(c, x.t, x.pend || x.id.startsWith('tmp')) : ''}</small></div>`;
   });
   const abajo = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   box.innerHTML = html;
@@ -271,7 +316,70 @@ function leido() {
   c.leido = Object.assign({}, c.leido, { [yo()]: Date.now() }); marcaBoton(); pintaLista();
   C.F.setDoc(C.F.doc(C.db, 'chats', c.id), { leido: { [yo()]: C.F.serverTimestamp() } }, { merge: true }).catch(e => console.warn('leído', e));
 }
+/* ---------- editar y borrar mis mensajes ---------- */
+function cierraMenu() { const m = $q('#msMenu'); if (m) m.remove(); }
+function menuMsj(id, x, y) {
+  cierraMenu();
+  const msj = MSJS.find(m => m.id === id); if (!msj || msj.borrado || msj.id.startsWith('tmp')) return;
+  const mio = msj.uid === yo(), m = document.createElement('div');
+  m.className = 'msj-menu'; m.id = 'msMenu'; m.setAttribute('role', 'menu');
+  m.innerHTML = (mio && !(msj.hist && msj.hist.tipo === 'reac') ? '<button type="button" role="menuitem" data-mm="editar">✏️ Editar</button>' : '')
+    + '<button type="button" role="menuitem" data-mm="copiar">📋 Copiar</button>'
+    + (mio ? '<button type="button" role="menuitem" class="peligro" data-mm="borrar">🗑️ Eliminar para todos</button>' : '');
+  document.body.appendChild(m);
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, x - r.width + 10)) + 'px';
+  m.style.top = Math.max(8, Math.min(innerHeight - r.height - 8, y + 6)) + 'px';
+  m.onclick = e => {
+    const b = e.target.closest('[data-mm]'); if (!b) return; cierraMenu();
+    if (b.dataset.mm === 'copiar') { if (navigator.clipboard) navigator.clipboard.writeText(msj.texto).then(() => C.aviso('Mensaje copiado'), () => {}); }
+    else if (b.dataset.mm === 'editar') empiezaEdicion(msj);
+    else if (b.dataset.mm === 'borrar') borraMsj(msj);
+  };
+  setTimeout(() => { const f = m.querySelector('button'); if (f) f.focus(); }, 0);
+}
+function empiezaEdicion(msj) {
+  EDITA = msj;
+  const f = $q('#msChat .msj-f'); if (!f) return;
+  let ban = $q('#msEdita');
+  if (!ban) { ban = document.createElement('div'); ban.className = 'msj-edita'; ban.id = 'msEdita'; f.before(ban); }
+  ban.innerHTML = `<span><b>Editando mensaje</b> · ${h(msj.texto.slice(0, 80))}</span><button type="button" data-ms-noedita aria-label="Cancelar edición">×</button>`;
+  const t = $q('#msTxt'); t.value = msj.texto; t.style.height = '42px'; t.style.height = Math.min(120, t.scrollHeight) + 'px'; t.focus();
+  const b = $q('[data-ms-enviar]'); if (b) b.textContent = 'Guardar';
+}
+function terminaEdicion() {
+  EDITA = null; const ban = $q('#msEdita'); if (ban) ban.remove();
+  const t = $q('#msTxt'); if (t) { t.value = ''; t.style.height = '42px'; }
+  const b = $q('[data-ms-enviar]'); if (b) b.textContent = 'Enviar';
+}
+/* Si el mensaje cambiado era el último del chat, también se actualiza la vista previa de la lista */
+function ultimoCambia(msj, texto) {
+  const c = CHATS.get(ABIERTO), ult = MSJS.filter(m => !m.id.startsWith('tmp')).slice(-1)[0];
+  if (!c || !ult || ult.id !== msj.id || !c.ult || c.ult.uid !== yo()) return Promise.resolve();
+  return C.F.setDoc(C.F.doc(C.db, 'chats', c.id), { ult: { texto: texto.slice(0, 120), uid: yo(), t: C.F.serverTimestamp() } }, { merge: true });
+}
+async function guardaEdicion() {
+  const t = $q('#msTxt'), msj = EDITA; if (!t || !msj) return;
+  const texto = t.value.trim().slice(0, 1000);
+  if (!texto) { C.aviso('El mensaje no puede quedar vacío. Para quitarlo usa «Eliminar».'); return; }
+  if (texto === msj.texto) { terminaEdicion(); return; }
+  terminaEdicion();
+  try {
+    await C.F.updateDoc(C.F.doc(C.db, 'chats', ABIERTO, 'msjs', msj.id), { texto, editado: C.F.serverTimestamp() });
+    await ultimoCambia(msj, texto);
+  } catch (e) { err(e); }
+}
+async function borraMsj(msj) {
+  if (!confirm('¿Eliminar este mensaje para todos?')) return;
+  try {
+    await C.F.updateDoc(C.F.doc(C.db, 'chats', ABIERTO, 'msjs', msj.id), { texto: '', borrado: true, ...(msj.hist ? { hist: C.F.deleteField() } : {}) });
+    await ultimoCambia(msj, '🚫 Mensaje eliminado');
+    if (EDITA && EDITA.id === msj.id) terminaEdicion();
+  } catch (e) { err(e); }
+}
+
 async function enviar() {
+  if (EDITA) return guardaEdicion();
   const t = $q('#msTxt'); if (!t || !ABIERTO) return;
   const texto = t.value.trim().slice(0, 1000); if (!texto) return;
   const id = ABIERTO, otro = OTRO, ts = C.F.serverTimestamp();
@@ -330,7 +438,15 @@ export function iniciarSocial(ctx) {
     s.docs.forEach(d => {
       const v = d.data({ serverTimestamps: 'estimate' });
       const leido = {}; Object.entries(v.leido || {}).forEach(([k, x]) => { leido[k] = C.msDe(x); });
-      CHATS.set(d.id, { id: d.id, miembros: v.miembros || [], act: C.msDe(v.act), ult: v.ult ? { texto: v.ult.texto || '', uid: v.ult.uid, t: C.msDe(v.ult.t) } : null, leido });
+      const entregado = {}; Object.entries(v.entregado || {}).forEach(([k, x]) => { entregado[k] = C.msDe(x); });
+      const c = { id: d.id, miembros: v.miembros || [], act: C.msDe(v.act), ult: v.ult ? { texto: v.ult.texto || '', uid: v.ult.uid, t: C.msDe(v.ult.t) } : null, leido, entregado };
+      CHATS.set(d.id, c);
+      /* me llegó un mensaje nuevo: aviso que fue entregado (✓✓) */
+      if (c.ult && c.ult.uid && c.ult.uid !== yo() && c.ult.t > Math.max(entregado[yo()] || 0, leido[yo()] || 0) && !(d.metadata && d.metadata.hasPendingWrites)
+          && ENTREGUE.get(d.id) !== c.ult.t) {
+        ENTREGUE.set(d.id, c.ult.t); entregado[yo()] = Date.now();
+        C.F.setDoc(C.F.doc(C.db, 'chats', d.id), { entregado: { [yo()]: C.F.serverTimestamp() } }, { merge: true }).catch(e => console.warn('entregado', e));
+      }
     });
     marcaBoton();
     const m = $q('#mMsj');
