@@ -613,6 +613,8 @@ async function iniciar() {
   function escuchaSolicitudes() {
     parar.push(onSnapshot(query(collection(db, 'solicitudes'), where('uid', '==', UID)), snap => {
       MIS_SOL = snap.docs.map(x => ({ id: x.id, ...x.data() }));
+      /* Si un moderador ya aprobó el certificado de mi grado pero mi cuenta sigue «por validar», se corrige sola */
+      revisaVerif();
       const ahora = new Map(MIS_SOL.map(x => [x.id, x.estado]));
       if (estadoSol) MIS_SOL.forEach(x => {
         if (estadoSol.get(x.id) !== 'pendiente') return;
@@ -624,6 +626,13 @@ async function iniciar() {
       if (!e$('#mDojo').hidden) { const d = DOJOS.find(x => x.id === G.sel); if (d) abreDojo(d); }
       repinta();
     }, e => console.warn('solicitudes', e)));
+  }
+  let verifPedido = false;
+  function revisaVerif() {
+    if (!UID || !YO.verif || verifPedido) return;
+    const okG = MIS_SOL.find(x => x.tipo === 'grado' && x.estado === 'aprobada' && x.objetivo === YO.grado); if (!okG) return;
+    verifPedido = true;
+    updateDoc(doc(db, 'usuarios', UID), { verif: deleteField(), verifSol: okG.id }).then(() => { YO.verif = ''; repinta(); }).catch(e => { verifPedido = false; console.warn('verif', e); });
   }
   const solPendiente = (tipo, objetivo) => MIS_SOL.find(x => x.tipo === tipo && x.objetivo === objetivo && x.estado === 'pendiente');
   const PRIV = 'Tus datos solo los ven los moderadores de Suburi, para comprobar tu identidad y contactarte. Nunca se muestran en la app.';
@@ -1022,7 +1031,7 @@ async function iniciar() {
       const otros = [];
       snap.forEach(s => {
         const d = s.data();
-        if (s.id === UID) { aplicaYo(d); return; }
+        if (s.id === UID) { aplicaYo(d); revisaVerif(); return; }
         const j = { id: s.id, uid: s.id, nombre: nombreBonito(d.nombre) || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '', grado: d.grado || '6º kyu',
           gradoDesde: d.gradoDesde || '', desde: d.desde || '', edad: Number(d.edad) || 0, pts: Number(d.pts) || 0,
           combates: Number(d.combates) || 0, logros: d.logros || [],
