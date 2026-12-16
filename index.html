@@ -991,6 +991,12 @@ html,body{overflow:hidden;max-width:100%;overscroll-behavior:none}
 .chips{max-width:100%}
 img,video,canvas,iframe{max-width:100%}
 
+/* ===== Dojos: vista de un país ===== */
+.gpais{position:absolute;z-index:2;left:12px;right:12px;top:12px;display:flex;align-items:center;gap:10px;pointer-events:none}
+.gpais>*{pointer-events:auto}
+.gpais b{background:rgba(255,255,255,.92);padding:6px 12px;border-radius:6px;font-size:.95rem;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.gpais .btn{box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
 /* ===== Celular: Inicio en el centro y destacado; los nombres no se cortan ===== */
 @media(max-width:1023px){
   nav button[data-i="2"] svg{width:46px;height:46px;padding:11px;margin-top:-20px;border-radius:50%;background:var(--rojo,#9E1B1E);color:#fff;stroke:#fff;box-shadow:0 0 0 4px var(--papel,#fff),0 3px 8px rgba(0,0,0,.18)}
@@ -1091,6 +1097,7 @@ img,video,canvas,iframe{max-width:100%}
         <div class="gl">
           <div class="colb" id="colb" hidden><span>Toca el globo donde está tu dojo</span><button type="button" class="btn claro sm" id="colCancel">Cancelar</button></div>
           <canvas id="gcv" role="img" aria-label="Globo terráqueo con los dojos de kendo registrados"></canvas>
+          <div class="gpais" id="gPais" hidden><button type="button" class="btn claro sm" id="gVolver">‹ Globo</button><b id="gPaisN"></b></div>
           <div class="gz"><button type="button" id="zMas" aria-label="Acercar">+</button><button type="button" id="zMenos" aria-label="Alejar">−</button></div>
           <p class="gh2" id="gHint">Arrastra para girar el globo</p>
         </div>
@@ -1644,9 +1651,64 @@ const proj=G3.geoOrthographic().clipAngle(90).precision(.6);
 const gpath=G3.geoPath(proj,gx),grat=G3.geoGraticule10(),tierra=G3.feature(LAND,LAND.objects.land);
 const hayModal=()=>!$('#mDojo').hidden||!$('#mDReg').hidden;
 const limZ=z=>Math.max(.85,Math.min(3.2,z));
+/* Mapa de países (mapa-paises.js): fronteras en el globo y vista de un país con todos sus dojos */
+let MP=null;import('./mapa-paises.js').then(m=>{MP=m;dibuja(performance.now())}).catch(e=>console.warn('mapa de países',e));
+const puntosDe=d=>(d.sedes&&d.sedes.some(s=>s.lat!=null)?d.sedes.filter(s=>s.lat!=null):[d]).filter(s=>s.lat!=null&&s.lon!=null).map(s=>({d,lon:+s.lon,lat:+s.lat}));
+const nomPais=c=>(typeof PAISES!=='undefined'&&PAISES[c])||c;
+function paisesConDojos(){const m=new Map();DOJOS.forEach(d=>{const ps=puntosDe(d);if(!ps.length)return;const k=d.pais||'?';if(!m.has(k))m.set(k,{pais:k,n:0,lon:0,lat:0,k:0});const g=m.get(k);g.n++;ps.forEach(p=>{g.lon+=p.lon;g.lat+=p.lat;g.k++})});
+  return [...m.values()].map(g=>({pais:g.pais,n:g.n,lon:g.lon/g.k,lat:g.lat/g.k}))}
+function abrePais(c){
+  G.pais=c;G.zp=1;G.pan=[0,0];G.anim=null;G.vel=[0,0];
+  const n=DOJOS.filter(d=>d.pais===c).length;
+  $('#gPaisN').textContent=nomPais(c)+' · '+(n===1?'1 dojo':n+' dojos');$('#gPais').hidden=false;
+  $('#gHint').textContent='Toca un dojo para verlo · arrastra para moverte';$('#gHint').style.opacity=1;
+  pintaDojos();dibuja(performance.now());
+}
+function cierraPais(){
+  const c=G.pais;G.pais=null;$('#gPais').hidden=true;$('#gHint').textContent='Arrastra para girar el globo';
+  const g=paisesConDojos().find(x=>x.pais===c);if(g)fly(g.lon,g.lat,1.3);
+  pintaDojos();dibuja(performance.now());
+}
+$('#gVolver').onclick=cierraPais;
+function dibujaPais(t){
+  const W=gc.width,dpr=G.dpr,pts=DOJOS.filter(d=>d.pais===G.pais).flatMap(puntosDe);
+  const f=MP.PAISES_GEO.find(x=>x.id===G.pais);
+  let obj=f;
+  if(!f){const ls=pts.length?pts:[{lon:0,lat:0}],lo=ls.map(p=>p.lon),la=ls.map(p=>p.lat),a=Math.min(...lo)-2,b=Math.max(...lo)+2,c=Math.min(...la)-2,e=Math.max(...la)+2;
+    obj={type:'Feature',geometry:{type:'Polygon',coordinates:[[[a,c],[a,e],[b,e],[b,c],[a,c]]]}}}
+  const pm=MP.geoMercator().fitExtent([[W*.07,W*.15],[W*.93,W*.93]],obj);
+  const s0=pm.scale(),t0=pm.translate();
+  pm.scale(s0*G.zp).translate([(t0[0]-W/2)*G.zp+W/2+G.pan[0]*dpr,(t0[1]-W/2)*G.zp+W/2+G.pan[1]*dpr]);
+  G.projP=pm;const pth=MP.geoPath(pm,gx);
+  gx.clearRect(0,0,W,W);gx.fillStyle='#E8EBEE';gx.fillRect(0,0,W,W);
+  gx.beginPath();MP.PAISES_GEO.forEach(x=>{if(x!==f)pth(x)});gx.fillStyle='#DEDBD4';gx.fill();
+  gx.beginPath();pth(MP.BORDES);gx.strokeStyle='#C2BDB3';gx.lineWidth=dpr*.8;gx.stroke();
+  if(f){gx.beginPath();pth(f);gx.fillStyle='#CBC7BE';gx.fill();gx.strokeStyle='#8F897E';gx.lineWidth=dpr*1.4;gx.stroke()}
+  /* dojos: los que caen casi en el mismo punto se separan en círculo para poder tocar cada uno */
+  const P=pts.map(p=>({...p,c:pm([p.lon,p.lat])})).filter(p=>p.c&&isFinite(p.c[0]));
+  const grupos=[];P.forEach(p=>{const g=grupos.find(g=>Math.hypot(g.x-p.c[0],g.y-p.c[1])<20*dpr);if(g){g.l.push(p)}else grupos.push({x:p.c[0],y:p.c[1],l:[p]})});
+  G.hits=[];
+  gx.font=`600 ${12*dpr}px "Noto Sans",system-ui,sans-serif`;gx.textBaseline='middle';
+  grupos.forEach(g=>{
+    const n=g.l.length,R=n>1?(16+n*3)*dpr:0;
+    g.l.forEach((p,i)=>{
+      const a=-Math.PI/2+i*2*Math.PI/n,x=g.x+R*Math.cos(a),y=g.y+R*Math.sin(a);
+      if(n>1){gx.beginPath();gx.moveTo(g.x,g.y);gx.lineTo(x,y);gx.strokeStyle='rgba(158,27,30,.55)';gx.lineWidth=1.2*dpr;gx.stroke()}
+      const sel=p.d.id===G.sel,r=(sel?9:7)*dpr;
+      gx.beginPath();gx.arc(x,y,r,0,6.2832);gx.fillStyle='#9E1B1E';gx.fill();gx.lineWidth=2*dpr;gx.strokeStyle='#fff';gx.stroke();
+      const txt=p.d.nombre.length>26?p.d.nombre.slice(0,25)+'…':p.d.nombre,tw=gx.measureText(txt).width,izq=x+r+6*dpr+tw>W-4*dpr||(n>1&&Math.cos(a)<-.3);
+      const tx=izq?x-r-6*dpr-tw:x+r+6*dpr;
+      gx.lineWidth=4*dpr;gx.strokeStyle='rgba(255,255,255,.92)';gx.strokeText(txt,tx,y);gx.fillStyle='#1E1F24';gx.fillText(txt,tx,y);
+      G.hits.push({d:p.d,x:x/dpr,y:y/dpr});
+    });
+    if(n>1){gx.beginPath();gx.arc(g.x,g.y,3*dpr,0,6.2832);gx.fillStyle='#9E1B1E';gx.fill()}
+  });
+  if(G.pin){const c=pm(G.pin);if(c){gx.beginPath();gx.arc(c[0],c[1],7.5*dpr,0,6.2832);gx.fillStyle='#fff';gx.fill();gx.lineWidth=2*dpr;gx.strokeStyle='#9E1B1E';gx.stroke()}}
+}
 function dibuja(t){
   const r0=gc.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2),W=Math.max(1,Math.round(r0.width*dpr));
   if(gc.width!==W){gc.width=W;gc.height=W}G.dpr=dpr;
+  if(G.pais&&MP){dibujaPais(t);return}
   const r=W*.43*G.zoom,c0=W/2;
   proj.translate([c0,c0]).scale(r).rotate([G.rot[0],G.rot[1]]);
   gx.clearRect(0,0,W,W);
@@ -1654,19 +1716,28 @@ function dibuja(t){
   gx.beginPath();gpath({type:'Sphere'});gx.fillStyle='#E8EBEE';gx.fill();
   gx.beginPath();gpath(grat);gx.strokeStyle='rgba(30,31,36,.07)';gx.lineWidth=dpr;gx.stroke();
   gx.beginPath();gpath(tierra);gx.fillStyle='#CBC7BE';gx.fill();gx.strokeStyle='#B3AEA4';gx.lineWidth=dpr*.6;gx.stroke();
+  if(MP){const con=new Set(DOJOS.map(d=>d.pais));gx.beginPath();MP.PAISES_GEO.forEach(f=>{if(con.has(f.id))gpath(f)});gx.fillStyle='rgba(158,27,30,.16)';gx.fill();
+    gx.beginPath();gpath(MP.BORDES);gx.strokeStyle='rgba(110,104,95,.5)';gx.lineWidth=dpr*.5;gx.stroke()}
   gx.beginPath();gpath({type:'Sphere'});gx.strokeStyle='#C9C5BC';gx.lineWidth=dpr;gx.stroke();
   const c=[-G.rot[0],-G.rot[1]];G.hits=[];
   const marca=(lon,lat,fill,str,rad)=>{
     if(G3.geoDistance([lon,lat],c)>1.5)return null;const p=proj([lon,lat]);if(!p)return null;
     if(!G.red){const ph=(t%1800)/1800;gx.beginPath();gx.arc(p[0],p[1],(rad+16*ph)*dpr,0,6.2832);gx.strokeStyle='rgba(158,27,30,'+(.6*(1-ph))+')';gx.lineWidth=2*dpr;gx.stroke()}
     gx.beginPath();gx.arc(p[0],p[1],rad*dpr,0,6.2832);gx.fillStyle=fill;gx.fill();gx.lineWidth=2*dpr;gx.strokeStyle=str;gx.stroke();return p};
-  DOJOS.forEach(d=>(d.sedes&&d.sedes.some(s=>s.lat!=null)?d.sedes.filter(s=>s.lat!=null):[d]).forEach(s=>{const p=marca(s.lon,s.lat,'#9E1B1E','#fff',d.id===G.sel?9:6.5);if(p)G.hits.push({d,x:p[0]/dpr,y:p[1]/dpr})}));
+  /* una bolita por país, con el número de dojos; al tocarla se abre el mapa del país */
+  gx.font=`700 ${11*dpr}px "Noto Sans",system-ui,sans-serif`;gx.textAlign='center';gx.textBaseline='middle';
+  paisesConDojos().forEach(g=>{const p=marca(g.lon,g.lat,'#9E1B1E','#fff',g.n>1?9:6.5);if(!p)return;
+    if(g.n>1){gx.fillStyle='#fff';gx.fillText(String(g.n),p[0],p[1]+.5*dpr)}
+    if(G.zoom>1.15||paisesConDojos().length<12){const tx=nomPais(g.pais);gx.textAlign='left';gx.font=`600 ${11*dpr}px "Noto Sans",system-ui,sans-serif`;gx.lineWidth=3*dpr;gx.strokeStyle='rgba(255,255,255,.9)';gx.strokeText(tx,p[0]+12*dpr,p[1]);gx.fillStyle='#1E1F24';gx.fillText(tx,p[0]+12*dpr,p[1]);gx.textAlign='center';gx.font=`700 ${11*dpr}px "Noto Sans",system-ui,sans-serif`}
+    G.hits.push({pais:g.pais,x:p[0]/dpr,y:p[1]/dpr})});
+  gx.textAlign='left';
   if(G.pin)marca(G.pin[0],G.pin[1],'#fff','#9E1B1E',7.5);
 }
 function bucle(t){
   G.raf=0;if(!G.on)return;
   const a=G.anim;
   if(a){const k=Math.min(1,(t-a.t0)/a.d),e=1-Math.pow(1-k,3);G.rot[0]=a.f[0]+(a.t[0]-a.f[0])*e;G.rot[1]=a.f[1]+(a.t[1]-a.f[1])*e;G.zoom=a.z0+(a.z1-a.z0)*e;if(k>=1)G.anim=null}
+  else if(G.pais){}
   else if(!G.drag){
     if(Math.abs(G.vel[0])+Math.abs(G.vel[1])>.02){G.rot[0]+=G.vel[0];G.rot[1]=Math.max(-90,Math.min(90,G.rot[1]+G.vel[1]));G.vel[0]*=.93;G.vel[1]*=.93}
     else if(!G.red&&t>G.pausa&&!G.col&&!hayModal())G.rot[0]+=.07;
@@ -1688,8 +1759,9 @@ gc.addEventListener('pointerdown',e=>{
 gc.addEventListener('pointermove',e=>{
   const p=G.ptr.get(e.pointerId);if(!p)return;
   const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
-  if(G.ptr.size>=2){const d=pinch();if(G.pd)G.zoom=limZ(G.zoom*d/G.pd);G.pd=d;return}
+  if(G.ptr.size>=2){const d=pinch();if(G.pd){if(G.pais)G.zp=Math.max(1,Math.min(12,G.zp*d/G.pd));else G.zoom=limZ(G.zoom*d/G.pd)}G.pd=d;if(!G.on)dibuja(performance.now());return}
   G.mv+=Math.abs(dx)+Math.abs(dy);
+  if(G.pais){G.pan[0]+=dx;G.pan[1]+=dy;if(!G.on)dibuja(performance.now());return}
   const k=(180/Math.PI)/(proj.scale()/G.dpr);
   G.rot[0]+=dx*k;G.rot[1]=Math.max(-90,Math.min(90,G.rot[1]-dy*k));G.vel=[dx*k,-dy*k];
   if(!G.on)dibuja(performance.now())});
@@ -1701,19 +1773,23 @@ const finGesto=e=>{
 gc.addEventListener('pointerup',finGesto);gc.addEventListener('pointercancel',finGesto);
 function toca(e){
   const r=gc.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,f=gc.width/(r.width||1);
-  if(G.col){const ll=proj.invert([x*f,y*f]);
+  if(G.col){const ll=(G.pais&&G.projP?G.projP:proj).invert([x*f,y*f]);
     if(ll&&isFinite(ll[0])&&isFinite(ll[1])){G.pin=[ll[0],ll[1]];G.col=false;$('#colb').hidden=true;$('#mDReg').hidden=false;pintaUbi();aviso('Ubicación marcada')}
     return}
-  let mejor=null,md=22;G.hits.forEach(h=>{const d=Math.hypot(h.x-x,h.y-y);if(d<md){md=d;mejor=h.d}});
-  if(mejor)abreDojo(mejor);
+  let mejor=null,md=22;G.hits.forEach(h=>{const d=Math.hypot(h.x-x,h.y-y);if(d<md){md=d;mejor=h}});
+  if(mejor&&mejor.pais){if(MP)abrePais(mejor.pais);else{const d=DOJOS.find(x=>x.pais===mejor.pais);if(d)abreDojo(d)}return}
+  if(mejor){abreDojo(mejor.d);return}
+  /* tocar cualquier país del globo abre su mapa */
+  if(!G.pais&&MP){const ll=proj.invert([x*f,y*f]);if(ll&&isFinite(ll[0])&&G3.geoDistance(ll,[-G.rot[0],-G.rot[1]])<1.5){const p=MP.PAISES_GEO.find(c=>MP.geoContains(c,ll));if(p)abrePais(p.id)}}
 }
-$('#zMas').onclick=()=>{G.zoom=limZ(G.zoom*1.3);G.pausa=performance.now()+4500;if(!G.on)dibuja(performance.now())};
-$('#zMenos').onclick=()=>{G.zoom=limZ(G.zoom/1.3);G.pausa=performance.now()+4500;if(!G.on)dibuja(performance.now())};
+$('#zMas').onclick=()=>{if(G.pais){G.zp=Math.min(12,G.zp*1.4);dibuja(performance.now());return}G.zoom=limZ(G.zoom*1.3);G.pausa=performance.now()+4500;if(!G.on)dibuja(performance.now())};
+$('#zMenos').onclick=()=>{if(G.pais){G.zp=Math.max(1,G.zp/1.4);if(G.zp===1)G.pan=[0,0];dibuja(performance.now());return}G.zoom=limZ(G.zoom/1.3);G.pausa=performance.now()+4500;if(!G.on)dibuja(performance.now())};
 /* Lista y ficha */
 function pintaDojos(){
   const q=$('#dBus').value.trim().toLowerCase();
-  const l=DOJOS.filter(d=>!q||(d.nombre+' '+lugarDojo(d)).toLowerCase().includes(q));
-  $('#dCnt').textContent=DOJOS.length;
+  const l=DOJOS.filter(d=>(!G.pais||d.pais===G.pais)&&(!q||(d.nombre+' '+lugarDojo(d)).toLowerCase().includes(q)));
+  $('#dCnt').textContent=G.pais?DOJOS.filter(d=>d.pais===G.pais).length:DOJOS.length;
+  const sep=$('#dCnt').parentNode;if(sep&&sep.firstChild&&sep.firstChild.nodeType===3)sep.firstChild.textContent=G.pais?'Dojos en '+nomPais(G.pais):'Dojos registrados';
   $('#dList').innerHTML=l.length?l.map(d=>`<button type="button" class="dj-i" data-dj="${d.id}"><span class="dth">${d.logo?`<img src="${d.logo}" alt="" class="dlogo">`:d.fotos.length?`<img src="${d.fotos[0]}" alt="">`:'道場'}</span><span class="dtx"><b class="dn">${esc(d.nombre)}${d.pendiente?'<span class="dj-rev">En revisión</span>':''}</b><span class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}</span><span class="dd">${esc(d.desc)}</span></span></button>`).join(''):(DOJOS.length?'<div class="card">No se encontraron dojos.</div>':'<div class="card"><b>Aún no hay dojos registrados.</b><br>Registra el tuyo para que aparezca en el mapa.</div>');
 }
 $('#dBus').oninput=pintaDojos;
@@ -1726,7 +1802,7 @@ function abreDojo(d){
     :`<div class="igw tile ph"><span class="kz2" aria-hidden="true">道場</span><span class="lab">${esc(d.nombre)}</span></div>`;
   $('#dFicha').innerHTML=`${ph}${d.logo?`<div class="dj-cab"><img class="dj-mini" src="${d.logo}" alt="Logo de ${esc(d.nombre)}"><h3>${esc(d.nombre)}</h3></div>`:`<h3>${esc(d.nombre)}</h3>`}<p class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}${d.pendiente?' · En revisión por los moderadores':''}</p>${window.htmlSedes?window.htmlSedes(d):(d.direccion?`<p class="meta dj-dir">📍 ${esc(d.direccion)} · <a href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Cómo llegar</a></p>`:'')}<p class="ddesc">${esc(d.desc)}</p><p class="meta">${d.creadoPorMod?'Creado por los moderadores':`Registrado por ${esc(d.autor)}${gr?' · '+gr:''}`}</p>${window.KB&&window.KB.torneosDojo?window.KB.torneosDojo(d):''}${window.accionesDojo?window.accionesDojo(d):''}`;
   G.mapa={lat:d.lat,lon:d.lon};cierraMapa();
-  $('#mDojo').hidden=false;fly(d.lon,d.lat,1.5);
+  $('#mDojo').hidden=false;if(G.pais)dibuja(performance.now());else fly(d.lon,d.lat,1.5);
 }
 function cierraMapa(){$('#dMapaBox').hidden=true;$('#dMapaFr').removeAttribute('src');$('#dMapa').setAttribute('aria-expanded','false')}
 $('#dMapa').onclick=()=>{
@@ -2254,7 +2330,7 @@ if(/#perfil=/.test(location.hash)){const id=location.hash.split('=')[1];if(perso
 import('./firebase-app.js').catch(function(e){
   window.KENDO_ERR=true;
   var m=String(e&&e.message||e), f=m.match(/[\w-]+\.js/), arch=f?f[0]:'';
-  var DE={'datos-kendo.js':['COLORES_PAIS','colorPrincipal','FEDS','FED_LISTA','fedDePais','NOMBRES_PAIS','claveDojo','crearEditorSedes','htmlSedes','sedesDe','crearEditorLogo','activaVisor','cargaFotosDojo','guardaFotosDojo','pintaFotosSedes','comprimeImagen','crearSelectorDojo','nombreCompletoOk','nombreBonito','nombresParecidos','bandera','crearEditorFoto'],'competiciones.js':['iniciarCompeticiones'],'tiendas.js':['iniciarTiendas'],'historias.js':['iniciarHistorias'],'social.js':['iniciarSocial'],'firebase-config.js':['firebaseConfig']};
+  var DE={'datos-kendo.js':['COLORES_PAIS','colorPrincipal','FEDS','FED_LISTA','fedDePais','NOMBRES_PAIS','claveDojo','crearEditorSedes','htmlSedes','sedesDe','crearEditorLogo','activaVisor','cargaFotosDojo','guardaFotosDojo','pintaFotosSedes','comprimeImagen','crearSelectorDojo','nombreCompletoOk','nombreBonito','nombresParecidos','bandera','crearEditorFoto'],'competiciones.js':['iniciarCompeticiones'],'tiendas.js':['iniciarTiendas'],'historias.js':['iniciarHistorias'],'social.js':['iniciarSocial'],'mapa-paises.js':['PAISES_GEO'],'firebase-config.js':['firebaseConfig']};
   if(!arch||arch==='firebase-app.js'&&/export|import|binding/i.test(m)) for(var k in DE) if(DE[k].some(function(n){return new RegExp('\\b'+n+'\\b').test(m);})){arch=k;break;}
   var d=document.createElement('div');
   d.setAttribute('role','alert');
