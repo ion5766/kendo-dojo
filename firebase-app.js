@@ -46,11 +46,11 @@ function hace(ms) {
 /* ---------- pantalla de acceso (estilos propios) ---------- */
 const css = document.createElement('style');
 css.textContent = `
-.fb-cap{position:fixed;top:0;right:0;bottom:0;left:0;z-index:9999;background:#ECEBE6;display:flex;padding:20px;overflow:auto}
-.fb-caja{margin:auto;width:100%;max-width:440px;background:var(--papel);border:1px solid var(--linea);border-radius:10px;padding:28px 24px;box-shadow:0 10px 40px rgba(0,0,0,.08)}
+.fb-cap{position:fixed;top:0;right:0;bottom:0;left:0;z-index:9999;background:#F6F5F2;display:flex;padding:20px;overflow:auto}
+.fb-caja{margin:auto;width:100%;max-width:440px;background:var(--papel);border:1px solid var(--linea);border-radius:10px;padding:28px 24px;box-shadow:none}
 .fb-top{display:flex;align-items:center;gap:12px;margin-bottom:18px}
 .fb-top .sello{color:#fff}
-.fb-top h2{font-family:"Shippori Mincho",serif;font-size:1.3rem;line-height:1.2}
+.fb-top h2{font-size:1.2rem;line-height:1.2}
 .fb-top small{display:block;font-family:"Noto Sans",system-ui,sans-serif;font-weight:400;color:var(--suave);font-size:.75rem}
 .fb-caja label{display:block;font-weight:500;font-size:.85rem;margin:12px 0 4px}
 .fb-caja input,.fb-caja select{width:100%;min-height:48px;border:1px solid #BDBBB1;border-radius:6px;padding:0 12px;font-size:1rem;background:#fff;font-family:inherit}
@@ -65,10 +65,10 @@ css.textContent = `
 .fb-cuenta{margin-top:16px;padding-top:14px;border-top:1px solid var(--linea)}
 .igp-acc{flex-wrap:wrap}
 .nf-btn{position:relative}
-.nf-num{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#E0303D;color:#fff;font:700 .7rem/20px "Noto Sans",system-ui,sans-serif;text-align:center}
+.nf-num{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#9E1B1E;color:#fff;font:700 .7rem/20px "Noto Sans",system-ui,sans-serif;text-align:center}
 .nf-lista{max-height:60vh;overflow:auto;margin:10px 0}
 .nf-it{display:flex;gap:10px;align-items:flex-start;width:100%;border:0;border-bottom:1px solid var(--linea);background:none;text-align:left;padding:10px 4px;cursor:pointer}
-.nf-it.nuevo{background:#FBEFF0}
+.nf-it.nuevo{background:#F3F1EC}
 .nf-it p{margin:0;font-size:.9rem;line-height:1.4}
 .nf-it .meta{font-size:.75rem}
 .nf-vacio{color:var(--suave);text-align:center;padding:24px 6px}
@@ -78,8 +78,8 @@ document.head.appendChild(css);
 let capa = null;
 function capaAbre(html) {
   if (!capa) { capa = document.createElement('div'); capa.className = 'fb-cap'; document.body.appendChild(capa); }
-  capa.innerHTML = `<div class="fb-caja" role="dialog" aria-modal="true" aria-label="Kendo Dojo">
-    <div class="fb-top"><span class="sello" aria-hidden="true">剣</span><h2>Kendo Dojo<small>La comunidad de kendokas</small></h2></div>${html}</div>`;
+  capa.innerHTML = `<div class="fb-caja" role="dialog" aria-modal="true" aria-label="Suburi">
+    <div class="fb-top"><span class="sello" aria-hidden="true">剣</span><h2>Suburi<small>La comunidad de kendokas</small></h2></div>${html}</div>`;
   capa.hidden = false;
 }
 /* ¿Estamos dentro del navegador de otra app (Facebook, Instagram, TikTok…)? Ahí Google no deja entrar. */
@@ -485,7 +485,7 @@ async function iniciar() {
     }, e => console.warn('solicitudes', e)));
   }
   const solPendiente = (tipo, objetivo) => MIS_SOL.find(x => x.tipo === tipo && x.objetivo === objetivo && x.estado === 'pendiente');
-  const PRIV = 'Tus datos solo los ven los moderadores de Kendo Dojo, para comprobar tu identidad y contactarte. Nunca se muestran en la app.';
+  const PRIV = 'Tus datos solo los ven los moderadores de Suburi, para comprobar tu identidad y contactarte. Nunca se muestran en la app.';
 
   /* Fotos de las sedes: se cargan al abrir la ficha */
   const FOTOS = new Map();
@@ -773,7 +773,7 @@ async function iniciar() {
 if (window.KENDO_VIEJO) {
   /* Navegador demasiado antiguo: ya se muestra la página sencilla con instrucciones */
 } else if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('PEGA')) {
-  console.info('Kendo Dojo: modo demostración. Rellena firebase-config.js para conectar Firebase.');
+  console.info('Suburi: modo demostración. Rellena firebase-config.js para conectar Firebase.');
 } else {
   iniciar().catch(e => {
     console.error(e);
