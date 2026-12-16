@@ -346,6 +346,10 @@ nav button[aria-selected=true] svg{stroke:var(--rojo2)}
 .seg[data-m=mercado] .pill{transform:translateX(100%)}
 .msel{width:100%;min-height:52px;border:1px solid #BDBBB1;border-radius:6px;padding:0 14px;background:#fff;font-weight:500;margin-bottom:12px}
 .aviso{border-left:4px solid var(--rojo);background:#fff;padding:12px 14px;border-radius:6px;font-size:.88rem;color:var(--suave);margin-bottom:14px}
+.mseg{display:flex;gap:4px;background:#EAE7E1;border-radius:10px;padding:4px;margin:14px 0}
+.mseg button{flex:1;min-height:40px;border:0;border-radius:8px;background:none;font:700 .9rem inherit;color:var(--suave);cursor:pointer}
+.mseg button[aria-selected=true]{background:#fff;color:var(--sumi);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+#p4.ver-tiendas .m-art{display:none!important}
 .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
 .art{display:flex;flex-direction:column;background:#fff;border:1px solid var(--linea);border-radius:10px;overflow:hidden}
 .aph{position:relative;aspect-ratio:4/3;display:grid;place-items:center;overflow:hidden;background:linear-gradient(135deg,#0B0B0D 55%,#8E0E18)}
@@ -527,7 +531,7 @@ nav::before{width:16.6667%}
   /* Barras de herramientas en una sola fila */
   #p4>.col,#p1>.col,#flist{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px}
   #p4>.col>*,#p1>.col>*,#flist>*{margin-top:0;margin-bottom:14px}
-  #p4>.col>.banda,#p4>.col>.aviso,#p4>.col>.chips,#p4>.col>.mgrid,#p1>.col>.banda,#p1>.col>.tuPos,#p1>.col>#rk,#flist>.chips,#flist>#ftemas{flex:0 0 100%}
+  #p4>.col>.banda,#p4>.col>.aviso,#p4>.col>.chips,#p4>.col>.mgrid,#p4>.col>.mseg,#p4>.col>.mtiendas,#p1>.col>.banda,#p1>.col>.tuPos,#p1>.col>#rk,#flist>.chips,#flist>#ftemas{flex:0 0 100%}
   #p4 .buscar,#p1 .buscar,#flist .buscar{flex:1 1 280px;width:auto}
   #p4 .msel{flex:0 0 250px;width:auto}
   #p4 .btn.full,#flist .btn.full{flex:0 0 auto;width:auto}
@@ -758,12 +762,14 @@ nav::before{width:16.6667%}
     <section class="pagina" id="p4" aria-label="Mercado">
       <div class="col">
         <div class="banda"><span class="kz" aria-hidden="true">市</span><h2>Mercado</h2><p class="sub">Compra, venta e intercambio de equipo entre kendokas</p></div>
-          <div class="aviso">Revisen el equipo en persona, por ejemplo en el dojo, antes de pagar.</div>
-          <input class="buscar" id="mbuscar" type="search" placeholder="Buscar artículos" aria-label="Buscar artículos">
-          <select class="msel" id="mpais" aria-label="Filtrar por país"></select>
-          <button class="btn rojo full" id="nuevoArt">Publicar artículo</button>
-          <div class="chips" id="mchips"></div>
-          <div class="mgrid" id="mlista"></div>
+          <div class="mseg" id="mseg" role="tablist" hidden><button type="button" role="tab" data-ms="art" aria-selected="true">Artículos</button><button type="button" role="tab" data-ms="tiendas" aria-selected="false">Tiendas</button></div>
+          <div class="aviso m-art">Revisen el equipo en persona, por ejemplo en el dojo, antes de pagar.</div>
+          <input class="buscar m-art" id="mbuscar" type="search" placeholder="Buscar artículos" aria-label="Buscar artículos">
+          <select class="msel m-art" id="mpais" aria-label="Filtrar por país"></select>
+          <button class="btn rojo full m-art" id="nuevoArt">Publicar artículo</button>
+          <div class="chips m-art" id="mchips"></div>
+          <div class="mgrid m-art" id="mlista"></div>
+          <div class="mtiendas" id="mtiendas" hidden></div>
       </div>
     </section>
 
@@ -1179,7 +1185,7 @@ function pintaTemas(){
   $('#ftemas').innerHTML=l.length?l.map(t=>`<article class="tema" data-t="${t.id}" tabindex="0" role="button" aria-label="Abrir tema: ${esc(t.titulo)}"><span class="cat">${t.cat}</span><div class="tt">${esc(t.titulo)}</div><p class="tsn">${esc(t.texto)}</p><div class="tpie"><span><b>${esc(t.autor)}</b> · ${PAISES[t.pais]} · ${t.tiempo}</span><span>${t.coms.length} ${t.coms.length===1?'comentario':'comentarios'}${t.media.length?' · '+t.media.length+(t.media.length===1?' archivo':' archivos'):''}</span></div></article>`).join(''):(TEMAS.length?'<div class="card">No se encontraron temas.</div>':'<div class="card"><b>Aún no hay temas en el foro.</b><br>Sé el primero en abrir uno.</div>');
 }
 function pintaDetalle(){
-  const t=TEMAS.find(x=>x.id===abierto);
+  const t=TEMAS.find(x=>x.id==abierto);if(!t){cerrarTema();return}
   $('#fdetalle').innerHTML=`<button class="btn claro full volver" id="fvolver">Volver a los temas</button>
   <article class="card"><span class="cat">${t.cat}</span><h3 class="tt">${esc(t.titulo)}</h3>
     <div class="fila" style="margin-top:10px">${av(t.autor)}<div><div class="nombre">${esc(t.autor)}</div><div class="meta">${PAISES[t.pais]} · ${t.tiempo}</div></div></div>
@@ -1192,12 +1198,13 @@ function abrirTema(id){abierto=id;pintaDetalle();$('#cabCom').hidden=true;$('#fl
 function cerrarTema(){abierto=null;$('#cabCom').hidden=false;$('#fdetalle').hidden=true;$('#flist').hidden=false;pintaTemas()}
 function comentar(){
   const tx=$('#fctxt').value.trim();if(!tx){aviso('Escriba su comentario antes de enviarlo');return}
-  TEMAS.find(x=>x.id===abierto).coms.push({autor:YO.nombre,pais:YO.pais,tiempo:'Ahora',texto:tx});
+  if(window.KB&&window.KB.comentarTema){window.KB.comentarTema(abierto,tx).then(()=>{aviso('Comentario publicado')}).catch(e=>aviso('No se pudo: '+(e.code||e.message)));$('#fctxt').value='';return}
+  TEMAS.find(x=>x.id==abierto).coms.push({autor:YO.nombre,pais:YO.pais,tiempo:'Ahora',texto:tx});
   pintaDetalle();aviso('Comentario publicado');
   const u=$('#fcoms').lastElementChild;if(u)u.scrollIntoView({block:'center',behavior:'smooth'});
 }
-$('#ftemas').onclick=e=>{const c=e.target.closest('.tema');if(c)abrirTema(+c.dataset.t)};
-$('#ftemas').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){const c=e.target.closest('.tema');if(c){e.preventDefault();abrirTema(+c.dataset.t)}}};
+$('#ftemas').onclick=e=>{const c=e.target.closest('.tema');if(c)abrirTema(c.dataset.t)};
+$('#ftemas').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){const c=e.target.closest('.tema');if(c){e.preventDefault();abrirTema(c.dataset.t)}}};
 $('#fdetalle').onclick=e=>{if(e.target.closest('#fvolver'))cerrarTema();if(e.target.closest('#fcom'))comentar()};
 $('#fbuscar').oninput=pintaTemas;
 $('#fchips').innerHTML=['Todos',...CATS].map(c=>`<button class="chip ${c==='Todos'?'on':''}" data-c="${c}">${c}</button>`).join('');
@@ -1223,6 +1230,14 @@ $('#ntPublicar').onclick=()=>{
   const ti=$('#ntTitulo').value.trim(),tx=$('#ntTexto').value.trim();
   if(!ti||!tx){aviso('Escriba un título y un mensaje');return}
   const catN=$('#ntCat').value==='__otra'?$('#ntOtra').value.trim().replace(/\s+/g,' '):$('#ntCat').value;if(!catN){aviso('Escriba el nombre de la categoría');$('#ntOtra').focus();return}
+  if(window.KB&&window.KB.publicarTema){
+    if(adj.some(a=>a.t==='video')){aviso('Por ahora solo se pueden subir fotos, no videos');return}
+    const b=$('#ntPublicar');b.disabled=true;
+    window.KB.publicarTema({titulo:ti,cat:catN.charAt(0).toUpperCase()+catN.slice(1),texto:tx},adj.map(a=>a.u))
+      .then(()=>{cierraModal(true);catF='Todos';pintaChipsForo();$('#fbuscar').value='';pintaTemas();aviso('Tema publicado')})
+      .catch(e=>aviso('No se pudo publicar: '+(e.code||e.message))).finally(()=>{b.disabled=false});
+    return;
+  }
   TEMAS.unshift({id:Date.now(),titulo:ti,cat:catN.charAt(0).toUpperCase()+catN.slice(1),autor:YO.nombre,pais:YO.pais,tiempo:'Ahora',texto:tx,media:adj.map(({t,u})=>({t,u})),coms:[]});
   adj=[];cierraModal(true);catF='Todos';
   catF='Todos';pintaChipsForo();
@@ -1241,15 +1256,19 @@ function pintaMercado(){
   const q=$('#mbuscar').value.trim().toLowerCase(),pa=$('#mpais').value;
   const l=ART.filter(a=>(catM==='Todos'||a.cat===catM)&&(!pa||a.pais===pa)&&(!q||(a.titulo+' '+a.ciudad+' '+a.autor).toLowerCase().includes(q)));
   $('#mlista').innerHTML=l.length?l.map(a=>{
-    const mio=a.autor===YO.nombre,vend=a.est==='Vendido';
+    const mio=a.uid?a.uid===YO.uid:a.autor===YO.nombre,vend=a.est==='Vendido';
     const wa='https://wa.me/'+a.tel+'?text='+encodeURIComponent('Hola, me interesa tu artículo: '+a.titulo);
     return `<article class="art ${a.est.toLowerCase()}"><div class="aph">${a.fotos.length?`<img src="${a.fotos[0]}" alt="${esc(a.titulo)}">`:`<span class="kk" aria-hidden="true">${MKJ[a.cat]}</span>`}<span class="tag t">${a.tipo}</span><span class="tag e">${a.est}</span></div>
     <div class="ab"><span class="cat">${a.cat}</span><div class="tt">${esc(a.titulo)}</div><div class="ap">${precioTxt(a)}</div>
     <div class="meta">${a.estado}${a.talla?' · '+esc(a.talla):''} · ${esc(a.ciudad)}, ${PAISES[a.pais]}</div>
-    <div class="avd">${av(a.autor)}<div><div class="nombre">${esc(a.autor)}</div><div class="meta">${grDe(a.autor)||'Miembro'}</div></div></div>
-    ${mio?`<button class="btn claro sm" data-est="${a.id}">Cambiar estado</button>`:`<a class="btn rojo sm ${vend?'off':''}" href="${wa}" target="_blank" rel="noopener">${vend?'Ya no está disponible':'Escribir por WhatsApp'}</a>`}</div></article>`}).join(''):(ART.length?'<div class="card">No hay artículos con esos filtros.</div>':'<div class="card"><b>Aún no hay artículos en el mercado.</b><br>Publica tu primer artículo para vender o intercambiar.</div>');
+    <div class="avd">${av(a.autor)}<div><div class="nombre">${esc(a.autor)}</div><div class="meta">${grDe(a.autor)||'Miembro'}</div></div></div>${window.KB&&window.KB.extraArt?window.KB.extraArt(a):''}
+    ${mio?`<button class="btn claro sm" data-est="${a.id}">Cambiar estado</button>${window.KB?`<button class="btn claro sm" data-borra-art="${a.id}">Eliminar</button>`:''}`:`<a class="btn rojo sm ${vend?'off':''}" href="${wa}" target="_blank" rel="noopener">${vend?'Ya no está disponible':'Escribir por WhatsApp'}</a>`}</div></article>`}).join(''):(ART.length?'<div class="card">No hay artículos con esos filtros.</div>':'<div class="card"><b>Aún no hay artículos en el mercado.</b><br>Publica tu primer artículo para vender o intercambiar.</div>');
 }
-$('#mlista').onclick=e=>{const b=e.target.closest('[data-est]');if(!b)return;const a=ART.find(x=>x.id==b.dataset.est);a.est=ESTS[(ESTS.indexOf(a.est)+1)%3];pintaMercado();aviso('Estado cambiado a '+a.est)};
+$('#mlista').onclick=e=>{
+  const del=e.target.closest('[data-borra-art]');if(del){if(confirm('¿Eliminar este artículo?'))window.KB.borrarArt(del.dataset.borraArt).then(()=>aviso('Artículo eliminado')).catch(er=>aviso('No se pudo: '+(er.code||er.message)));return}
+  const b=e.target.closest('[data-est]');if(!b)return;const a=ART.find(x=>x.id==b.dataset.est);const nuevo=ESTS[(ESTS.indexOf(a.est)+1)%3];
+  if(window.KB&&window.KB.estadoArt){window.KB.estadoArt(a.id,nuevo).then(()=>aviso('Estado cambiado a '+nuevo)).catch(er=>aviso('No se pudo: '+(er.code||er.message)));return}
+  a.est=nuevo;pintaMercado();aviso('Estado cambiado a '+a.est)};
 $('#mbuscar').oninput=pintaMercado;$('#mpais').onchange=pintaMercado;
 $('#mpais').innerHTML='<option value="">Todos los países</option>'+Object.entries(PAISES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
 $('#mchips').innerHTML=['Todos',...MCAT].map(c=>`<button class="chip ${c==='Todos'?'on':''}" data-c="${c}">${c}</button>`).join('');
@@ -1271,6 +1290,13 @@ $('#aPublicar').onclick=()=>{
   if(!ti||!ci){aviso('Escriba el título y la ciudad');return}
   if(tipo==='Venta'&&!(pr>0)){aviso('Escriba el precio');return}
   if(tel.length<8){aviso('Escriba su WhatsApp con código de país');return}
+  if(window.KB&&window.KB.publicarArt){
+    const b=$('#aPublicar');b.disabled=true;
+    window.KB.publicarArt({titulo:ti,cat:$('#aCat').value,tipo,estado:$('#aEstado').value,talla:$('#aTalla').value.trim(),precio:tipo==='Venta'?pr:0,mon:MON[YO.pais]||'',ciudad:ci,tel},adjA.slice())
+      .then(()=>{cierraArt(true);catM='Todos';document.querySelectorAll('#mchips .chip').forEach(x=>x.classList.toggle('on',x.dataset.c==='Todos'));pintaMercado();aviso('Artículo publicado')})
+      .catch(e=>aviso('No se pudo publicar: '+(e.code||e.message))).finally(()=>{b.disabled=false});
+    return;
+  }
   ART.unshift({id:Date.now(),titulo:ti,cat:$('#aCat').value,tipo,estado:$('#aEstado').value,talla:$('#aTalla').value.trim(),precio:tipo==='Venta'?pr:0,mon:MON[YO.pais],ciudad:ci,pais:YO.pais,autor:YO.nombre,tel,est:'Disponible',fotos:adjA});
   adjA=[];cierraArt(true);catM='Todos';
   document.querySelectorAll('#mchips .chip').forEach(x=>x.classList.toggle('on',x.dataset.c==='Todos'));
@@ -1870,6 +1896,7 @@ pintaPerfil=async function(){
       ${nomDojo?(dojo?`<button type="button" class="igp-dojo" data-pf-dojo="${dojo.id}">${esc(nomDojo)}</button>`:`<p><b>${esc(nomDojo)}</b></p>`):''}
       <p>${[PAISES[y.pais],y.edad?y.edad+' años':''].filter(Boolean).join(' · ')}</p>
       ${y.desde&&tipo(y.grado||'')!=='sho'?`<p>Practica kendo desde ${fechaDesde(y.desde)}</p>`:''}
+      ${window.KB&&window.KB.extraPerfil?window.KB.extraPerfil(y):''}
     </div>
   </section>
   <div class="igp-tabs" role="tablist">${tabs.map(([k,n,ic])=>`<button type="button" role="tab" aria-selected="${PTAB===k}" data-ptab="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${n}</span></button>`).join('')}</div>
