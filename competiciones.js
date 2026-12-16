@@ -7,6 +7,7 @@
    Usa funciones de la app (index.html): esc, av, gv, tipo, PAISES, JUGADORES, YO, ir, aviso…
    ============================================================ */
 import { bandera } from './datos-kendo.js';
+const NC = n => (typeof window.nc === 'function' ? window.nc(n) : n); /* nombre corto: primer nombre + primer apellido */
 
 let C = null;                       // contexto: db, F, parar, uid(), aviso, h, msDe
 const TORNEOS = new Map();          // id → torneo
@@ -280,7 +281,7 @@ function pintaDetalle(R) {
       <span class="meta">${h(fechaTxt(t.fecha))}${t.lugar ? ' · ' + h(t.lugar) : ''} · ${bandera(t.pais)}${h(paisN(t.pais))}</span>
       <h2>${h(t.nombre)}</h2>
       ${horasTxt(t) ? `<p class="cp-horas"><b>Horario:</b> ${h(horasTxt(t))}</p>` : ''}
-      ${t.fed ? `<div class="cp-org"><span class="cp-dl">連</span><span><small class="meta">Organiza · ${h(t.nivel || 'Torneo federado')}</small><b>${h(fedN(t.fed))}</b><small class="meta">${bandera(t.fed)}${h(paisN(t.fed))} · creado por ${h(nombreDe(t.uid))}</small></span></div>` : ''}${!t.fed && t.dojoId ? `<div class="cp-org">${logoDojo(dojoDe(t))}<span><small class="meta">Organiza</small><b>${dojoDe(t) ? `<button type="button" class="igp-dojo cp-dlnk" data-cp-dojo="${h(t.dojoId)}">${h(dojoDe(t).nombre)}</button>` : h(t.dojoNombre)}</b><small class="meta">${dojoDe(t) ? bandera(dojoDe(t).pais) + h(paisN(dojoDe(t).pais)) + ' · ' : ''}creado por ${h(nombreDe(t.uid))}</small></span></div>` : ''}${!t.fed && !t.dojoId ? `<span class="meta">Organiza ${h(nombreDe(t.uid))}</span>` : ''}
+      ${t.fed ? `<div class="cp-org"><span class="cp-dl">連</span><span><small class="meta">Organiza · ${h(t.nivel || 'Torneo federado')}</small><b>${h(fedN(t.fed))}</b><small class="meta">${bandera(t.fed)}${h(paisN(t.fed))} · creado por ${h(NC(nombreDe(t.uid)))}</small></span></div>` : ''}${!t.fed && t.dojoId ? `<div class="cp-org">${logoDojo(dojoDe(t))}<span><small class="meta">Organiza</small><b>${dojoDe(t) ? `<button type="button" class="igp-dojo cp-dlnk" data-cp-dojo="${h(t.dojoId)}">${h(dojoDe(t).nombre)}</button>` : h(t.dojoNombre)}</b><small class="meta">${dojoDe(t) ? bandera(dojoDe(t).pais) + h(paisN(dojoDe(t).pais)) + ' · ' : ''}creado por ${h(NC(nombreDe(t.uid)))}</small></span></div>` : ''}${!t.fed && !t.dojoId ? `<span class="meta">Organiza ${h(NC(nombreDe(t.uid)))}</span>` : ''}
       ${etiquetas(t)}
       ${t.desc ? `<p class="cp-desc">${h(t.desc)}</p>` : ''}
       <div class="cp-acc">${acc}</div>
@@ -309,8 +310,8 @@ function pintaLlave(ll) {
     const p = m[k], otro = m[k === 'a' ? 'b' : 'a'];
     if (!p) return `<div class="cp-c vacio"><span>${r === 0 ? 'Pasa directo' : 'Por definir'}</span></div>`;
     const g = G[r + '-' + i], cls = g ? (g === k ? ' gana' : ' pierde') : (r === 0 && !otro ? ' gana' : '');
-    const txt = `<span title="${h(p.s)}">${h(p.n)}</span>${p.s && ll.modo !== 'equipos' ? `<small>${h(p.s)}</small>` : ''}`;
-    return st && otro ? `<button type="button" class="cp-c${cls}" data-cp-gana="${ll.id}|${r}|${i}|${k}" aria-label="Marcar ganador: ${h(p.n)}">${txt}</button>` : `<div class="cp-c${cls}">${txt}</div>`;
+    const txt = `<span title="${h(p.s)}">${h(ll.modo === 'equipos' ? p.n : NC(p.n))}</span>${p.s && ll.modo !== 'equipos' ? `<small>${h(p.s)}</small>` : ''}`;
+    return st && otro ? `<button type="button" class="cp-c${cls}" data-cp-gana="${ll.id}|${r}|${i}|${k}" aria-label="Marcar ganador: ${h(ll.modo === 'equipos' ? p.n : NC(p.n))}">${txt}</button>` : `<div class="cp-c${cls}">${txt}</div>`;
   };
   const n = (ll.primera || []).reduce((a, m) => a + (m.a ? 1 : 0) + (m.b ? 1 : 0), 0);
   return `<div class="cp-llave"><div class="cp-lh"><b>${h(ll.nombre)}</b><span class="meta">${n} ${ll.modo === 'equipos' ? (n === 1 ? 'equipo' : 'equipos') : (n === 1 ? 'participante' : 'participantes')} · ${{ azar: 'al azar', grado: 'por grado similar', edad: 'por edad similar' }[ll.criterio] || ''}</span>${st ? `<button type="button" class="cp-x" data-cp-borrallave="${ll.id}">Borrar llave</button>` : ''}</div>
@@ -328,7 +329,7 @@ function resultados(inp) {
   if (q.length < 2) { box.hidden = true; return; }
   const excluir = new Set(inp.id === 'cpStaffB' ? [t.uid, ...t.staff] : [...t.invitados, ...INSC.map(x => x.uid)]);
   const l = (typeof JUGADORES !== 'undefined' ? JUGADORES : []).filter(j => j.uid && j.reclamado !== false && !excluir.has(j.uid) && sinTildes(j.nombre).includes(q)).slice(0, 8);
-  box.innerHTML = l.length ? l.map(j => `<button type="button" data-cp-elige="${inp.id}|${h(j.uid)}">${av(j.nombre)}<span>${h(j.nombre)}</span><small>${h(j.grado || '')} · ${h(paisN(j.pais))}</small></button>`).join('') : '<p class="meta" style="padding:10px">No se encontró a nadie con ese nombre (solo personas con cuenta).</p>';
+  box.innerHTML = l.length ? l.map(j => `<button type="button" data-cp-elige="${inp.id}|${h(j.uid)}">${av(j.nombre)}<span>${h(NC(j.nombre))}</span><small>${h(j.grado || '')} · ${h(paisN(j.pais))}</small></button>`).join('') : '<p class="meta" style="padding:10px">No se encontró a nadie con ese nombre (solo personas con cuenta).</p>';
   box.hidden = false;
 }
 
@@ -386,7 +387,7 @@ function formLlaves() {
     <p class="cp-ayuda">Escribe tantas líneas como llaves quieras, por ejemplo: «Kyu» y «Dan». Con grado o edad similar, la primera llave recibe los grados más bajos (o los más jóvenes) y la última, los más altos.</p>
     <label>Participantes</label>
     <div class="cp-mini"><button type="button" data-cp-todos="1">Marcar todos</button><button type="button" data-cp-todos="0">Quitar todos</button></div>
-    <div class="cp-checks">${gente.map(x => `<label><input type="checkbox" value="${h(x.uid)}" checked> ${h(persona(x.uid) ? persona(x.uid).nombre : x.nombre)}<small>${h((persona(x.uid) || x).grado || '')}</small></label>`).join('')}</div>
+    <div class="cp-checks">${gente.map(x => `<label><input type="checkbox" value="${h(x.uid)}" checked> ${h(NC(persona(x.uid) ? persona(x.uid).nombre : x.nombre))}<small>${h((persona(x.uid) || x).grado || '')}</small></label>`).join('')}</div>
     <div class="dos"><div><label for="cpLM">Modalidad</label><select id="cpLM"><option value="individual" ${t.modo !== 'equipos' ? 'selected' : ''}>Individual</option><option value="equipos" ${t.modo === 'equipos' ? 'selected' : ''}>Por equipos</option></select></div>
       <div class="cp-eqw"><label for="cpLK">Integrantes por equipo</label><select id="cpLK">${[2, 3, 4, 5, 6, 7].map(n => `<option ${t.porEquipo === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
     <div class="cp-eqw"><label for="cpLF">Cómo armar los equipos</label><select id="cpLF"><option value="parejo">Parejos: se reparten los grados para que todos tengan un nivel similar</option><option value="azar">Al azar</option></select></div>
@@ -464,7 +465,7 @@ async function accion(d, b) {
   } else if (d.cpRechazo !== undefined) {
     await C.F.updateDoc(C.F.doc(C.db, 'torneos', VISTA), { invitados: t.invitados.filter(u => u !== yo) }); C.aviso('Invitación rechazada');
   } else if (d.cpQuita) {
-    if (!confirm('¿Quitar a ' + nombreDe(d.cpQuita) + ' del torneo?')) return;
+    if (!confirm('¿Quitar a ' + NC(nombreDe(d.cpQuita)) + ' del torneo?')) return;
     await C.F.deleteDoc(ref('inscritos', d.cpQuita));
   } else if (d.cpDesinv) {
     await C.F.updateDoc(C.F.doc(C.db, 'torneos', VISTA), { invitados: t.invitados.filter(u => u !== d.cpDesinv) });
@@ -472,8 +473,8 @@ async function accion(d, b) {
     await C.F.updateDoc(C.F.doc(C.db, 'torneos', VISTA), { staff: t.staff.filter(u => u !== d.cpDesstaff) });
   } else if (d.cpElige) {
     const [inp, uid] = d.cpElige.split('|');
-    if (inp === 'cpStaffB') { await C.F.updateDoc(C.F.doc(C.db, 'torneos', VISTA), { staff: [...t.staff, uid] }); C.aviso(nombreDe(uid) + ' ahora es staff'); }
-    else { await C.F.updateDoc(C.F.doc(C.db, 'torneos', VISTA), { invitados: [...t.invitados, uid] }); C.aviso('Invitación enviada a ' + nombreDe(uid)); }
+    if (inp === 'cpStaffB') { await C.F.updateDoc(C.F.doc(C.db, 'torneos', VISTA), { staff: [...t.staff, uid] }); C.aviso(NC(nombreDe(uid)) + ' ahora es staff'); }
+    else { await C.F.updateDoc(C.F.doc(C.db, 'torneos', VISTA), { invitados: [...t.invitados, uid] }); C.aviso('Invitación enviada a ' + NC(nombreDe(uid))); }
   } else if (d.cpGana) {
     const [lid, r, i, k] = d.cpGana.split('|'); await marcaGanador(lid, +r, +i, k);
   } else if (d.cpBorrallave) {
@@ -493,8 +494,8 @@ function eventos() {
   const yo = yoUid(); if (!yo) return [];
   const ev = [];
   TORNEOS.forEach(t => {
-    if (t.invitados.includes(yo)) ev.push({ id: 'ti:' + t.id, tipo: 'torneo', torneo: t.id, uid: t.uid, t: t.t, html: `<b>${h(nombreDe(t.uid))}</b> te invitó al torneo «${h(t.nombre)}»` });
-    if (t.staff.includes(yo)) ev.push({ id: 'ts:' + t.id, tipo: 'torneo', torneo: t.id, uid: t.uid, t: t.t, html: `<b>${h(nombreDe(t.uid))}</b> te añadió al staff del torneo «${h(t.nombre)}»` });
+    if (t.invitados.includes(yo)) ev.push({ id: 'ti:' + t.id, tipo: 'torneo', torneo: t.id, uid: t.uid, t: t.t, html: `<b>${h(NC(nombreDe(t.uid)))}</b> te invitó al torneo «${h(t.nombre)}»` });
+    if (t.staff.includes(yo)) ev.push({ id: 'ts:' + t.id, tipo: 'torneo', torneo: t.id, uid: t.uid, t: t.t, html: `<b>${h(NC(nombreDe(t.uid)))}</b> te añadió al staff del torneo «${h(t.nombre)}»` });
   });
   return ev;
 }
