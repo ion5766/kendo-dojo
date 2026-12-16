@@ -120,7 +120,10 @@
     }
   }
 
-  ultima = 0; revisa();   // huella de la versión que se acaba de cargar
+  /* Huella de la versión que se acaba de cargar. Se toma unos segundos después de abrir la página,
+     para no gastar la conexión del celular mientras la app todavía está cargando. */
+  function primera() { setTimeout(function () { ultima = 0; revisa(); }, 8000); }
+  if (document.readyState === 'complete') primera(); else addEventListener('load', primera);
   if (previo && previo.h) setTimeout(function () {
     huellas().then(function (h) { if (h && h !== previo.h) { revisa = function () {}; } });
   }, 5000);
