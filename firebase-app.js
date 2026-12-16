@@ -29,6 +29,11 @@ const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', '
 const ANIOS = Array.from({ length: new Date().getFullYear() - 1949 }, (_, i) => String(new Date().getFullYear() - i));
 /* Sugerencia: hasta 2º kyu suele examinar el dojo; desde 1º kyu, la federación */
 const SHO = 'Shoshinsha';
+/* ---------- examen de grado ---------- */
+const hoyISO = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const fechaEx = f => { const [a, m, d] = String(f).split('-').map(Number); return new Date(a, m - 1, d).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' }); };
+const examenDe = y => { const e = y && y.examen; return e && GRADOS.includes(e.grado) && /^\d{4}-\d{2}-\d{2}$/.test(e.fecha || '') ? e : null; };
+const diasA = f => { const [a, m, d] = f.split('-').map(Number), h = new Date(); return Math.round((new Date(a, m - 1, d) - new Date(h.getFullYear(), h.getMonth(), h.getDate())) / 864e5); };
 /* Dojos aprobados para el selector del perfil */
 const dojosAprobados = () => DOJOS.filter(d => !d.pendiente).map(d => ({ id: d.id, nombre: d.nombre, pais: d.pais }));
 let SEL_DOJO = null;
@@ -90,6 +95,20 @@ css.textContent = `
 .lista .item.r-fed::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(180deg,var(--f1) 0 33.33%,var(--f2) 33.33% 66.66%,var(--f3) 66.66%)}
 .lista .item.r-fed .av{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--fp)!important}
 .lista .item.r-sen .av{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--sumi)!important}
+/* Examen de grado: tarjeta en el perfil y perfil resaltado */
+.ex-card{display:flex;gap:12px;align-items:center;margin:6px 0 10px!important;border:2px solid #9E1B1E;border-radius:10px;padding:10px 12px;background:linear-gradient(135deg,#FFF1EE,#FFFDFB);color:var(--sumi)}
+.ex-card .ex-k{flex:none;width:44px;height:44px;border-radius:50%;background:#9E1B1E;color:#fff;display:grid;place-items:center;font:700 1.1rem "Shippori Mincho",serif}
+.ex-card .ex-tx{flex:1;min-width:0;line-height:1.35}
+.ex-card .ex-tx b{display:block;font-size:.95rem}
+.ex-card .ex-tx small{color:var(--suave);font-size:.8rem}
+.ex-card .ex-bt{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.ex-card .ex-bt button{border:1px solid #9E1B1E;background:#fff;color:#9E1B1E;border-radius:6px;padding:5px 10px;font-family:inherit;font-weight:600;font-size:.8rem;line-height:1.2;cursor:pointer}
+.ex-card .ex-bt button.rj{background:#9E1B1E;color:#fff}
+.igp.ex-on .igp-av .av{animation:exAro 2.4s ease-in-out infinite}
+@keyframes exAro{0%,100%{box-shadow:0 0 0 3px var(--papel),0 0 0 6px #9E1B1E}50%{box-shadow:0 0 0 3px var(--papel),0 0 0 10px rgba(158,27,30,.45)}}
+@media (prefers-reduced-motion:reduce){.igp.ex-on .igp-av .av{animation:none;box-shadow:0 0 0 3px var(--papel),0 0 0 6px #9E1B1E}}
+.rol-t.ex{background:#9E1B1E;color:#fff}
+.lista .item.ex-on .av{box-shadow:0 0 0 2px #fff,0 0 0 4px #9E1B1E!important}
 .nf-num{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#9E1B1E;color:#fff;font:700 .7rem/20px "Noto Sans",system-ui,sans-serif;text-align:center}
 .nf-lista{max-height:60vh;overflow:auto;margin:10px 0}
 .nf-it{display:flex;gap:10px;align-items:flex-start;width:100%;border:0;border-bottom:1px solid var(--linea);background:none;text-align:left;padding:10px 4px;cursor:pointer}
@@ -108,7 +127,10 @@ function capaAbre(html) {
   capa.hidden = false;
 }
 /* ¿Estamos dentro del navegador de otra app (Facebook, Instagram, TikTok…)? Ahí Google no deja entrar. */
-const DENTRO_DE_APP = /FBAN|FBAV|FB_IAB|Instagram|Line\/|TikTok|musical_ly|Twitter|Snapchat|; wv\)/i.test(navigator.userAgent || '');
+/* ¿Estamos dentro de la app Suburi para Android/iPhone (hecha con Capacitor)? Ahí Google se abre con la cuenta del teléfono. */
+const ES_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const LOGIN_NATIVO = ES_APP && window.Capacitor.Plugins && window.Capacitor.Plugins.FirebaseAuthentication;
+const DENTRO_DE_APP = !ES_APP && /FBAN|FBAV|FB_IAB|Instagram|Line\/|TikTok|musical_ly|Twitter|Snapchat|; wv\)/i.test(navigator.userAgent || '');
 function capaCierra() { if (capa) capa.hidden = true; }
 function muestraError(t) { capaAbre(`<p class="fb-err">${h(t)}</p>`); }
 
@@ -183,7 +205,13 @@ async function iniciar() {
     const datos = () => [e$('#fbMail').value.trim(), e$('#fbPass').value];
     /* Primero con ventana; si el navegador la bloquea (Brave, modo privado…), se entra redirigiendo la página */
     const POR_REDIRECCION = ['auth/popup-blocked', 'auth/web-storage-unsupported', 'auth/internal-error', 'auth/network-request-failed', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'];
-    e$('#fbGoogle').onclick = () => A.signInWithPopup(auth, new A.GoogleAuthProvider()).catch(e => {
+    /* En la app: Google se abre con las cuentas del teléfono y luego se entra a Firebase con ese permiso */
+    if (LOGIN_NATIVO) e$('#fbGoogle').onclick = () => LOGIN_NATIVO.signInWithGoogle({ skipNativeAuth: true }).then(r => {
+      const tok = r && r.credential && r.credential.idToken;
+      if (!tok) throw { code: 'auth/popup-closed-by-user' };
+      return A.signInWithCredential(auth, A.GoogleAuthProvider.credential(tok));
+    }).catch(e => err$(e && e.code ? msg(e) : 'No se pudo entrar con Google' + (e && e.message ? ': ' + e.message : '.')));
+    else e$('#fbGoogle').onclick = () => A.signInWithPopup(auth, new A.GoogleAuthProvider()).catch(e => {
       if (e && POR_REDIRECCION.includes(e.code) && A.signInWithRedirect) { err$('Abriendo Google…'); A.signInWithRedirect(auth, new A.GoogleAuthProvider()).catch(x => err$(msg(x))); }
       else err$(msg(e));
     });
@@ -217,8 +245,9 @@ async function iniciar() {
       <label for="pfNom">Nombre completo (nombres y apellidos)</label><input id="pfNom" maxlength="60" autocomplete="name" placeholder="Ej.: Nayeli López Quispe" value="${h(d.nombre || (user && user.displayName) || '')}">
       <div class="fb-dos">
         <div><label for="pfPais">País</label><select id="pfPais">${op(paisesOrden(), d.pais || 'PE')}</select></div>
-        <div><label for="pfGrado">Grado</label><select id="pfGrado">${op(GRADOS.map(g => [g, g === SHO ? 'Shoshinsha (no tengo grado)' : g]), d.grado || '6º kyu')}</select></div>
+        <div><label for="pfGrado">Grado</label><select id="pfGrado"${editar ? ' disabled' : ''}>${op(GRADOS.map(g => [g, g === SHO ? 'Shoshinsha (no tengo grado)' : g]), d.grado || '6º kyu')}</select></div>
       </div>
+      ${editar ? '<p class="fb-nota">🔒 Tu grado ya no se cambia aquí. Sube de grado con «Voy a dar examen» en tu perfil: cuando apruebes, envías la foto del certificado y un moderador lo valida.</p>' : ''}
       <label>Dojo</label><div id="pfDojoW"></div>
       <p class="fb-nota" id="pfShoN">Shoshinsha es para quienes aún no tienen grado. En Kendokas se ordenan por quién empezó kendo hace más tiempo.</p>
       <div id="pfGradoW"><label for="pfPor">¿Quién te otorgó el grado?</label><select id="pfPor">${op([['dojo', 'Mi dojo (examen interno)'], ['federacion', 'La federación']], d.gradoPorTipo || porDefecto(d.grado || '6º kyu'))}</select>
@@ -270,7 +299,7 @@ async function iniciar() {
       if (e$('#pfDesdeM').value && !e$('#pfDesde').value) { e$('#pfErr').textContent = 'Elige también el año en que empezaste kendo.'; return; }
       if (!sho && !!e$('#pfGDm').value !== !!e$('#pfGDa').value) { e$('#pfErr').textContent = 'Elige el mes y el año en que obtuviste tu grado (si no recuerdas el mes, uno aproximado).'; return; }
       const campos = {
-        nombre, pais: e$('#pfPais').value, grado: e$('#pfGrado').value, ...selDojo.leer(),
+        nombre, pais: e$('#pfPais').value, ...(editar ? {} : { grado: e$('#pfGrado').value }), ...selDojo.leer(),
         gradoDesde: !sho && e$('#pfGDa').value && e$('#pfGDm').value ? e$('#pfGDa').value + '-' + e$('#pfGDm').value : '', desde: e$('#pfDesde').value ? e$('#pfDesde').value + (e$('#pfDesdeM').value ? '-' + e$('#pfDesdeM').value : '') : '',
         edad, kamae: e$('#pfKamae').value,
         gradoPorTipo: sho ? '' : e$('#pfPor').value,
@@ -320,7 +349,7 @@ async function iniciar() {
       grado: d.grado || '6º kyu', gradoDesde: d.gradoDesde || '', desde: d.desde || '',
       edad: Number(d.edad) || 0, pts: Number(d.pts) || 0, combates: Number(d.combates) || 0, logros: d.logros || [],
       gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', foto: d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || '',
-      sigue: Array.isArray(d.sigue) ? d.sigue : []
+      sigue: Array.isArray(d.sigue) ? d.sigue : [], examen: d.examen || null
     });
     USERS[UID] = YO;
     if (YO.foto) FOTO_AV[YO.nombre] = YO.foto; else delete FOTO_AV[YO.nombre];
@@ -564,6 +593,7 @@ async function iniciar() {
       const ahora = new Map(MIS_SOL.map(x => [x.id, x.estado]));
       if (estadoSol) MIS_SOL.forEach(x => {
         if (estadoSol.get(x.id) !== 'pendiente') return;
+        if (x.tipo === 'grado') { aviso(x.estado === 'aprobada' ? '¡Felicidades! Tu certificado fue validado: ahora eres ' + x.objetivo + '.' : 'No se pudo validar tu certificado. Revisa tu perfil para enviarlo de nuevo.'); return; }
         if (x.estado === 'aprobada') aviso(x.tipo === 'dojo' ? '¡Ya puedes administrar el dojo ' + (x.objetivoNombre || '') + '!' : '¡Tu perfil fue verificado! Ya tienes el control de tu cuenta.');
         if (x.estado === 'rechazada') aviso('Tu solicitud no fue aprobada. Un moderador puede contactarte.');
       });
@@ -606,10 +636,19 @@ async function iniciar() {
       const uid = y.uid || (y.id === 'yo' ? UID : y.id), b = [];
       dojosSensei(uid).forEach(d => b.push(`<span class="rol-b sen">先生 Sensei · ${h(d.nombre)}</span>`));
       if (y.rolFed) b.push(`<span class="rol-b fed" style="--fp:${colorPrincipal(y.rolFed)}">${bandera(y.rolFed)}Federación · ${h(fedNombre(y.rolFed))}</span>`);
-      return (b.length ? `<p class="rol-l">${b.join('')}</p>` : '') + (y.kamae ? `<p>Kamae: <b>${h(y.kamae)}</b></p>` : '');
+      return tarjetaExamen(y) + (b.length ? `<p class="rol-l">${b.join('')}</p>` : '') + (y.kamae ? `<p>Kamae: <b>${h(y.kamae)}</b></p>` : '');
     },
     /* estilo del perfil y de la tarjeta en Kendokas: sensei destacado; federación aún más, con los colores de su país */
     estiloRol(y) {
+      const r = estiloBase(y), e = examenDe(y);
+      if (e && e.estado !== 'rechazado' && (e.estado || diasA(e.fecha) >= -30)) { r.c += ' ex-on'; r.t += `<span class="rol-t ex" title="Examen de ${h(e.grado)}">Examen ${h(e.grado)}</span>`; }
+      return r;
+    },
+    /* botón en mi propio perfil */
+    accPropio() { return UID ? (examenDe(YO) ? '' : '<button type="button" class="btn claro" data-ex-editar>📝 Voy a dar examen</button>') + '<button type="button" class="btn claro" data-rol-pedir>Solicitar rol</button>' : ''; },
+    misDojosSensei: () => dojosSensei(UID), miFed: () => YO.rolFed || '', fedNombre
+  });
+  function estiloBase(y) {
       const uid = y.uid || (y.id === 'yo' ? UID : y.id);
       if (y.rolFed) {
         const c = COLORES_PAIS[y.rolFed] || ['#1E1F24', '#8A7A5C', '#1E1F24'], p = colorPrincipal(y.rolFed);
@@ -617,11 +656,98 @@ async function iniciar() {
       }
       if (dojosSensei(uid).length) return { c: ' r-sen', s: '', t: '<span class="rol-t sen">Sensei</span>' };
       return { c: '', s: '', t: '' };
-    },
-    /* botón en mi propio perfil */
-    accPropio() { return UID ? '<button type="button" class="btn claro" data-rol-pedir>Solicitar rol</button>' : ''; },
-    misDojosSensei: () => dojosSensei(UID), miFed: () => YO.rolFed || '', fedNombre
-  });
+  }
+
+  /* ---------- examen de grado ----------
+     El kendoka anuncia su examen (grado y fecha) y su perfil se resalta. Pasada la fecha le preguntamos si aprobó;
+     si aprobó, sube la foto del certificado y un moderador la valida: solo entonces cambia su grado. */
+  function tarjetaExamen(y) {
+    const e = examenDe(y); if (!e) return '';
+    const propio = y.id === 'yo', n = diasA(e.fecha), g = h(e.grado), f = fechaEx(e.fecha);
+    if (!propio && (e.estado === 'rechazado' || (!e.estado && n < -30))) return '';
+    let t, sub, bt = '';
+    if (e.estado === 'revision') { t = propio ? `Aprobaste el examen de ${g}` : `Dio examen de ${g}`; sub = propio ? 'Tu certificado está en revisión por los moderadores.' : 'Resultado en revisión por los moderadores'; }
+    else if (e.estado === 'rechazado' && propio) { t = `Examen de ${g}`; sub = 'No se pudo validar tu certificado. Envía una foto clara y completa.'; bt = '<button type="button" class="rj" data-ex-resultado>Enviar otra vez</button><button type="button" data-ex-editar>Cambiar</button>'; }
+    else if (n > 0) { t = `${propio ? 'Darás' : 'Dará'} examen de ${g}`; sub = `${f} · ${n === 1 ? 'mañana' : 'faltan ' + n + ' días'}${propio ? '' : ' · ¡Ánimo!'}`; if (propio) bt = '<button type="button" data-ex-editar>Cambiar</button>'; }
+    else if (n === 0) { t = `¡Hoy ${propio ? 'das' : 'da'} examen de ${g}!`; sub = propio ? 'Mucha suerte. Cuando sepas el resultado, cuéntanos.' : '¡Mucha suerte!'; if (propio) bt = '<button type="button" class="rj" data-ex-resultado>Ya tengo el resultado</button>'; }
+    else { t = `${propio ? 'Diste' : 'Dio'} examen de ${g}`; sub = `${f} · ${propio ? '¿Cómo te fue?' : 'esperando el resultado'}`; if (propio) bt = '<button type="button" class="rj" data-ex-resultado>Contar el resultado</button><button type="button" data-ex-editar>Cambió la fecha</button>'; }
+    return `<div class="ex-card"><span class="ex-k" aria-hidden="true">試</span><div class="ex-tx"><b>${t}</b><small>${sub}</small>${bt ? `<div class="ex-bt">${bt}</div>` : ''}</div></div>`;
+  }
+  function formExamen() {
+    const e = examenDe(YO), i = GRADOS.indexOf(YO.grado), sig = GRADOS.slice(Math.max(1, i + 1));
+    if (!sig.length) { aviso('Ya tienes el grado más alto.'); return; }
+    capaAbre(`
+      <p><b>${e ? 'Cambiar mi examen de grado' : 'Voy a dar examen de grado'}</b></p>
+      <p class="fb-nota">Tu perfil se resaltará para que la comunidad te dé ánimo. Después de la fecha te preguntaremos si aprobaste.</p>
+      <label for="exG">¿A qué grado?</label><select id="exG">${sig.map(g => `<option ${e && e.grado === g ? 'selected' : ''}>${h(g)}</option>`).join('')}</select>
+      <label for="exF">Fecha del examen</label><input id="exF" type="date" min="${hoyISO()}" value="${e && e.fecha >= hoyISO() ? h(e.fecha) : ''}">
+      <button type="button" class="btn rojo" id="exOk">Guardar</button>
+      ${e ? '<button type="button" class="btn claro" id="exQuita">Ya no daré este examen</button>' : ''}
+      <button type="button" class="btn claro" id="exNo">Cancelar</button>
+      <p class="fb-err" id="exErr" role="alert"></p>`);
+    e$('#exNo').onclick = capaCierra;
+    if (e$('#exQuita')) e$('#exQuita').onclick = async () => {
+      try { await updateDoc(doc(db, 'usuarios', UID), { examen: deleteField() }); capaCierra(); aviso('Examen quitado de tu perfil'); } catch (x) { e$('#exErr').textContent = msg(x); }
+    };
+    e$('#exOk').onclick = async () => {
+      const grado = e$('#exG').value, fecha = e$('#exF').value;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) { e$('#exErr').textContent = 'Elige la fecha del examen.'; return; }
+      if (fecha < hoyISO()) { e$('#exErr').textContent = 'La fecha ya pasó. Elige hoy o una fecha futura.'; return; }
+      if (diasA(fecha) > 730) { e$('#exErr').textContent = 'Elige una fecha dentro de los próximos 2 años.'; return; }
+      e$('#exOk').disabled = true;
+      try { await updateDoc(doc(db, 'usuarios', UID), { examen: { grado, fecha, estado: '' } }); capaCierra(); aviso('¡Listo! Tu perfil muestra tu examen de ' + grado); exPreguntado = false; }
+      catch (x) { e$('#exErr').textContent = msg(x); e$('#exOk').disabled = false; }
+    };
+  }
+  let exPreguntado = false;
+  function formResultado() {
+    const e = examenDe(YO); if (!e) return; exPreguntado = true;
+    capaAbre(`
+      <p><b>¿Cómo te fue en tu examen de ${h(e.grado)}?</b></p>
+      <p class="fb-nota">Examen del ${h(fechaEx(e.fecha))}.</p>
+      ${e.estado === 'rechazado' ? '<p class="fb-err">El moderador no pudo validar la foto anterior. Envía una foto clara donde se lea tu nombre, el grado y la fecha.</p>' : ''}
+      <div id="exPaso1">
+        <button type="button" class="btn rojo" id="exSi">¡Aprobé! 🎉</button>
+        <button type="button" class="btn claro" id="exNoAp">No aprobé esta vez</button>
+        <button type="button" class="btn claro" id="exFecha">Aún no lo doy / cambió la fecha</button>
+        <button type="button" class="fb-lnk" id="exLuego">Preguntar más tarde</button>
+      </div>
+      <div id="exPaso2" hidden>
+        <label for="exCert">Foto de tu certificado o diploma de ${h(e.grado)}</label><input id="exCert" type="file" accept="image/*" style="padding-top:10px">
+        <label for="exMsg">Mensaje para el moderador (opcional)</label><input id="exMsg" maxlength="300" placeholder="Ej.: examen de la FDNKP en Lima">
+        <p class="fb-nota">🔒 La foto solo la ven los moderadores para validar tu grado y se borra en cuanto lo revisan. Cuando la validen, tu perfil pasará a ${h(e.grado)}.</p>
+        <button type="button" class="btn rojo" id="exEnviar">Enviar certificado</button><button type="button" class="btn claro" id="exAtras">Atrás</button>
+      </div>
+      <p class="fb-err" id="exErr" role="alert"></p>`);
+    const err = t => { e$('#exErr').textContent = t; };
+    e$('#exLuego').onclick = capaCierra;
+    e$('#exFecha').onclick = formExamen;
+    e$('#exSi').onclick = () => { e$('#exPaso1').hidden = true; e$('#exPaso2').hidden = false; };
+    e$('#exAtras').onclick = () => { e$('#exPaso1').hidden = false; e$('#exPaso2').hidden = true; };
+    e$('#exNoAp').onclick = async () => {
+      try { await updateDoc(doc(db, 'usuarios', UID), { examen: deleteField() }); capaCierra(); aviso('¡Ánimo! Cada examen te hace más fuerte. La próxima será.'); } catch (x) { err(msg(x)); }
+    };
+    e$('#exEnviar').onclick = async () => {
+      const f = e$('#exCert').files[0]; if (!f) return err('Adjunta la foto de tu certificado.');
+      e$('#exEnviar').disabled = true;
+      try {
+        const u = URL.createObjectURL(f); let foto;
+        try { foto = await comprime(u, 1400, 0.8); } finally { URL.revokeObjectURL(u); }
+        if (foto.length > 850000) foto = await comprime(foto, 1000, 0.6);
+        await addDoc(collection(db, 'solicitudes'), { tipo: 'grado', objetivo: e.grado, objetivoNombre: e.grado + ' · examen del ' + fechaEx(e.fecha), fecha: e.fecha,
+          gradoAntes: YO.grado, uid: UID, cuentaNombre: YO.nombre, nombreCompleto: YO.nombre, celular: '', correo: (auth.currentUser && auth.currentUser.email) || '',
+          mensaje: e$('#exMsg').value.trim().slice(0, 300), docFoto: foto, estado: 'pendiente', creado: serverTimestamp() });
+        await updateDoc(doc(db, 'usuarios', UID), { examen: { grado: e.grado, fecha: e.fecha, estado: 'revision' } });
+        capaCierra(); aviso('¡Felicidades! Enviamos tu certificado. Un moderador lo validará pronto.');
+      } catch (x) { e$('#exEnviar').disabled = false; err(msg(x)); }
+    };
+  }
+  /* Pasado el día del examen, preguntamos una vez por sesión */
+  function revisaExamen() {
+    const e = examenDe(YO); if (!e || exPreguntado || e.estado === 'revision' || e.estado === 'rechazado' || diasA(e.fecha) >= 0) return;
+    if (capa && !capa.hidden) return;
+    exPreguntado = true; setTimeout(() => { if (!capa || capa.hidden) formResultado(); }, 1200);
+  }
   function formPedirRol() {
     const dj = DOJOS.filter(d => !d.pendiente).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     const pend = MIS_SOL.filter(x => x.estado === 'pendiente' && (x.tipo === 'dojo' || x.tipo === 'fed'));
@@ -726,10 +852,12 @@ async function iniciar() {
   }
 
   document.addEventListener('click', ev => {
-    const t = ev.target.closest && ev.target.closest('[data-dj-reclamar],[data-dj-editar],[data-pf-reclamar],[data-rol-pedir]');
+    const t = ev.target.closest && ev.target.closest('[data-dj-reclamar],[data-dj-editar],[data-pf-reclamar],[data-rol-pedir],[data-ex-editar],[data-ex-resultado]');
     if (!t || !UID) return;
     ev.stopPropagation(); ev.preventDefault();
     if (t.dataset.rolPedir !== undefined) { formPedirRol(); return; }
+    if (t.dataset.exEditar !== undefined) { formExamen(); return; }
+    if (t.dataset.exResultado !== undefined) { formResultado(); return; }
     if (t.dataset.pfReclamar) { const y = USERS[t.dataset.pfReclamar]; if (y) formSolicitud('perfil', y.id, y.nombre); return; }
     const d = DOJOS.find(x => x.id === (t.dataset.djReclamar || t.dataset.djEditar)); if (!d) return;
     e$('#mDojo').hidden = true;
@@ -802,13 +930,13 @@ async function iniciar() {
         const j = { id: s.id, uid: s.id, nombre: nombreBonito(d.nombre) || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '', grado: d.grado || '6º kyu',
           gradoDesde: d.gradoDesde || '', desde: d.desde || '', edad: Number(d.edad) || 0, pts: Number(d.pts) || 0,
           combates: Number(d.combates) || 0, logros: d.logros || [],
-          gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', reclamado: d.reclamado !== false, foto: d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || '', sigue: Array.isArray(d.sigue) ? d.sigue : [] };
+          gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', reclamado: d.reclamado !== false, foto: d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || '', sigue: Array.isArray(d.sigue) ? d.sigue : [], examen: d.examen || null };
         USERS[s.id] = j; otros.push(j);
       });
       JUGADORES.splice(0, JUGADORES.length, ...otros, YO);
       Object.keys(FOTO_AV).forEach(k => delete FOTO_AV[k]);
       [...otros, YO].forEach(j => { if (j.foto) FOTO_AV[j.nombre] = j.foto; });
-      armaPosts(); armaDojos(); armaTemas(); armaArts(); repinta();
+      armaPosts(); armaDojos(); armaTemas(); armaArts(); repinta(); revisaExamen();
       if (primeraVez) {
         primeraVez = false;
         const m = /#perfil=([^&]+)/.exec(location.hash);
@@ -895,16 +1023,16 @@ async function iniciar() {
     const caja = document.createElement('div'); caja.className = 'fb-cuenta';
     caja.innerHTML = `<div class="lb">Cuenta</div><p class="meta" id="fbQuien"></p><button type="button" class="btn claro" id="fbSalir" style="margin-top:8px">Cerrar sesión</button>`;
     acc.parentNode.insertBefore(caja, acc);
-    e$('#fbSalir').onclick = () => { e$('#mAj').hidden = true; A.signOut(auth); };
+    e$('#fbSalir').onclick = () => { e$('#mAj').hidden = true; A.signOut(auth); if (LOGIN_NATIVO) LOGIN_NATIVO.signOut().catch(() => {}); };
   }
 
   /* ---------- estado de la sesión ---------- */
   /* Vuelta de Google tras entrar «redirigiendo» (cuando el navegador bloquea la ventana) */
-  if (A.getRedirectResult) A.getRedirectResult(auth).catch(e => { if (e && e.code !== 'auth/no-auth-event') pantallaAcceso(msg(e)); });
+  if (A.getRedirectResult && !ES_APP) A.getRedirectResult(auth).catch(e => { if (e && e.code !== 'auth/no-auth-event') pantallaAcceso(msg(e)); });
   A.onAuthStateChanged(auth, async user => {
     parar.forEach(f => f()); parar = [];
     if (!user) {
-      UID = null; USERS = {}; RAW_POSTS = []; primeraVez = true; VISTO = null; EVENTOS = []; cargandoVisto = false; DOJOS_OK = []; DOJOS_MIOS = []; MIS_SOL = []; estadoSol = null; estadoMios = null; DOJOS.splice(0, DOJOS.length); nfBotones.forEach(b => { b.querySelector('.nf-num').hidden = true; });
+      UID = null; exPreguntado = false; USERS = {}; RAW_POSTS = []; primeraVez = true; VISTO = null; EVENTOS = []; cargandoVisto = false; DOJOS_OK = []; DOJOS_MIOS = []; MIS_SOL = []; estadoSol = null; estadoMios = null; DOJOS.splice(0, DOJOS.length); nfBotones.forEach(b => { b.querySelector('.nf-num').hidden = true; });
       POSTS.splice(0, POSTS.length); JUGADORES.splice(0, JUGADORES.length, YO);
       if (window.KB && window.KB.salirSocial) window.KB.salirSocial();
       pantallaAcceso(); return;
