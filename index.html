@@ -1092,6 +1092,31 @@ img,video,canvas,iframe{max-width:100%}
 </style>
 </head>
 <body>
+<!-- Pantalla de arranque: tapa la página hasta que la app conectada a Firebase está lista,
+     para que nunca se vean los datos de ejemplo que trae el HTML. -->
+<div id="arranque" role="status" style="position:fixed;top:0;right:0;bottom:0;left:0;z-index:9998;background:#F6F5F2;color:#1E1F24;display:flex;align-items:center;justify-content:center;padding:20px;font:17px/1.5 system-ui,Arial,sans-serif;text-align:center">
+  <div style="max-width:420px">
+    <div style="display:inline-block;width:56px;height:56px;line-height:56px;border-radius:10px;background:#9E1B1E;color:#fff;font-size:30px" aria-hidden="true">&#21091;</div>
+    <h2 style="margin:12px 0 4px;font-size:1.4rem">Suburi</h2>
+    <p id="arrTxt" style="margin:0;color:#5E6272">Cargando&hellip;</p>
+    <div id="arrAyuda" hidden style="margin-top:14px">
+      <p style="margin:0 0 12px">La p&aacute;gina est&aacute; tardando en cargar. Toca <b>Reintentar</b>.</p>
+      <button type="button" onclick="location.reload()" style="padding:10px 20px;font:inherit;border:0;border-radius:6px;background:#9E1B1E;color:#fff;cursor:pointer">Reintentar</button>
+      <p style="margin:14px 0 0;color:#5E6272;font-size:.85rem">Si sigue igual, apaga el WiFi (o activa y desactiva el modo avi&oacute;n) unos segundos y vuelve a abrir la p&aacute;gina.</p>
+    </div>
+  </div>
+</div>
+<script>
+/* Quita la pantalla de arranque en cuanto la app cargó (firebase-app.js pone KENDO_OK y abre su propia pantalla). */
+(function(){
+  var t=setInterval(function(){
+    var c=document.getElementById('arranque');
+    if(!c){ clearInterval(t); return; }
+    if(window.KENDO_OK||window.KENDO_VIEJO){ clearInterval(t); c.parentNode.removeChild(c); }
+  },150);
+  setTimeout(function(){ var a=document.getElementById('arrAyuda'); if(a&&!window.KENDO_OK) a.hidden=false; },12000);
+})();
+</script>
 <div class="app">
   <header>
     <div class="sello" aria-hidden="true">剣</div>
@@ -2514,6 +2539,7 @@ if(/#perfil=/.test(location.hash)){const id=location.hash.split('=')[1];if(perso
   if(window.KENDO_VIEJO){ pagina(); return; }
   setTimeout(function(){
     if(window.KENDO_OK||window.KENDO_ERR) return;
+    if(document.getElementById('arranque')) return; /* la pantalla de arranque ya muestra «Reintentar» */
     var d=document.createElement('div');
     d.setAttribute('role','alert');
     d.style.cssText='position:fixed;left:10px;right:10px;top:10px;z-index:99999;background:#fff;color:#14161C;border:2px solid #9A2A24;border-radius:8px;padding:14px;font:16px/1.4 Arial,sans-serif';
