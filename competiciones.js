@@ -21,12 +21,31 @@ const sinTildes = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').
 const paisN = p => (typeof PAISES !== 'undefined' && PAISES[p]) || p || '';
 const MES = ['ene.', 'feb.', 'mar.', 'abr.', 'may.', 'jun.', 'jul.', 'ago.', 'sep.', 'oct.', 'nov.', 'dic.'];
 const fechaTxt = f => { const [a, m, d] = String(f || '').split('-').map(Number); return a && m && d ? d + ' ' + MES[m - 1] + ' ' + a : 'Fecha por definir'; };
+const horasTxt = t => [t.horaIngreso ? 'Ingreso ' + t.horaIngreso : '', t.horaFin ? 'fin aprox. ' + t.horaFin : ''].filter(Boolean).join(' · ');
 const valorGrado = g => (typeof gv === 'function' ? gv(g || '') : 0);
 const yoUid = () => C && C.uid();
 const persona = uid => (typeof JUGADORES !== 'undefined' ? JUGADORES.find(j => j.uid === uid || (uid === yoUid() && j.id === 'yo')) : null);
 const nombreDe = uid => { const p = persona(uid); return p ? p.nombre : 'Kendoka'; };
 const dojoDe = t => t && t.dojoId && typeof DOJOS !== 'undefined' ? DOJOS.find(d => String(d.id) === String(t.dojoId)) : null;
 const logoDojo = (d, n) => `<span class="cp-dl">${d && d.logo ? `<img src="${d.logo}" alt="">` : '道'}</span>`;
+const NIVELES = ['Campeonato nacional', 'Campeonato regional', 'Selectivo', 'Torneo abierto', 'Otro'];
+const fedN = c => (c && window.KB && window.KB.fedNombre ? window.KB.fedNombre(c) : c || '');
+/* Opciones de «¿Quién lo organiza?»: a título personal, los dojos donde soy sensei y mi federación */
+function opcionesOrganiza(t) {
+  const mis = window.KB && window.KB.misDojosSensei ? window.KB.misDojosSensei() : [], fed = window.KB && window.KB.miFed ? window.KB.miFed() : '';
+  const sel = t ? (t.fed ? 'f:' + t.fed : t.dojoId ? 'd:' + t.dojoId : '') : '';
+  const op = [['', 'Yo, a título personal']];
+  mis.forEach(d => op.push(['d:' + d.id, 'Mi dojo: ' + d.nombre]));
+  if (fed) op.push(['f:' + fed, 'Federación: ' + fedN(fed)]);
+  /* al editar, se conserva el organizador actual aunque quien edite no tenga ese rol */
+  if (sel && !op.some(o => o[0] === sel)) op.push([sel, t.fed ? 'Federación: ' + fedN(t.fed) : 'Dojo: ' + t.dojoNombre]);
+  return op.map(([v, n]) => `<option value="${h(v)}" ${v === sel ? 'selected' : ''}>${h(n)}</option>`).join('');
+}
+function leeOrganiza(v, nivel) {
+  if (v.startsWith('d:')) { const id = v.slice(2), dj = typeof DOJOS !== 'undefined' ? DOJOS.find(x => String(x.id) === id) : null; return { dojoId: id, dojoNombre: dj ? dj.nombre : '', fed: '', nivel: '' }; }
+  if (v.startsWith('f:')) return { dojoId: '', dojoNombre: '', fed: v.slice(2), nivel: nivel || 'Otro' };
+  return { dojoId: '', dojoNombre: '', fed: '', nivel: '' };
+}
 const esStaff = t => !!t && (t.uid === yoUid() || t.staff.includes(yoUid()));
 const ESTADOS = { inscripciones: 'Inscripciones abiertas', cerrado: 'Inscripciones cerradas', terminado: 'Terminado' };
 const mezcla = l => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -111,6 +130,7 @@ button.cp-c:hover{background:var(--hover,#EFEDE8)}
 .cp-mini button{border:0;background:none;padding:0;color:var(--sumi);text-decoration:underline;font-family:inherit;font-weight:600;font-size:.82rem;cursor:pointer}
 .cp-err{color:var(--rojo);font-weight:600;min-height:1.2em;margin-top:10px;font-size:.9rem}
 .cp-inv{border-left:3px solid var(--rojo)}
+.cp-horas{margin:6px 0 0;font-size:.92rem}
 .cp-org{display:flex;align-items:center;gap:12px;margin:8px 0 2px}
 .cp-org>span{display:flex;flex-direction:column;line-height:1.3;min-width:0}
 .cp-org b{font-size:1rem}
@@ -209,7 +229,7 @@ async function marcaGanador(lid, r, i, lado) {
 
 /* ---------- pintar ---------- */
 function etiquetas(t) {
-  return `<div class="cp-tags"><span class="cat">${t.insc === 'abierto' ? 'Inscripción abierta' : 'Por invitación'}</span><span class="cat">${t.modo === 'equipos' ? 'Equipos de ' + t.porEquipo : 'Individual'}</span><span class="cat${t.estado === 'inscripciones' ? ' on' : ''}">${ESTADOS[t.estado] || ''}</span>${esStaff(t) ? '<span class="cat">Eres staff</span>' : ''}</div>`;
+  return `<div class="cp-tags">${t.fed ? '<span class="cat on">Federado</span>' : ''}<span class="cat">${t.insc === 'abierto' ? 'Inscripción abierta' : 'Por invitación'}</span><span class="cat">${t.modo === 'equipos' ? 'Equipos de ' + t.porEquipo : 'Individual'}</span><span class="cat${t.estado === 'inscripciones' ? ' on' : ''}">${ESTADOS[t.estado] || ''}</span>${esStaff(t) ? '<span class="cat">Eres staff</span>' : ''}</div>`;
 }
 function invitacionesPendientes() { const yo = yoUid(); return [...TORNEOS.values()].filter(t => t.invitados.includes(yo) && t.estado !== 'terminado'); }
 
@@ -222,13 +242,13 @@ function pinta() {
   let l = [...TORNEOS.values()];
   if (TAB === 'mios') l = l.filter(t => esStaff(t) || t.inscrito);
   if (TAB === 'inv') l = inv;
-  if (q) l = l.filter(t => sinTildes(t.nombre + ' ' + t.lugar + ' ' + paisN(t.pais) + ' ' + t.dojoNombre).includes(q));
+  if (q) l = l.filter(t => sinTildes(t.nombre + ' ' + t.lugar + ' ' + paisN(t.pais) + ' ' + t.dojoNombre + ' ' + fedN(t.fed) + ' ' + t.nivel).includes(q));
   l.sort((a, b) => (a.estado === 'terminado') - (b.estado === 'terminado') || String(a.fecha).localeCompare(String(b.fecha)) || b.t - a.t);
   const foco = document.activeElement && document.activeElement.id === 'cpBus';
   R.innerHTML = `<div class="cp-top"><input class="buscar" id="cpBus" type="search" placeholder="Buscar torneo, lugar o país" aria-label="Buscar torneo" value="${h(Q)}"><button type="button" class="btn rojo" data-cp-nuevo>Crear torneo</button></div>
     <div class="chips"><button type="button" class="chip ${TAB === 'todos' ? 'on' : ''}" data-cp-tab="todos">Todos</button><button type="button" class="chip ${TAB === 'mios' ? 'on' : ''}" data-cp-tab="mios">Organizo</button><button type="button" class="chip ${TAB === 'inv' ? 'on' : ''}" data-cp-tab="inv">Invitaciones${inv.length ? `<span class="cp-num">${inv.length}</span>` : ''}</button></div>
     ${l.length ? `<div class="cp-lista">${l.map(t => { const [, m, d] = String(t.fecha || '').split('-').map(Number);
-      return `<button type="button" class="card cp-t${t.invitados.includes(yo) ? ' cp-inv' : ''}" data-cp-abrir="${t.id}"><span class="cp-f">${d ? `<b>${d}</b><span>${MES[m - 1]}</span>` : '<b>–</b><span>fecha</span>'}</span><span style="min-width:0"><b class="tt">${h(t.nombre)}</b><span class="meta">${h(fechaTxt(t.fecha))}${t.lugar ? ' · ' + h(t.lugar) : ''} · ${bandera(t.pais)}${h(paisN(t.pais))}</span>${t.dojoId ? `<span class="meta" style="display:block">Organiza ${h(dojoDe(t) ? dojoDe(t).nombre : t.dojoNombre)}</span>` : ''}${t.invitados.includes(yo) ? '<span class="meta" style="display:block;color:var(--rojo);font-weight:600">Te invitaron a este torneo</span>' : ''}${etiquetas(t)}</span></button>`; }).join('')}</div>`
+      return `<button type="button" class="card cp-t${t.invitados.includes(yo) ? ' cp-inv' : ''}" data-cp-abrir="${t.id}"><span class="cp-f">${d ? `<b>${d}</b><span>${MES[m - 1]}</span>` : '<b>–</b><span>fecha</span>'}</span><span style="min-width:0"><b class="tt">${h(t.nombre)}</b><span class="meta">${h(fechaTxt(t.fecha))}${t.lugar ? ' · ' + h(t.lugar) : ''} · ${bandera(t.pais)}${h(paisN(t.pais))}</span>${horasTxt(t) ? `<span class="meta" style="display:block">${h(horasTxt(t))}</span>` : ''}${t.fed ? `<span class="meta" style="display:block">${h(t.nivel || 'Torneo federado')} · ${h(fedN(t.fed))}</span>` : t.dojoId ? `<span class="meta" style="display:block">Organiza ${h(dojoDe(t) ? dojoDe(t).nombre : t.dojoNombre)}</span>` : ''}${t.invitados.includes(yo) ? '<span class="meta" style="display:block;color:var(--rojo);font-weight:600">Te invitaron a este torneo</span>' : ''}${etiquetas(t)}</span></button>`; }).join('')}</div>`
       : `<div class="cp-vacio">${TAB === 'inv' ? 'No tienes invitaciones pendientes.' : TAB === 'mios' ? 'Aún no organizas ningún torneo.' : q ? 'No hay torneos con esa búsqueda.' : 'Aún no hay torneos. Crea el primero con «Crear torneo».'}</div>`}`;
   if (foco) { const b = $q('#cpBus'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }
 }
@@ -259,7 +279,8 @@ function pintaDetalle(R) {
     <div class="card">
       <span class="meta">${h(fechaTxt(t.fecha))}${t.lugar ? ' · ' + h(t.lugar) : ''} · ${bandera(t.pais)}${h(paisN(t.pais))}</span>
       <h2>${h(t.nombre)}</h2>
-      ${t.dojoId ? `<div class="cp-org">${logoDojo(dojoDe(t))}<span><small class="meta">Organiza</small><b>${dojoDe(t) ? `<button type="button" class="igp-dojo cp-dlnk" data-cp-dojo="${h(t.dojoId)}">${h(dojoDe(t).nombre)}</button>` : h(t.dojoNombre)}</b><small class="meta">${dojoDe(t) ? bandera(dojoDe(t).pais) + h(paisN(dojoDe(t).pais)) + ' · ' : ''}creado por ${h(nombreDe(t.uid))}</small></span></div>` : `<span class="meta">Organiza ${h(nombreDe(t.uid))}</span>`}
+      ${horasTxt(t) ? `<p class="cp-horas"><b>Horario:</b> ${h(horasTxt(t))}</p>` : ''}
+      ${t.fed ? `<div class="cp-org"><span class="cp-dl">連</span><span><small class="meta">Organiza · ${h(t.nivel || 'Torneo federado')}</small><b>${h(fedN(t.fed))}</b><small class="meta">${bandera(t.fed)}${h(paisN(t.fed))} · creado por ${h(nombreDe(t.uid))}</small></span></div>` : ''}${!t.fed && t.dojoId ? `<div class="cp-org">${logoDojo(dojoDe(t))}<span><small class="meta">Organiza</small><b>${dojoDe(t) ? `<button type="button" class="igp-dojo cp-dlnk" data-cp-dojo="${h(t.dojoId)}">${h(dojoDe(t).nombre)}</button>` : h(t.dojoNombre)}</b><small class="meta">${dojoDe(t) ? bandera(dojoDe(t).pais) + h(paisN(dojoDe(t).pais)) + ' · ' : ''}creado por ${h(nombreDe(t.uid))}</small></span></div>` : ''}${!t.fed && !t.dojoId ? `<span class="meta">Organiza ${h(nombreDe(t.uid))}</span>` : ''}
       ${etiquetas(t)}
       ${t.desc ? `<p class="cp-desc">${h(t.desc)}</p>` : ''}
       <div class="cp-acc">${acc}</div>
@@ -318,8 +339,12 @@ function formTorneo(t) {
     <label for="cpN">Nombre del torneo</label><input id="cpN" maxlength="80" value="${h(t ? t.nombre : '')}" placeholder="Ej.: Copa de verano 2027">
     <div class="dos"><div><label for="cpF">Fecha</label><input id="cpF" type="date" value="${h(t ? t.fecha : '')}"></div>
       <div><label for="cpP">País</label><select id="cpP">${Object.keys(P).sort((a, b) => P[a].localeCompare(P[b], 'es')).map(k => `<option value="${k}" ${(t ? t.pais : (YO.pais || 'PE')) === k ? 'selected' : ''}>${h(P[k])}</option>`).join('')}</select></div></div>
-    <label for="cpO">¿Quién lo organiza?</label><select id="cpO"><option value="">Yo, a título personal</option>${(typeof DOJOS !== 'undefined' ? DOJOS : []).filter(d => !d.pendiente).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map(d => `<option value="${h(d.id)}" ${t && String(t.dojoId) === String(d.id) ? 'selected' : ''}>${h(d.nombre)} (${h(paisN(d.pais))})</option>`).join('')}</select>
-    <p class="cp-ayuda">Si lo organiza un dojo, elígelo: el torneo saldrá también en la ficha del dojo.</p>
+    <div class="dos"><div><label for="cpHI">Hora de ingreso</label><input id="cpHI" type="time" value="${h(t ? t.horaIngreso : '')}"></div>
+      <div><label for="cpHF">Hora estimada de fin</label><input id="cpHF" type="time" value="${h(t ? t.horaFin : '')}"></div></div>
+    <p class="cp-ayuda">La hora de ingreso es a la que deben llegar los participantes.</p>
+    <label for="cpO">¿Quién lo organiza?</label><select id="cpO">${opcionesOrganiza(t)}</select>
+    <p class="cp-ayuda">Solo el sensei de un dojo puede organizar a nombre de su dojo, y solo los miembros de una federación pueden crear torneos de esa federación. Pide tu rol en Mi perfil.</p>
+    <div id="cpNivW"><label for="cpNiv">Tipo de torneo federado</label><select id="cpNiv">${NIVELES.map(n => `<option ${t && t.nivel === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
     <label for="cpL">Lugar</label><input id="cpL" maxlength="120" value="${h(t ? t.lugar : '')}" placeholder="Ciudad, coliseo o dojo">
     <label for="cpD">Descripción (opcional)</label><textarea id="cpD" maxlength="1500" placeholder="Reglas, horarios, costo, qué llevar…">${h(t ? t.desc : '')}</textarea>
     <label for="cpI">Inscripción</label><select id="cpI"><option value="abierto" ${!t || t.insc === 'abierto' ? 'selected' : ''}>Abierta: cada persona pulsa «Quiero participar»</option><option value="invitacion" ${t && t.insc === 'invitacion' ? 'selected' : ''}>Por invitación: el staff invita a quien quiera</option></select>
@@ -327,14 +352,17 @@ function formTorneo(t) {
       <div id="cpKW"><label for="cpK">Integrantes por equipo</label><select id="cpK">${[2, 3, 4, 5, 6, 7].map(n => `<option ${(t ? t.porEquipo : 5) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
     <p class="cp-err" id="cpErr"></p>
     <div class="acc2"><button type="button" class="btn claro" data-cp-cerrar>Cancelar</button><button type="button" class="btn rojo" id="cpOk">${t ? 'Guardar' : 'Crear torneo'}</button></div>`);
-  const kw = H.querySelector('#cpKW'), mo = H.querySelector('#cpMo');
+  const kw = H.querySelector('#cpKW'), mo = H.querySelector('#cpMo'), org = H.querySelector('#cpO');
+  const verNiv = () => { H.querySelector('#cpNivW').hidden = !org.value.startsWith('f:'); }; org.onchange = verNiv; verNiv();
   const ver = () => { kw.style.visibility = mo.value === 'equipos' ? 'visible' : 'hidden'; }; mo.onchange = ver; ver();
   H.querySelector('#cpOk').onclick = async ev => {
     const v = id => H.querySelector(id).value.trim(), e = H.querySelector('#cpErr');
-    const d = { nombre: v('#cpN').replace(/\s+/g, ' '), fecha: v('#cpF'), pais: v('#cpP'), lugar: v('#cpL'), desc: v('#cpD'), insc: v('#cpI'), modo: v('#cpMo'), porEquipo: parseInt(v('#cpK'), 10) || 5, dojoId: v('#cpO') };
-    { const dj = d.dojoId && typeof DOJOS !== 'undefined' ? DOJOS.find(x => String(x.id) === d.dojoId) : null; d.dojoNombre = dj ? dj.nombre : ''; if (!dj) d.dojoId = ''; }
+    const d = { nombre: v('#cpN').replace(/\s+/g, ' '), fecha: v('#cpF'), pais: v('#cpP'), lugar: v('#cpL'), desc: v('#cpD'), insc: v('#cpI'), modo: v('#cpMo'), porEquipo: parseInt(v('#cpK'), 10) || 5, ...leeOrganiza(v('#cpO'), v('#cpNiv')), horaIngreso: v('#cpHI'), horaFin: v('#cpHF') };
     if (d.nombre.length < 3) { e.textContent = 'Escribe el nombre del torneo.'; return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.fecha)) { e.textContent = 'Elige la fecha del torneo.'; return; }
+    if (!/^\d{2}:\d{2}$/.test(d.horaIngreso)) { e.textContent = 'Pon la hora de ingreso de los participantes.'; return; }
+    if (d.horaFin && !/^\d{2}:\d{2}$/.test(d.horaFin)) d.horaFin = '';
+    if (d.horaFin && d.horaFin <= d.horaIngreso) { e.textContent = 'La hora de fin debe ser después de la hora de ingreso.'; return; }
     ev.target.disabled = true;
     try {
       if (t) await C.F.updateDoc(C.F.doc(C.db, 'torneos', t.id), d);
@@ -507,7 +535,7 @@ export function iniciarCompeticiones(ctx) {
     s.docs.forEach(x => {
       const d = x.data({ serverTimestamps: 'estimate' }), prev = antes.get(x.id);
       TORNEOS.set(x.id, { id: x.id, uid: d.uid, autor: d.autor || '', nombre: d.nombre || 'Torneo', fecha: d.fecha || '', lugar: d.lugar || '', pais: d.pais || 'PE', desc: d.desc || '',
-        dojoId: d.dojoId || '', dojoNombre: d.dojoNombre || '', insc: d.insc === 'invitacion' ? 'invitacion' : 'abierto', modo: d.modo === 'equipos' ? 'equipos' : 'individual', porEquipo: Number(d.porEquipo) || 5,
+        dojoId: d.dojoId || '', dojoNombre: d.dojoNombre || '', fed: d.fed || '', nivel: d.nivel || '', horaIngreso: d.horaIngreso || '', horaFin: d.horaFin || '', insc: d.insc === 'invitacion' ? 'invitacion' : 'abierto', modo: d.modo === 'equipos' ? 'equipos' : 'individual', porEquipo: Number(d.porEquipo) || 5,
         staff: Array.isArray(d.staff) ? d.staff : [], invitados: Array.isArray(d.invitados) ? d.invitados : [], estado: ESTADOS[d.estado] ? d.estado : 'inscripciones',
         t: C.msDe(d.creado), inscrito: prev ? prev.inscrito : false });
     });
@@ -531,7 +559,7 @@ export function iniciarCompeticiones(ctx) {
 function torneosDojo(d) {
   const l = [...TORNEOS.values()].filter(t => t.dojoId && String(t.dojoId) === String(d.id)).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
   if (!l.length) return '';
-  return `<div class="cp-djt"><p class="cp-djt-h">Torneos que organiza</p>${l.map(t => `<button type="button" class="cp-djt-i" data-cp-ver="${t.id}"><b>${h(t.nombre)}</b><span class="meta">${h(fechaTxt(t.fecha))}${t.lugar ? ' · ' + h(t.lugar) : ''} · ${ESTADOS[t.estado]}</span></button>`).join('')}</div>`;
+  return `<div class="cp-djt"><p class="cp-djt-h">Torneos que organiza</p>${l.map(t => `<button type="button" class="cp-djt-i" data-cp-ver="${t.id}"><b>${h(t.nombre)}</b><span class="meta">${h(fechaTxt(t.fecha))}${t.horaIngreso ? ' · ' + h(t.horaIngreso) : ''}${t.lugar ? ' · ' + h(t.lugar) : ''} · ${ESTADOS[t.estado]}</span></button>`).join('')}</div>`;
 }
 /* número de invitaciones pendientes junto a «Competiciones» en la barra */
 function marcaNav() {
