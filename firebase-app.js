@@ -130,7 +130,9 @@ const ERR = {
   'auth/internal-error': 'Hubo un problema al entrar. Si estás dentro de Facebook o Instagram, abre la página en Chrome o Safari.',
   'permission-denied': 'Firebase rechazó la operación. Revisa que hayas publicado las reglas de Firestore.'
 };
-const msg = e => ERR[e && e.code] || ('Error: ' + (e && (e.code || e.message) || 'desconocido'));
+const ES_BRAVE = !!(navigator.brave && navigator.brave.isBrave);
+const PISTA_BRAVE = ES_BRAVE ? ' Si usas Brave y sigue fallando, toca el león (escudos de Brave) junto a la dirección y desactívalos para esta página.' : '';
+const msg = e => (ERR[e && e.code] || ('Error: ' + (e && (e.code || e.message) || 'desconocido'))) + (e && !/^auth\/(invalid|wrong|user-not|weak|missing|email-already|too-many)/.test(e.code || '') ? PISTA_BRAVE : '');
 
 /* ============================================================ */
 async function iniciar() {
@@ -141,7 +143,13 @@ async function iniciar() {
     import(CDN + 'firebase-auth.js'),
     import(CDN + 'firebase-firestore.js')
   ]);
-  const app = initializeApp(firebaseConfig);
+  /* El inicio de sesión se sirve desde nuestra propia web (vercel.json reenvía /__/auth a Firebase).
+     Así Brave, Safari y otros navegadores que bloquean cookies de terceros dejan entrar con Google.
+     Si algún día usas otro dominio, añádelo a esta lista y a Google Cloud (ver GUIA.md). */
+  const DOMINIOS_PROPIOS = ['kendo-dojo-six.vercel.app'];
+  const cfg = Object.assign({}, firebaseConfig);
+  if (DOMINIOS_PROPIOS.includes(location.host)) cfg.authDomain = location.host;
+  const app = initializeApp(cfg);
   const auth = A.getAuth(app);
   const db = F.getFirestore(app);
   const { doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, orderBy, limit, onSnapshot, getDocs, deleteDoc, serverTimestamp, arrayUnion, deleteField } = F;
@@ -172,7 +180,12 @@ async function iniciar() {
       <p class="fb-err" id="fbErr" role="alert">${h(err || '')}</p>`);
     const err$ = t => { e$('#fbErr').textContent = t; };
     const datos = () => [e$('#fbMail').value.trim(), e$('#fbPass').value];
-    e$('#fbGoogle').onclick = () => A.signInWithPopup(auth, new A.GoogleAuthProvider()).catch(e => err$(msg(e)));
+    /* Primero con ventana; si el navegador la bloquea (Brave, modo privado…), se entra redirigiendo la página */
+    const POR_REDIRECCION = ['auth/popup-blocked', 'auth/web-storage-unsupported', 'auth/internal-error', 'auth/network-request-failed', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'];
+    e$('#fbGoogle').onclick = () => A.signInWithPopup(auth, new A.GoogleAuthProvider()).catch(e => {
+      if (e && POR_REDIRECCION.includes(e.code) && A.signInWithRedirect) { err$('Abriendo Google…'); A.signInWithRedirect(auth, new A.GoogleAuthProvider()).catch(x => err$(msg(x))); }
+      else err$(msg(e));
+    });
     e$('#fbEntrar').onclick = () => { const [m, p] = datos(); A.signInWithEmailAndPassword(auth, m, p).catch(e => err$(msg(e))); };
     e$('#fbCrear').onclick = () => { const [m, p] = datos(); A.createUserWithEmailAndPassword(auth, m, p).catch(e => err$(msg(e))); };
     e$('#fbPass').onkeydown = ev => { if (ev.key === 'Enter') e$('#fbEntrar').click(); };
@@ -880,6 +893,8 @@ async function iniciar() {
   }
 
   /* ---------- estado de la sesión ---------- */
+  /* Vuelta de Google tras entrar «redirigiendo» (cuando el navegador bloquea la ventana) */
+  if (A.getRedirectResult) A.getRedirectResult(auth).catch(e => { if (e && e.code !== 'auth/no-auth-event') pantallaAcceso(msg(e)); });
   A.onAuthStateChanged(auth, async user => {
     parar.forEach(f => f()); parar = [];
     if (!user) {
