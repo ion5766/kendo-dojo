@@ -166,14 +166,15 @@ export function comprimeImagen(fuente, lado = 800, calidad = 0.72, formato = 'im
 }
 
 /* ---------- Logo del dojo ---------- */
-export function crearEditorLogo(el, logoActual) {
+export function crearEditorLogo(el, logoActual, txt) {
   ponCss();
+  const T = Object.assign({ subir: 'Subir logo del dojo', ayuda: 'Se ve en la lista de dojos y en la ficha.', vacio: '道場' }, txt || {});
   let logo = logoActual || '', archivo = null, previa = '';
   const pinta = () => {
     const src = previa || logo;
-    el.innerHTML = `<div class="lg-ed"><span class="lg-prev">${src ? `<img src="${src}" alt="Logo">` : '道場'}</span>
-      <div><label class="sd-mas lg-btn">${src ? 'Cambiar logo' : 'Subir logo del dojo'}<input type="file" accept="image/*" hidden data-logo-in></label>
-      ${src ? '<button type="button" class="sd-x" data-logo-quita>Quitar logo</button>' : ''}<p class="sd-ayuda">Se ve en la lista de dojos y en la ficha.</p></div></div>`;
+    el.innerHTML = `<div class="lg-ed"><span class="lg-prev">${src ? `<img src="${src}" alt="Logo">` : T.vacio}</span>
+      <div><label class="sd-mas lg-btn">${src ? 'Cambiar logo' : T.subir}<input type="file" accept="image/*" hidden data-logo-in></label>
+      ${src ? '<button type="button" class="sd-x" data-logo-quita>Quitar logo</button>' : ''}<p class="sd-ayuda">${T.ayuda}</p></div></div>`;
   };
   el.addEventListener('change', e => { if (!e.target.matches('[data-logo-in]')) return; const f = e.target.files[0]; if (!f) return;
     if (previa) URL.revokeObjectURL(previa); archivo = f; previa = URL.createObjectURL(f); pinta(); });
@@ -254,7 +255,7 @@ function ponCss() {
 .sd-f img{width:100%;height:100%;object-fit:cover;border-radius:6px}
 .sd-f button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:#14161C;color:#fff;cursor:pointer;font-size:.7rem}
 .lg-ed{display:flex;gap:12px;align-items:center;margin:6px 0}
-.lg-prev{flex:none;width:76px;height:76px;border-radius:12px;background:#14161C;color:#8E0E18;display:grid;place-items:center;font:800 1.2rem "Shippori Mincho",serif;overflow:hidden}
+.lg-prev{flex:none;width:76px;height:76px;border-radius:8px;background:#F0EEE9;border:1px solid #E2DFD8;color:#8A877F;display:grid;place-items:center;font:700 1rem "Shippori Mincho",serif;overflow:hidden}
 .lg-prev img{width:100%;height:100%;object-fit:contain;background:#fff}
 .lg-btn{display:inline-block;width:auto;text-align:center}
 .dj-fotos{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
