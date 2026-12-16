@@ -135,6 +135,14 @@ export function leeCoordenadas(t) {
   return m ? ok(m[1], m[2]) : null;
 }
 
+/* Instagram del dojo: acepta «@usuario», «usuario» o el enlace de su perfil. Devuelve el usuario, '' si está vacío o null si no es válido. */
+export function limpiaIg(t) {
+  t = String(t || '').trim(); if (!t) return '';
+  const m = t.match(/instagram\.com\/([A-Za-z0-9._]+)/i);
+  const u = (m ? m[1] : t.replace(/^@/, '')).replace(/[/?#].*$/, '');
+  return /^[A-Za-z0-9._]{1,30}$/.test(u) && !['p', 'reel', 'reels', 'stories', 'explore', 'accounts'].includes(u.toLowerCase()) ? u : null;
+}
+
 /* Leaflet (mapa con calles) para colocar el pin a mano */
 let lfProm = null;
 export function cargaLeaflet() {
