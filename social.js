@@ -438,6 +438,7 @@ export function iniciarSocial(ctx) {
   };
   window.KB.eventosSociales = eventos;
   window.KB.salirSocial = () => { CHATS.clear(); cierra(); marcaBoton(); };
+  if (!yo()) return;   /* invitado: no tiene mensajes */
   C.parar.push(C.F.onSnapshot(C.F.query(C.F.collection(C.db, 'chats'), C.F.where('miembros', 'array-contains', yo())), s => {
     CHATS.clear();
     s.docs.forEach(d => {
