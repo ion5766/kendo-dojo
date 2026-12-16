@@ -1060,6 +1060,13 @@ img,video,canvas,iframe{max-width:100%}
   nav button{font-size:clamp(.5rem,2.55vw,.62rem);letter-spacing:-.25px;text-overflow:clip;padding-inline:0}
   nav button[data-i="2"] svg{width:44px;height:44px;padding:10px}
 }
+
+/* Foto de perfil ampliada (al tocar la foto en el perfil de otra persona) */
+.foto-gr{position:fixed;inset:0;z-index:9999;background:rgba(10,10,12,.88);display:grid;place-items:center;padding:24px;animation:fgIn .18s ease-out;cursor:zoom-out}
+.foto-gr img{max-width:min(92vw,560px);max-height:82vh;width:auto;height:auto;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.5);object-fit:contain;cursor:default}
+.foto-gr button{position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.14);color:#fff;font-size:1.6rem;line-height:1;cursor:pointer}
+.foto-gr button:hover{background:rgba(255,255,255,.25)}
+@keyframes fgIn{from{opacity:0}to{opacity:1}}
 </style>
 </head>
 <body>
@@ -2397,7 +2404,7 @@ pintaPerfil=async function(){
   col.innerHTML=`
   ${propio?'':`<button type="button" class="igp-volver" data-pf="yo">‹ Volver a mi perfil</button>`}
   <section class="igp${rolK(y).c}" style="${rolK(y).s}">
-    <div class="igp-av">${propio?`<button type="button" class="ring igp-avb" data-pf-acc="editar" title="Cambiar foto de perfil" aria-label="Cambiar foto de perfil">${av(y.nombre)}<span class="igp-cam" aria-hidden="true">📷</span></button>`:`<span class="ring">${av(y.nombre)}</span>`}</div>
+    <div class="igp-av">${propio?`<button type="button" class="ring igp-avb" data-pf-acc="editar" title="Cambiar foto de perfil" aria-label="Cambiar foto de perfil">${av(y.nombre)}<span class="igp-cam" aria-hidden="true">📷</span></button>`:FOTO_AV[y.nombre]?`<button type="button" class="ring igp-avb" data-pf-foto="${esc(FOTO_AV[y.nombre])}" aria-label="Ver foto de perfil de ${esc(nc(y.nombre))}">${av(y.nombre)}</button>`:`<span class="ring">${av(y.nombre)}</span>`}</div>
     <div class="igp-nm"><h2>${esc(nc(y.nombre))}</h2><span class="gr ${tipo(y.grado)}">${y.grado}</span></div>
     <div class="igp-acc${!propio&&y.reclamado===false?' solo':''}">${propio
       ?`<button type="button" class="btn claro" data-pf-acc="editar">Editar perfil</button><button type="button" class="btn claro" data-pf-acc="compartir">Compartir</button>${window.KB&&window.KB.accPropio?window.KB.accPropio(y):''}`
@@ -2441,6 +2448,14 @@ document.querySelectorAll('nav [data-i="4"],#sbMe').forEach(b=>b.addEventListene
 /* Abrir el perfil de otros kendokas desde la lista y el panel lateral */
 $('#rk').addEventListener('click',e=>{const it=e.target.closest('.item');if(!it)return;const n=it.querySelector('.info b').firstChild.textContent;const j=JUGADORES.find(x=>String(x.id)===it.dataset.jid)||JUGADORES.find(x=>x.nombre===n)||JUGADORES.find(x=>nc(ORI_N(x))===n);if(j)verPerfil(j.id)});
 const ORI_N=x=>x.nombre;
+/* Foto de perfil ampliada: se abre al tocar la foto de otra persona y se cierra tocando fuera, con ✕ o con Esc */
+function abreFotoGrande(src,alt){cierraFotoGrande();const d=document.createElement('div');d.className='foto-gr';d.id='fotoGr';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label',alt||'Foto de perfil');
+  d.innerHTML='<img alt=""><button type="button" aria-label="Cerrar">×</button>';d.querySelector('img').src=src;d.querySelector('img').alt=alt||'';
+  d.addEventListener('click',e=>{if(e.target.tagName!=='IMG')cierraFotoGrande()});document.body.appendChild(d);d.querySelector('button').focus()}
+function cierraFotoGrande(){const d=document.getElementById('fotoGr');if(d)d.remove()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')cierraFotoGrande()});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-pf-foto]');if(!b)return;e.preventDefault();e.stopPropagation();abreFotoGrande(b.dataset.pfFoto,b.getAttribute('aria-label'))},true);
+
 document.addEventListener('click',e=>{const r=e.target.closest('#rail .rkd[data-kd]');if(r){e.stopPropagation();verPerfil(r.dataset.kd)}},true);
 pintaPerfil();
 if(/#perfil=/.test(location.hash)){const id=location.hash.split('=')[1];if(persona(id))setTimeout(()=>verPerfil(id),50)}
