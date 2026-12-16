@@ -48,6 +48,16 @@ const yo = () => C && C.uid();
 const persona = uid => (typeof JUGADORES !== 'undefined' ? JUGADORES.find(j => j.uid === uid || (uid === yo() && j.id === 'yo')) : null);
 const nombreDe = (uid, resp) => { const p = persona(uid); return p ? p.nombre : resp || 'Kendoka'; };
 const avatar = n => (typeof av === 'function' ? av(n) : `<div class="av">${h((n || '?')[0])}</div>`);
+/* Historias de un dojo: se agrupan como «dojo:ID» y salen con el nombre y el logo del dojo */
+const dojoDe = k => (String(k).startsWith('dojo:') && typeof DOJOS !== 'undefined') ? DOJOS.find(d => String(d.id) === String(k).slice(5)) : null;
+const claveH = x => x.dojoId ? 'dojo:' + x.dojoId : x.uid;
+const corto = n => { const m = /\(([^)]{2,14})\)/.exec(n || ''); return m ? m[1] : String(n || '').split(' ')[0]; };
+function quien(k, autor) {
+  const d = dojoDe(k);
+  if (d) return { n: d.nombre, av: d.logo ? `<div class="av av-f"><img src="${d.logo}" alt=""></div>` : avatar(d.nombre), dojo: d };
+  if (String(k).startsWith('dojo:')) return { n: autor || 'Dojo', av: avatar(autor || 'Dojo'), dojo: null };
+  const n = nombreDe(k, autor); return { n, av: avatar(n), dojo: null };
+}
 const err = e => C.aviso('No se pudo: ' + (e && (e.code || e.message) || 'error'));
 const vKey = () => 'kd_hv_' + yo();
 const guardaVisto = () => { try { localStorage.setItem(vKey(), JSON.stringify([...VISTO].slice(-400))); } catch (e) {} };
@@ -154,7 +164,7 @@ function ponCss() {
 /* ---------- grupos de historias por persona ---------- */
 function grupos() {
   const por = new Map();
-  [...HIST.values()].filter(activa).sort((a, b) => a.t - b.t).forEach(x => { if (!por.has(x.uid)) por.set(x.uid, []); por.get(x.uid).push(x); });
+  [...HIST.values()].filter(activa).sort((a, b) => a.t - b.t).forEach(x => { const k = claveH(x); if (!por.has(k)) por.set(k, []); por.get(k).push(x); });
   const l = [...por.entries()].map(([uid, hs]) => ({ uid, hs, nuevo: hs.some(x => !VISTO.has(x.id)), ult: hs[hs.length - 1].t }));
   const mio = l.filter(g => g.uid === yo());
   const otros = l.filter(g => g.uid !== yo()).sort((a, b) => (b.nuevo - a.nuevo) || (b.ult - a.ult));
@@ -176,10 +186,12 @@ function pintaFila() {
     <button type="button" class="hs-av" ${mio ? `data-hs-ver="${h(yo())}" aria-label="Ver tu historia"` : 'data-hs-nueva aria-label="Añadir a tu historia"'}>${avatar(yoN)}</button>
     <button type="button" class="hs-mas" data-hs-nueva aria-label="Añadir a tu historia">+</button><span>Tu historia</span></div>`;
   html += gs.filter(g => g.uid !== yo()).map(g => {
-    const n = nombreDe(g.uid, g.hs[0].autor);
-    return `<div class="hs-it ${g.nuevo ? 'hs-nv' : 'hs-vis'}" role="listitem"><button type="button" class="hs-av" data-hs-ver="${h(g.uid)}" aria-label="Historia de ${h(NC(n))}${g.nuevo ? ' (nueva)' : ''}">${avatar(n)}</button><span>${h(n.split(' ')[0])}</span></div>`;
+    const q = quien(g.uid, g.hs[0].autor), n = q.n;
+    return `<div class="hs-it ${g.nuevo ? 'hs-nv' : 'hs-vis'}" role="listitem"><button type="button" class="hs-av" data-hs-ver="${h(g.uid)}" aria-label="Historia de ${h(q.dojo ? n : NC(n))}${g.nuevo ? ' (nueva)' : ''}">${q.av}</button><span>${h(q.dojo ? corto(n) : n.split(' ')[0])}</span></div>`;
   }).join('');
   f.innerHTML = html;
+  /* el anillo del logo en el perfil del dojo abierto */
+  if (window.KB && window.KB.anilloDojo) window.KB.anilloDojo();
 }
 
 /* ============================================================
@@ -229,6 +241,7 @@ function visor() {
     if (b.dataset.hsX !== undefined) { cierra(); return; }
     if (b.dataset.hsVistas !== undefined) { abreHoja(x); return; }
     if (b.dataset.hsHojax !== undefined) { $q('#hsHoja').hidden = true; pausa('hoja', false); return; }
+    if (b.dataset.hsPerfil !== undefined && x.dojoId) { const d = dojoDe('dojo:' + x.dojoId); cierra(); if (d && window.KB && window.KB.abrePerfilDojo) window.KB.abrePerfilDojo(d); return; }
     if (b.dataset.hsPerfil !== undefined) { const u = x.uid; cierra(); if (window.verPerfil && u !== yo()) window.verPerfil(u); else if (typeof ir === 'function') ir(3); return; }
     if (b.dataset.hsBorrar !== undefined) {
       pausa('borrar', true);
@@ -349,8 +362,8 @@ function muestra() {
   { const a = musVisor(); a.pause(); if (V.mus) { if (!a.src.endsWith(musUrl(V.mus.id))) a.src = musUrl(V.mus.id); try { a.currentTime = V.mus.ini; } catch (e) {} a.muted = MUDO; if (!x.video) V.dur = MUS_CLIP * 1000; } }
   $q('#hsHoja').hidden = true; pausa('hoja', false);
   $q('#hsBarras').innerHTML = g.hs.map((y, k) => `<i><b class="${k === V.i ? 'on' : ''}" style="width:${k < V.i ? 100 : 0}%"></b></i>`).join('');
-  const n = nombreDe(x.uid, x.autor);
-  $q('#hsQuien').innerHTML = `<button type="button" class="hs-btn" data-hs-perfil style="display:flex;align-items:center;gap:8px;padding:0">${avatar(n)}<b>${h(mia ? 'Tu historia' : NC(n))}</b></button><span class="meta">${h(C.hace(x.t))}</span><span class="esp"></span>${musDe(x.musica) ? `<span class="hs-mus-et">🎵 ${h(musDe(x.musica).t)}</span>` : ''}${x.video || musDe(x.musica) ? `<button type="button" class="hs-btn hs-son" data-hs-son></button>` : ''}<button type="button" class="hs-btn hs-x" data-hs-x aria-label="Cerrar">×</button>`;
+  const q = quien(claveH(x), x.autor), n = q.n;
+  $q('#hsQuien').innerHTML = `<button type="button" class="hs-btn" data-hs-perfil style="display:flex;align-items:center;gap:8px;padding:0">${q.av}<b>${h(x.dojoId ? n : mia ? 'Tu historia' : NC(n))}</b></button><span class="meta">${h(C.hace(x.t))}</span><span class="esp"></span>${musDe(x.musica) ? `<span class="hs-mus-et">🎵 ${h(musDe(x.musica).t)}</span>` : ''}${x.video || musDe(x.musica) ? `<button type="button" class="hs-btn hs-son" data-hs-son></button>` : ''}<button type="button" class="hs-btn hs-x" data-hs-x aria-label="Cerrar">×</button>`;
   const cont = $q('#hsCont');
   /* fundido de entrada */
   cont.classList.add('otra'); void cont.offsetWidth; cont.classList.remove('otra');
@@ -610,7 +623,7 @@ function comprimeVideo(url, info, prog) {
     v.play().catch(() => fin(null));   // se llama dentro del toque en «Compartir»
   });
 }
-function nueva() {
+function nueva(dojo) {
   let m = $q('#mHist');
   if (!m) {
     m = document.createElement('div'); m.className = 'modal hs-ed'; m.id = 'mHist'; m.hidden = true;
@@ -618,9 +631,9 @@ function nueva() {
     document.body.appendChild(m);
     m.addEventListener('click', e => { if (e.target === m && !m.dataset.subiendo) cerrarEd(m); });
   }
-  const S = { foto: '', video: null, vurl: '', poster: '', texto: '', ty: .5, fondo: 'tinta', musica: null };
+  const S = { foto: '', video: null, vurl: '', poster: '', texto: '', ty: .5, fondo: 'tinta', musica: null, dojo: dojo || null };
   m._S = S;
-  m.innerHTML = `<div class="hoja"><h3>Nueva historia</h3>
+  m.innerHTML = `<div class="hoja"><h3>${dojo ? 'Historia de ' + h(dojo.nombre) : 'Nueva historia'}</h3>
     <div class="hs-prev" id="hsPrev"></div>
     <div class="hs-bts">
       <label class="btn claro" for="hsFotoCam">📷 Foto</label><input type="file" id="hsFotoCam" accept="image/*" capture="environment" hidden>
@@ -714,7 +727,7 @@ function nueva() {
         video = await SS.getDownloadURL(r);
       }
       await C.F.addDoc(C.F.collection(C.db, 'historias'), {
-        uid: yo(), autor: ((typeof YO !== 'undefined' && YO.nombre) || '').slice(0, 80), foto: S.video ? '' : S.foto, video, vpath, texto, ...(S.video && S.poster ? { poster: S.poster } : {}),
+        uid: yo(), autor: (S.dojo ? S.dojo.nombre : ((typeof YO !== 'undefined' && YO.nombre) || '')).slice(0, 80), ...(S.dojo ? { dojoId: String(S.dojo.id) } : {}), foto: S.video ? '' : S.foto, video, vpath, texto, ...(S.video && S.poster ? { poster: S.poster } : {}),
         ty: Math.round(S.ty * 100) / 100, fondo: (S.foto || S.video) ? '' : S.fondo, ...(musDe(S.musica) ? { musica: { id: S.musica.id, ini: S.musica.ini } } : {}), creado: C.F.serverTimestamp(), expiraEn: expira()
       });
       delete m.dataset.subiendo; cerrarEd(m); C.aviso('Historia compartida');
@@ -771,6 +784,10 @@ export function iniciarHistorias(ctx) {
   window.KB.datosHistoria = hid => { const x = HIST.get(hid); return x ? { foto: x.foto || x.poster || '', video: !!x.video, texto: x.texto, color: FONDOS[x.fondo] || FONDOS.tinta } : null; };
   window.KB.colorFondo = f => FONDOS[f] || FONDOS.tinta;
   window.KB.cierraHistoria = () => { if (V) cierra(); };
+  /* historias de los dojos (las sube su sensei desde el perfil del dojo) */
+  window.KB.nuevaHistoriaDojo = d => { if (C && yo() && d) nueva(d); };
+  window.KB.historiaDojo = id => { const g = grupos().find(x => x.uid === 'dojo:' + id); return g ? (g.nuevo ? 'nueva' : 'vista') : ''; };
+  window.KB.verHistoriaDojo = id => abre('dojo:' + id);
   window.KB.abreHistoria = hid => { const x = HIST.get(hid); if (!x || !abre(x.uid, hid)) { C.aviso('Esa historia ya no está disponible'); return; } if (x.uid === yo()) abreHoja(x); };
   window.KB.historiaDe = uid => grupos().some(g => g.uid === uid);
   window.KB.verHistoria = uid => abre(uid);
@@ -789,7 +806,7 @@ export function iniciarHistorias(ctx) {
     HIST.clear();
     s.docs.forEach(d => {
       const v = d.data({ serverTimestamps: 'estimate' });
-      HIST.set(d.id, { id: d.id, uid: v.uid, autor: v.autor || '', foto: v.foto || '', video: v.video || '', vpath: v.vpath || '', poster: typeof v.poster === 'string' && v.poster.startsWith('data:image/jpeg;base64,') ? v.poster : '', texto: v.texto || '', ty: typeof v.ty === 'number' ? v.ty : .5, fondo: v.fondo || '', musica: v.musica && typeof v.musica.id === 'string' ? { id: v.musica.id, ini: +v.musica.ini || 0 } : null, t: C.msDe(v.creado) || Date.now() });
+      HIST.set(d.id, { id: d.id, uid: v.uid, dojoId: v.dojoId || '', autor: v.autor || '', foto: v.foto || '', video: v.video || '', vpath: v.vpath || '', poster: typeof v.poster === 'string' && v.poster.startsWith('data:image/jpeg;base64,') ? v.poster : '', texto: v.texto || '', ty: typeof v.ty === 'number' ? v.ty : .5, fondo: v.fondo || '', musica: v.musica && typeof v.musica.id === 'string' ? { id: v.musica.id, ini: +v.musica.ini || 0 } : null, t: C.msDe(v.creado) || Date.now() });
     });
     escuchaVistas(); sincronizaVistas();
     if (!V) pintaFila();
