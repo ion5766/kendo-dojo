@@ -800,7 +800,7 @@ async function iniciar() {
     escuchaDojos(); escuchaSolicitudes(); escuchaForoMercado();
     iniciarTiendas({ db, F, parar, uid: () => UID, aviso, h, nombreDe: nombreU, hace, msDe, fotosA });
     iniciarCompeticiones({ db, F, parar, uid: () => UID, aviso, msDe });
-    iniciarHistorias({ db, F, parar, uid: () => UID, aviso, hace, msDe });
+    iniciarHistorias({ db, F, app, CDN, parar, uid: () => UID, aviso, hace, msDe });
     parar.push(onSnapshot(query(collection(db, 'posts'), orderBy('creado', 'desc'), limit(100)), snap => {
       RAW_POSTS = snap.docs.map(s => ({ id: s.id, d: s.data({ serverTimestamps: 'estimate' }) }));
       armaPosts(); repinta(); actualizaNotif();
