@@ -90,6 +90,27 @@ h2{font-family:"Shippori Mincho",serif;font-size:1.7rem;font-weight:800;color:va
 .nuevo textarea{width:100%;min-height:90px;border:1px solid #BDBBB1;border-radius:6px;padding:12px;font-size:1rem;resize:none;background:var(--papel)}
 .nuevo textarea:focus{border-color:var(--ai);outline:none}
 .nuevo .acc{display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:10px}
+/* Cuadro de publicar compacto: una línea que se abre al tocarla */
+.nuevo.pn{padding:12px 14px}
+.pn-fila{display:flex;align-items:center;gap:10px}
+.pn-fila .av{width:40px;height:40px;flex:none;margin:0;font-size:.8rem}
+.pn-abre{flex:1;min-width:0;text-align:left;border:1px solid var(--linea);background:var(--papel);border-radius:22px;padding:0 16px;min-height:44px;color:#6B6E78;font:inherit;font-size:.95rem;cursor:text;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pn-abre:hover{background:#EFEDE8}
+.pn-ic{display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:50%;cursor:pointer;color:var(--rojo)}
+.pn-ic:hover{background:#F3EFEA}
+.pn-ic svg,.pn-foto svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.pn-quien{display:none;flex:1;min-width:0;line-height:1.25}
+.pn-quien b{display:block;font-size:.95rem}
+.pn-quien small{color:#6B6E78;font-size:.78rem}
+.nuevo.pn .pn-cuerpo{display:none;margin-top:10px}
+.nuevo.pn.abierto .pn-cuerpo{display:block}
+.nuevo.pn.abierto .pn-abre,.nuevo.pn.abierto .pn-ic{display:none}
+.nuevo.pn.abierto .pn-quien{display:block}
+.nuevo.pn textarea{min-height:110px}
+.pn-foto{display:inline-flex;align-items:center;gap:6px;color:var(--rojo);font-weight:600;font-size:.9rem;cursor:pointer;padding:8px 10px 8px 4px;border-radius:8px}
+.pn-foto:hover{background:#F3EFEA}
+.pn-der{display:flex;gap:8px}
+.nuevo.pn .pn-der .btn{min-height:42px;padding:0 16px}
 .post p{margin:12px 0}
 .foto{height:140px;border-radius:6px;margin:4px 0 12px;background:var(--ai);position:relative;display:flex;align-items:flex-end;padding:14px;color:#fff;font-size:.95rem}
 
@@ -1067,11 +1088,17 @@ img,video,canvas,iframe{max-width:100%}
     <section class="pagina" id="p0" aria-label="Inicio">
       <div class="col">
         <div class="banda"><span class="kz" aria-hidden="true">道</span><h2>Inicio</h2><p class="sub">Publicaciones de los miembros del dojo</p></div>
-        <div class="card nuevo">
-          <textarea id="txt" placeholder="Escriba aquí su publicación" aria-label="Escriba aquí su publicación"></textarea>
-          <div class="prev" id="pPrev"></div>
-          <div class="acc"><label class="btn claro" for="pArch">Agregar fotos</label><input type="file" id="pArch" accept="image/*,video/*" multiple hidden><button class="btn rojo" id="publicar">Publicar</button></div>
-          <span class="meta">Visible para toda la comunidad</span>
+        <div class="card nuevo pn" id="pNuevo">
+          <div class="pn-fila"><span id="pnAv" aria-hidden="true"></span>
+            <button type="button" class="pn-abre" id="pnAbre">¿Qué entrenaste hoy?</button>
+            <span class="pn-quien" id="pnQuien"><b></b><small>Visible para toda la comunidad</small></span>
+            <label class="pn-ic" for="pArch" title="Agregar fotos o video" aria-label="Agregar fotos o video"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="12" cy="12.5" r="3.6"/><path d="M8.5 5l1.5-2h4l1.5 2"/></svg></label></div>
+          <div class="pn-cuerpo">
+            <textarea id="txt" placeholder="Cuéntale a la comunidad…" aria-label="Escriba aquí su publicación"></textarea>
+            <div class="prev" id="pPrev"></div>
+            <div class="acc"><label class="pn-foto" for="pArch"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="12" cy="12.5" r="3.6"/><path d="M8.5 5l1.5-2h4l1.5 2"/></svg>Foto o video</label><input type="file" id="pArch" accept="image/*,video/*" multiple hidden>
+              <span class="pn-der"><button type="button" class="btn claro" id="pnNo">Cancelar</button><button class="btn rojo" id="publicar">Publicar</button></span></div>
+          </div>
         </div>
         <div id="feed"></div>
       </div>
@@ -1324,7 +1351,7 @@ const IC={
   sh:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>',
   gd:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>'};
 const TOTAL=p=>REAC.reduce((x,r)=>x+(p.r[r.k]||0),0);
-async function pintaFeed(){
+async function pintaFeed(){if(typeof pnPinta==='function')try{pnPinta()}catch(e){}
   const ps=await DB.feed();
   $('#feed').innerHTML=ps.map(p=>{
     const n=TOTAL(p),mi=REAC.find(r=>r.k===p.mia),md=p.media||[];
@@ -1411,8 +1438,17 @@ $('#feed').onclick=e=>{
 $('#publicar').onclick=async()=>{
   const t=$('#txt').value.trim();
   if(!t&&!adjP.length){aviso('Escriba algo antes de publicar');$('#txt').focus();return}
-  await DB.publicar(t,adjP.map(({t,u})=>({t,u})));adjP=[];pintaPrevP();$('#txt').value='';pintaFeed();aviso('Publicación realizada');
+  await DB.publicar(t,adjP.map(({t,u})=>({t,u})));adjP=[];pintaPrevP();$('#txt').value='';pintaFeed();aviso('Publicación realizada');pnCierra();
 };
+/* Cuadro de publicar compacto: se abre al tocarlo y se cierra al publicar o cancelar */
+function pnPinta(){const n=(typeof YO!=='undefined'&&YO.nombre)||'';$('#pnAv').innerHTML=n?av(n):'';$('#pnQuien b').textContent=n;
+  $('#pnAbre').textContent=innerWidth<480||!n?'¿Qué entrenaste hoy?':'¿Qué entrenaste hoy, '+n.split(' ')[0]+'?'}
+function pnAbre(foco){pnPinta();$('#pNuevo').classList.add('abierto');if(foco!==false)setTimeout(()=>$('#txt').focus({preventScroll:true}),30)}
+function pnCierra(){$('#pNuevo').classList.remove('abierto')}
+$('#pnAbre').onclick=()=>pnAbre();
+$('#pnNo').onclick=()=>{adjP.forEach(a=>URL.revokeObjectURL(a.u));adjP=[];pintaPrevP();$('#txt').value='';pnCierra()};
+$('#txt').addEventListener('focus',()=>{if(!$('#pNuevo').classList.contains('abierto'))pnAbre(false)});
+pnPinta();setTimeout(pnPinta,1500);
 
 /* Ranking único: Mi país / Mundial */
 let modo='pais';
@@ -1636,7 +1672,7 @@ function enviaCom(id){const p=fid(id),tx=(p.draft||'').trim();
 $('#feed').addEventListener('input',e=>{const d=e.target.closest('[data-d]');if(d){const p=fid(d.dataset.d);if(p)p.draft=d.value;const b=d.nextElementSibling;if(b)b.disabled=!d.value.trim()}});
 $('#feed').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-d]')){e.preventDefault();enviaCom(e.target.dataset.d)}});
 const pintaPrevP=()=>{$('#pPrev').innerHTML=adjP.map((a,i)=>`<div class="pv">${a.t==='video'?`<video src="${a.u}" muted playsinline></video>`:`<img src="${a.u}" alt="">`}<button type="button" data-q="${i}" aria-label="Quitar archivo">×</button></div>`).join('')};
-$('#pArch').onchange=e=>{for(const f of e.target.files){if(adjP.length>=4){aviso('Máximo 4 archivos');break}adjP.push({t:f.type.startsWith('video')?'video':'foto',u:URL.createObjectURL(f)})}e.target.value='';pintaPrevP()};
+$('#pArch').onchange=e=>{if(e.target.files.length)pnAbre(false);for(const f of e.target.files){if(adjP.length>=4){aviso('Máximo 4 archivos');break}adjP.push({t:f.type.startsWith('video')?'video':'foto',u:URL.createObjectURL(f)})}e.target.value='';pintaPrevP()};
 $('#pPrev').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;const [a]=adjP.splice(+b.dataset.q,1);URL.revokeObjectURL(a.u);pintaPrevP()};
 
 pintaFeed();pintaRank();pintaPerfil();pintaTemas();
