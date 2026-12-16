@@ -94,7 +94,7 @@ h2{font-family:"Shippori Mincho",serif;font-size:1.7rem;font-weight:800;color:va
 .nuevo.pn{padding:12px 14px}
 .pn-fila{display:flex;align-items:center;gap:10px}
 .pn-fila .av{width:40px;height:40px;flex:none;margin:0;font-size:.8rem}
-.pn-abre{flex:1;min-width:0;text-align:left;border:1px solid var(--linea);background:var(--papel);border-radius:22px;padding:0 16px;min-height:44px;color:#6B6E78;font:inherit;font-size:.95rem;cursor:text;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pn-abre{flex:1;min-width:0;text-align:left;border:1px solid var(--linea);background:var(--papel);border-radius:22px;padding:0 16px;min-height:44px;color:#6B6E78;font:inherit;font-size:15px;cursor:text;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pn-abre:hover{background:#EFEDE8}
 .pn-ic{display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:50%;cursor:pointer;color:var(--rojo)}
 .pn-ic:hover{background:#F3EFEA}
@@ -621,9 +621,14 @@ nav::before{width:16.6667%}
   /* Inicio: muro + panel derecho */
   #p0>.col{max-width:1000px;display:grid;grid-template-columns:minmax(0,640px) 300px;column-gap:32px;align-items:start;justify-content:center}
   #p0>.col>.banda{grid-column:1/-1}
-  #p0>.col>.nuevo,#p0>.col>#feed{grid-column:1;min-width:0}
+  #p0>.col>.nuevo,#p0>.col>#feed,#p0>.col>#hsFila{grid-column:1;min-width:0}
+  /* filas fijas: historias, publicar y el muro; el panel derecho ocupa su altura sin estirar las filas (el sobrante va al muro) */
+  #p0>.col{grid-template-rows:auto auto auto 1fr}
+  #p0>.col>#hsFila{grid-row:2}
+  #p0>.col>.nuevo{grid-row:3}
+  #p0>.col>#feed{grid-row:4}
   #p0 .ig{max-width:none}
-  .rail{display:flex;flex-direction:column;gap:14px;grid-column:2;grid-row:2/span 2;position:sticky;top:0}
+  .rail{display:flex;flex-direction:column;gap:14px;grid-column:2;grid-row:2/5;position:sticky;top:0}
   .rc{background:#fff;border:1px solid var(--linea);border-radius:10px;padding:16px 14px 12px}
   .rc h3{display:flex;align-items:center;gap:10px;font-family:"Shippori Mincho",serif;font-size:1.05rem;font-weight:800;color:var(--ai);margin:0 2px 6px}
   .rc h3::before{content:"";flex:none;width:5px;height:18px;background:var(--rojo2)}
@@ -985,6 +990,19 @@ nav button[aria-selected=true] svg{stroke:var(--sumi)}
 .gl{background:#fff}
 .gh2{color:var(--suave)}
 .tile:not(.ph),#feed .tile:not(.ph){aspect-ratio:auto;min-height:180px;max-height:none}
+/* ===== Muro más limpio ===== */
+.ig{border-radius:12px;overflow:hidden;margin-bottom:16px;box-shadow:0 1px 2px rgba(20,22,28,.04)}
+.ig .picker{z-index:5}
+.igh{padding:12px 14px 10px}
+.igi .nombre{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:700}
+.igi .nombre .gr{font-family:"Noto Sans",system-ui,sans-serif;font-weight:700;font-size:.68rem;padding:1px 7px;border-radius:4px;line-height:1.5}
+.igi .meta{font-size:.78rem}
+/* publicaciones de solo texto: texto limpio dentro de la tarjeta, sin el recuadro gris */
+#feed .igw.igtx{background:#fff;padding:0 16px 6px;min-height:0;aspect-ratio:auto}
+#feed .igtx p{margin:0;font-size:1rem;line-height:1.55;color:var(--sumi);white-space:pre-wrap;overflow-wrap:anywhere}
+#feed .igtx.corto p{font-size:1.25rem;line-height:1.45;font-weight:500}
+#feed .igtx .stamp{color:var(--rojo);text-shadow:none;font-size:5rem}
+.ig .iga{padding-top:4px}
 @media(min-width:1024px){
   .sbyo{flex-wrap:wrap;gap:6px}
   .sbme{flex:1 1 100%;order:-1}
@@ -1359,11 +1377,11 @@ async function pintaFeed(){if(typeof pnPinta==='function')try{pnPinta()}catch(e)
     let media;
     if(md.length)media=`<div class="igw" data-pm="${p.id}"><div class="igm">${md.map(m=>`<div class="igs">${m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img src="${m.u}" alt="" draggable="false">`}</div>`).join('')}</div>${md.length>1?`<span class="cnt">1/${md.length}</span>`:''}<span class="stamp" aria-hidden="true">礼</span></div>`;
     else if(p.foto)media=`<div class="igw tile ph" data-pm="${p.id}"><span class="kz2" aria-hidden="true">道</span><span class="lab">${esc(p.foto)}</span><span class="stamp" aria-hidden="true">礼</span></div>`;
-    else media=`<div class="igw tile" data-pm="${p.id}"><p>${esc(p.texto)}</p><span class="stamp" aria-hidden="true">礼</span></div>`;
+    else media=`<div class="igw igtx${(p.texto||'').length<90?' corto':''}" data-pm="${p.id}"><p>${esc(p.texto)}</p><span class="stamp" aria-hidden="true">礼</span></div>`;
     const cap=(md.length||p.foto)&&p.texto?`<p class="cap"><b>${esc(p.autor)}</b> ${esc(p.texto)}</p>`:'';
     const cnt=n?`<div class="igc"><span class="rs">${top.map(r=>`<i>${r.kj}</i>`).join('')}</span><b>${n} ${n===1?'reacción':'reacciones'}</b></div>`:`<div class="igc"><span class="meta">Sé el primero en reaccionar</span></div>`;
     return `<article class="ig">
-      <div class="igh"><span class="ring">${av(p.autor)}</span><div class="igi"><div class="nombre">${esc(p.autor)}</div><div class="meta">${PAISES[p.pais]}</div></div></div>
+      <div class="igh"><span class="ring">${av(p.autor)}</span><div class="igi"><div class="nombre">${esc(p.autor)}${(()=>{const j=JUGADORES.find(x=>x.nombre===p.autor),g=j&&j.grado;return g&&tipo(g)!=='sho'?`<span class="gr ${tipo(g)}">${esc(g)}</span>`:''})()}</div><div class="meta">${PAISES[p.pais]||''}</div></div></div>
       ${media}
       <div class="iga">
         <div class="rw"><button type="button" class="ib rb ${mi?'on':''}" data-rb="${p.id}" aria-haspopup="true" aria-pressed="${!!mi}" aria-label="${mi?mi.n:'Respeto'}">${mi?mi.kj:'礼'}</button>${mi?`<span class="rl">${mi.n}</span>`:''}
