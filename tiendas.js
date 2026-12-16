@@ -6,6 +6,7 @@
    Usa las funciones de la app (index.html): esc, av, PAISES, MON, MCAT, ART, TEMAS, DOJOS, JUGADORES, YO, ir…
    ============================================================ */
 import { crearEditorLogo, comprimeImagen } from './datos-kendo.js';
+const NC = n => (typeof window.nc === 'function' ? window.nc(n) : n); /* nombre corto: primer nombre + primer apellido */
 
 let C = null;                    // contexto: db, F, parar, uid(), aviso, h…
 const TIENDAS = new Map();       // uid → tienda
@@ -141,7 +142,7 @@ function pintaV() {
     const s = stats(t.uid), mi = RESENAS.find(r => r.objetivo === t.uid && r.uid === yo);
     H.innerHTML = cab(t.nombre) + `<div class="kb-in">
       <div class="kb-tc">${logoH(t)}<div><h2>${C.h(t.nombre)}</h2><div>${badge(t.uid, false)}</div>
-        <div class="meta">${t.ciudad ? C.h(t.ciudad) + ', ' : ''}${C.h(paisN(t.pais))} · de ${C.h(C.nombreDe(t.uid, t.autor))}</div></div></div>
+        <div class="meta">${t.ciudad ? C.h(t.ciudad) + ', ' : ''}${C.h(paisN(t.pais))} · de ${C.h(NC(C.nombreDe(t.uid, t.autor)))}</div></div></div>
       ${t.desc ? `<p class="kb-desc">${C.h(t.desc)}</p>` : ''}
       <div class="kb-acc">${t.tel && !mia ? `<a class="btn rojo" href="${wa(t.tel, 'Hola ' + t.nombre + ', vi tu tienda en Suburi.')}" target="_blank" rel="noopener">Escribir por WhatsApp</a>` : ''}
         ${!mia ? `<button type="button" class="btn claro" data-kb-calificar="${t.uid}">${mi ? 'Editar mi reseña' : 'Calificar tienda'}</button>` : ''}
@@ -155,7 +156,7 @@ function pintaV() {
             ${mia ? `<div class="kb-own"><button type="button" data-kb-stock="${p.id}|-1" aria-label="Quitar uno del stock">−</button><b>${p.stock}</b><button type="button" data-kb-stock="${p.id}|1" aria-label="Añadir uno al stock">+</button><button type="button" class="ed" data-kb-eprod="${p.id}">Editar</button></div>` : ''}</div>`).join('')
         : `<p class="meta">${q ? 'Ningún producto coincide con la búsqueda.' : mia ? 'Aún no tienes productos. Pulsa «Añadir producto».' : 'Esta tienda aún no tiene productos.'}</p>`}</div>
       <h3 class="kb-sec">Reseñas (${s.n})</h3>
-      ${s.l.length ? s.l.sort((a, b) => b.t - a.t).map(r => `<div class="kb-res">${estrellas(r.estrellas, true)} <b>${C.h(C.nombreDe(r.uid, r.autor))}</b> <span class="kb-n">${C.hace(r.t)}</span>${r.texto ? `<p>${C.h(r.texto)}</p>` : ''}</div>`).join('') : '<p class="meta">Todavía nadie ha calificado esta tienda.</p>'}
+      ${s.l.length ? s.l.sort((a, b) => b.t - a.t).map(r => `<div class="kb-res">${estrellas(r.estrellas, true)} <b>${C.h(NC(C.nombreDe(r.uid, r.autor)))}</b> <span class="kb-n">${C.hace(r.t)}</span>${r.texto ? `<p>${C.h(r.texto)}</p>` : ''}</div>`).join('') : '<p class="meta">Todavía nadie ha calificado esta tienda.</p>'}
     </div>`;
     const inp = H.querySelector('[data-kb-pq]');
     if (V.foco) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); V.foco = false; }
@@ -360,7 +361,7 @@ function resultados() {
   if (q.length < 2) { R.innerHTML = '<p class="meta" style="margin-top:14px">Escribe al menos 2 letras.</p>'; return; }
   const ok = s => sinTildes(s).includes(q), max = 6;
   const g = [
-    ['Kendokas', JUGADORES.filter(j => ok(j.nombre + ' ' + (j.dojo || ''))).slice(0, max).map(j => [`kendoka|${j.id}`, av(j.nombre), j.nombre, [j.grado, j.dojo, paisN(j.pais)].filter(Boolean).join(' · ')])],
+    ['Kendokas', JUGADORES.filter(j => ok(j.nombre + ' ' + (j.dojo || ''))).slice(0, max).map(j => [`kendoka|${j.id}`, av(j.nombre), NC(j.nombre), [j.grado, j.dojo, paisN(j.pais)].filter(Boolean).join(' · ')])],
     ['Dojos', DOJOS.filter(d => !d.pendiente && ok(d.nombre + ' ' + (d.ubic || ''))).slice(0, max).map(d => [`dojo|${d.id}`, `<span class="kb-logo">${d.logo ? `<img src="${d.logo}" alt="">` : '道'}</span>`, d.nombre, (d.ubic ? d.ubic + ', ' : '') + paisN(d.pais)])],
     ['Tiendas', [...TIENDAS.values()].filter(t => ok(t.nombre + ' ' + t.desc + ' ' + t.ciudad)).slice(0, max).map(t => [`tienda|${t.uid}`, logoH(t), t.nombre, (t.ciudad ? t.ciudad + ', ' : '') + paisN(t.pais)])],
     ['Productos de tiendas', (PRODS_ALL || []).filter(p => ok(p.nombre + ' ' + p.cat + ' ' + p.desc)).slice(0, max).map(p => [`prod|${p.tienda}|${p.id}`, `<span class="kb-logo">${p.fotos[0] ? `<img src="${p.fotos[0]}" alt="" style="object-fit:cover">` : '店'}</span>`, p.nombre, dinero(p.precio, p.mon) + ' · ' + ((TIENDAS.get(p.tienda) || {}).nombre || '') + (p.stock > 0 ? '' : ' · Agotado')])],
