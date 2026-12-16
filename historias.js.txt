@@ -1,0 +1,445 @@
+/* ============================================================
+   Historias (como en Instagram), arriba del Inicio.
+   - historias/{id}: una foto (o solo texto sobre un color) con un texto opcional.
+     Duran 24 horas; después ya no se muestran y se borran solas al entrar su autor.
+   - historias/{id}/vistas/{uid}: cada persona registra que la vio, su reacción y su respuesta.
+     Solo el autor de la historia (y quien la vio) puede leerlas.
+   Fotos dentro del documento (como las publicaciones): no hace falta Firebase Storage.
+   Usa funciones de la app (index.html): av, esc, JUGADORES, YO, FOTO_AV…
+   ============================================================ */
+import { comprimeImagen } from './datos-kendo.js';
+
+let C = null;                        // contexto: db, F, parar, uid(), aviso, hace, msDe
+const HIST = new Map();              // id → historia
+const VISTAS = new Map();            // id de MI historia → [vistas]
+const paraV = new Map();             // id de MI historia → dejar de escuchar sus vistas
+let VISTO = new Set();               // ids de historias que ya vi (en este dispositivo)
+let limpiado = false;
+const DIA = 864e5, DUR = 6000;
+const FONDOS = { tinta: '#1E1F24', rojo: '#7E1A1C', verde: '#2F4A3A', azul: '#22344F', arena: '#7A6A4C' };
+const REACS = ['❤️', '👏', '🔥', '🙇', '😮', '😂'];
+
+const $q = s => document.querySelector(s);
+const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const yo = () => C && C.uid();
+const persona = uid => (typeof JUGADORES !== 'undefined' ? JUGADORES.find(j => j.uid === uid || (uid === yo() && j.id === 'yo')) : null);
+const nombreDe = (uid, resp) => { const p = persona(uid); return p ? p.nombre : resp || 'Kendoka'; };
+const avatar = n => (typeof av === 'function' ? av(n) : `<div class="av">${h((n || '?')[0])}</div>`);
+const err = e => C.aviso('No se pudo: ' + (e && (e.code || e.message) || 'error'));
+const vKey = () => 'kd_hv_' + yo();
+const guardaVisto = () => { try { localStorage.setItem(vKey(), JSON.stringify([...VISTO].slice(-400))); } catch (e) {} };
+const activa = x => x.t > Date.now() - DIA;
+
+/* ---------- estilos (mismo diseño sobrio de la app) ---------- */
+function ponCss() {
+  if ($q('#hsCss')) return;
+  const st = document.createElement('style'); st.id = 'hsCss';
+  st.textContent = `
+.hs-fila{display:flex;gap:14px;overflow-x:auto;overflow-y:hidden;max-width:100%;padding:4px 2px 12px;margin:0 0 14px;border-bottom:1px solid var(--borde,#E4E1DA);scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.hs-fila::-webkit-scrollbar{display:none}
+.hs-it{flex:none;width:76px;display:flex;flex-direction:column;align-items:center;gap:5px;position:relative}
+.hs-it>span{font-size:.62rem;max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tinta,#1E1F24)}
+.hs-it.hs-vis>span{color:#7A7D86}
+.hs-av{width:66px;height:66px;border-radius:50%;padding:3px;border:2px solid transparent;background:none;cursor:pointer;display:grid;place-items:center}
+.hs-av .av{width:56px;height:56px;font-size:1rem;margin:0}
+.hs-it.hs-nv .hs-av{border-color:#9E1B1E}
+.hs-it.hs-vis .hs-av{border-color:#CFCBC2}
+.hs-mas{position:absolute;top:44px;left:46px;width:22px;height:22px;border-radius:50%;background:#9E1B1E;color:#fff;border:2px solid #fff;font:700 15px/1 system-ui,sans-serif;display:grid;place-items:center;cursor:pointer;padding:0}
+.hs-ver{position:fixed;inset:0;z-index:9000;background:#0E0F12;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none}
+.hs-ver[hidden]{display:none}
+.hs-esc{position:relative;width:min(100vw,calc(100dvh * 9 / 16));height:min(100dvh,calc(100vw * 16 / 9));max-height:100%;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center}
+@media(max-width:699px){.hs-esc{width:100vw;height:100vh;height:100dvh}}
+@media(min-width:700px){.hs-esc{height:min(92vh,860px);width:calc(min(92vh,860px) * 9 / 16);border-radius:10px}}
+.hs-esc img.hs-foto{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+.hs-tx{position:absolute;left:8%;right:8%;transform:translateY(-50%);text-align:center;color:#fff;font:600 1.2rem/1.35 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none}
+.hs-tx.con-foto span{background:rgba(0,0,0,.55);padding:3px 8px;border-radius:4px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.hs-tx.solo{font-size:1.5rem}
+.hs-arriba{position:absolute;left:0;right:0;top:0;padding:10px 10px 24px;background:linear-gradient(rgba(0,0,0,.45),transparent);z-index:2}
+.hs-barras{display:flex;gap:3px}
+.hs-barras i{flex:1;height:2.5px;background:rgba(255,255,255,.35);border-radius:2px;overflow:hidden}
+.hs-barras b{display:block;height:100%;width:0;background:#fff}
+.hs-quien{display:flex;align-items:center;gap:8px;margin-top:10px;color:#fff;font-size:.88rem}
+.hs-quien .av{width:32px;height:32px;font-size:.72rem;margin:0}
+.hs-quien .meta{color:rgba(255,255,255,.75);font-size:.8rem}
+.hs-quien .esp{flex:1}
+.hs-btn{background:none;border:0;color:#fff;font:inherit;cursor:pointer;padding:6px 8px;border-radius:6px}
+.hs-btn:focus-visible{outline:2px solid #fff}
+.hs-x{font-size:1.5rem;line-height:1}
+.hs-abajo{position:absolute;left:0;right:0;bottom:0;padding:24px 10px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.5));z-index:2;display:flex;flex-direction:column;gap:8px}
+.hs-resp{display:flex;gap:8px;align-items:center}
+.hs-resp input{flex:1;min-width:0;background:transparent;border:1px solid rgba(255,255,255,.6);border-radius:22px;color:#fff;padding:10px 14px;font:inherit;font-size:16px}
+.hs-resp input::placeholder{color:rgba(255,255,255,.75)}
+.hs-reacs{display:none;gap:6px;justify-content:center}
+.hs-ver.escribe .hs-reacs{display:flex}
+.hs-reacs button,.hs-cor{background:none;border:0;font-size:1.6rem;cursor:pointer;padding:2px 4px;line-height:1}
+.hs-cor{font-size:1.5rem;color:#fff}
+.hs-cor.on{transform:scale(1.1)}
+.hs-mia{display:flex;justify-content:space-between;align-items:center}
+.hs-hoja{position:absolute;left:0;right:0;bottom:0;max-height:62%;background:#fff;color:#1E1F24;border-radius:12px 12px 0 0;z-index:3;display:flex;flex-direction:column}
+.hs-hoja[hidden]{display:none}
+.hs-hoja header{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid #E4E1DA;font-weight:600}
+.hs-hoja .lst{overflow:auto;padding:4px 14px 14px}
+.hs-v{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid #F0EEE9}
+.hs-v .av{width:38px;height:38px;font-size:.8rem;margin:0}
+.hs-v p{margin:2px 0 0;font-size:.88rem;color:#4A4D57;overflow-wrap:anywhere}
+.hs-v .r{margin-left:auto;font-size:1.3rem}
+.hs-ed .hoja{max-width:430px}
+.hs-prev{position:relative;height:min(34vh,360px);width:auto;aspect-ratio:9/16;margin:0 auto 10px;background:#1E1F24;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none}
+.hs-prev img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+.hs-prev .hs-tx{cursor:grab;pointer-events:auto;font-size:1rem}
+.hs-prev .hs-tx.solo{font-size:1.2rem}
+.hs-cols{display:flex;gap:8px;margin:6px 0 10px;flex-wrap:wrap;align-items:center}
+.hs-cols button{width:28px;height:28px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #CFCBC2;cursor:pointer}
+.hs-cols button.on{box-shadow:0 0 0 2px #9E1B1E}
+.hs-bts{display:flex;gap:8px;justify-content:center;margin:0 0 6px}.hs-bts .btn{flex:0 1 auto}
+.hs-ed textarea{width:100%;min-height:48px;resize:vertical}
+.hs-ed .acc2{position:sticky;bottom:-18px;background:var(--papel,#F6F5F2);padding:10px 0 18px;margin-bottom:-18px;z-index:1}
+.hs-ayuda{font-size:.8rem;color:#6B6E78;margin:4px 0 0}
+`;
+  document.head.appendChild(st);
+}
+
+/* ---------- grupos de historias por persona ---------- */
+function grupos() {
+  const por = new Map();
+  [...HIST.values()].filter(activa).sort((a, b) => a.t - b.t).forEach(x => { if (!por.has(x.uid)) por.set(x.uid, []); por.get(x.uid).push(x); });
+  const l = [...por.entries()].map(([uid, hs]) => ({ uid, hs, nuevo: hs.some(x => !VISTO.has(x.id)), ult: hs[hs.length - 1].t }));
+  const mio = l.filter(g => g.uid === yo());
+  const otros = l.filter(g => g.uid !== yo()).sort((a, b) => (b.nuevo - a.nuevo) || (b.ult - a.ult));
+  return [...mio, ...otros];
+}
+
+function pintaFila() {
+  const col = $q('#p0 .col'); if (!col || !yo()) return;
+  let f = $q('#hsFila');
+  if (!f) {
+    f = document.createElement('div'); f.className = 'hs-fila'; f.id = 'hsFila'; f.setAttribute('role', 'list'); f.setAttribute('aria-label', 'Historias');
+    const ref = col.querySelector('.card.nuevo'); col.insertBefore(f, ref || col.firstChild);
+  }
+  const gs = grupos(), mio = gs.find(g => g.uid === yo());
+  const yoN = (typeof YO !== 'undefined' && YO.nombre) || 'Tú';
+  let html = `<div class="hs-it ${mio ? (mio.nuevo ? 'hs-nv' : 'hs-vis') : ''}" role="listitem">
+    <button type="button" class="hs-av" ${mio ? `data-hs-ver="${h(yo())}" aria-label="Ver tu historia"` : 'data-hs-nueva aria-label="Añadir a tu historia"'}>${avatar(yoN)}</button>
+    <button type="button" class="hs-mas" data-hs-nueva aria-label="Añadir a tu historia">+</button><span>Tu historia</span></div>`;
+  html += gs.filter(g => g.uid !== yo()).map(g => {
+    const n = nombreDe(g.uid, g.hs[0].autor);
+    return `<div class="hs-it ${g.nuevo ? 'hs-nv' : 'hs-vis'}" role="listitem"><button type="button" class="hs-av" data-hs-ver="${h(g.uid)}" aria-label="Historia de ${h(n)}${g.nuevo ? ' (nueva)' : ''}">${avatar(n)}</button><span>${h(n.split(' ')[0])}</span></div>`;
+  }).join('');
+  f.innerHTML = html;
+}
+
+/* ============================================================
+   VISOR a pantalla completa
+   ============================================================ */
+let V = null;   // { gs, gi, i, el, pausas:Set, cargada, raf, ult }
+function visor() {
+  let m = $q('#hsVer'); if (m) return m;
+  m = document.createElement('div'); m.className = 'hs-ver'; m.id = 'hsVer'; m.hidden = true;
+  m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Historias');
+  m.innerHTML = `<div class="hs-esc" id="hsEsc">
+    <div class="hs-arriba"><div class="hs-barras" id="hsBarras"></div>
+      <div class="hs-quien" id="hsQuien"></div></div>
+    <div id="hsCont" style="position:absolute;inset:0"></div>
+    <div class="hs-abajo" id="hsAbajo"></div>
+    <div class="hs-hoja" id="hsHoja" hidden></div>
+  </div>`;
+  document.body.appendChild(m);
+  const esc = m.querySelector('#hsEsc');
+  /* tocar a la izquierda / derecha, mantener pulsado para pausar, deslizar abajo para cerrar o de lado para cambiar de persona */
+  let ini = null;
+  esc.addEventListener('pointerdown', e => {
+    if (e.target.closest('button,input,.hs-hoja,.hs-abajo')) return;
+    ini = { x: e.clientX, y: e.clientY, t: Date.now() };
+    pausa('mano', true);
+  });
+  const suelta = e => {
+    if (!ini) return;
+    const dx = e.clientX - ini.x, dy = e.clientY - ini.y, dt = Date.now() - ini.t; ini = null;
+    pausa('mano', false);
+    if (e.type === 'pointercancel') return;
+    if (dy > 90 && Math.abs(dy) > Math.abs(dx)) { cierra(); return; }
+    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy)) { cambiaPersona(dx < 0 ? 1 : -1); return; }
+    if (dt < 260 && Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+      const r = esc.getBoundingClientRect();
+      (e.clientX - r.left < r.width / 3) ? anterior() : siguiente();
+    }
+  };
+  esc.addEventListener('pointerup', suelta); esc.addEventListener('pointercancel', suelta);
+  esc.addEventListener('contextmenu', e => e.preventDefault());
+  m.addEventListener('click', async e => {
+    const b = e.target.closest('[data-hs-x],[data-hs-borrar],[data-hs-vistas],[data-hs-hojax],[data-hs-reac],[data-hs-cor],[data-hs-enviar],[data-hs-perfil]');
+    if (!b || !V) return;
+    const x = actual(); if (!x) return;
+    if (b.dataset.hsX !== undefined) { cierra(); return; }
+    if (b.dataset.hsVistas !== undefined) { abreHoja(x); return; }
+    if (b.dataset.hsHojax !== undefined) { $q('#hsHoja').hidden = true; pausa('hoja', false); return; }
+    if (b.dataset.hsPerfil !== undefined) { const u = x.uid; cierra(); if (window.verPerfil && u !== yo()) window.verPerfil(u); else if (typeof ir === 'function') ir(3); return; }
+    if (b.dataset.hsBorrar !== undefined) {
+      pausa('borrar', true);
+      if (!confirm('¿Eliminar esta historia?')) { pausa('borrar', false); return; }
+      try { await borrar(x.id); C.aviso('Historia eliminada'); } catch (er) { err(er); }
+      pausa('borrar', false);
+      quitaDeVisor(x.id); return;
+    }
+    if (b.dataset.hsCor !== undefined) { const mia = miVista(x.id); await reaccionar(x, mia && mia.reac ? '' : '❤️'); return; }
+    if (b.dataset.hsReac) { await reaccionar(x, b.dataset.hsReac); const i = $q('#hsResp'); if (i) i.blur(); return; }
+    if (b.dataset.hsEnviar !== undefined) { await responder(x); return; }
+  });
+  m.addEventListener('focusin', e => { if (e.target.id === 'hsResp') { m.classList.add('escribe'); pausa('escribe', true); } });
+  m.addEventListener('focusout', e => { if (e.target.id === 'hsResp') setTimeout(() => { if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.hs-reacs')) return; m.classList.remove('escribe'); pausa('escribe', false); }, 150); });
+  m.addEventListener('keydown', e => { if (e.target.id === 'hsResp' && e.key === 'Enter') { e.preventDefault(); const x = actual(); if (x) responder(x); } });
+  addEventListener('keydown', e => {
+    if (m.hidden || (e.target && e.target.id === 'hsResp')) return;
+    if (e.key === 'Escape') cierra(); else if (e.key === 'ArrowRight') siguiente(); else if (e.key === 'ArrowLeft') anterior();
+    else if (e.key === ' ') { e.preventDefault(); pausa('tecla', !V.pausas.has('tecla')); }
+  });
+  document.addEventListener('visibilitychange', () => pausa('oculta', document.hidden));
+  return m;
+}
+const actual = () => V && V.gs[V.gi] && V.gs[V.gi].hs[V.i];
+const miVista = id => (MIS_V.get(id) || null);
+const MIS_V = new Map();   // id → lo que yo le hice a esa historia (reac, resp), en esta sesión
+
+function abre(uid, hid) {
+  const gs = grupos(); let gi = gs.findIndex(g => g.uid === uid);
+  if (gi < 0) return false;
+  const g = gs[gi];
+  let i = hid ? g.hs.findIndex(x => x.id === hid) : g.hs.findIndex(x => !VISTO.has(x.id));
+  if (i < 0) i = 0;
+  const m = visor(); m.hidden = false; m.classList.remove('escribe');
+  V = { gs, gi, i, el: 0, pausas: new Set(), cargada: false, raf: 0, ult: 0 };
+  muestra(); V.raf = requestAnimationFrame(tic);
+  return true;
+}
+function cierra() {
+  const m = $q('#hsVer'); if (m) m.hidden = true;
+  if (V) cancelAnimationFrame(V.raf); V = null;
+  const hj = $q('#hsHoja'); if (hj) hj.hidden = true;
+  pintaFila();
+}
+function pausa(motivo, si) { if (!V) return; si ? V.pausas.add(motivo) : V.pausas.delete(motivo); }
+function tic(t) {
+  if (!V) return;
+  const dt = V.ult ? Math.min(100, t - V.ult) : 0; V.ult = t;
+  if (V.cargada && !V.pausas.size) V.el += dt;
+  const b = $q('#hsBarras b.on'); if (b) b.style.width = Math.min(100, V.el / DUR * 100) + '%';
+  if (V.el >= DUR) { siguiente(); }
+  if (V) V.raf = requestAnimationFrame(tic);
+}
+function siguiente() { if (!V) return; const g = V.gs[V.gi]; if (V.i < g.hs.length - 1) { V.i++; muestra(); } else cambiaPersona(1); }
+function anterior() { if (!V) return; if (V.i > 0) { V.i--; muestra(); } else if (V.gi > 0) { V.gi--; V.i = V.gs[V.gi].hs.length - 1; muestra(); } else { V.el = 0; } }
+function cambiaPersona(d) {
+  if (!V) return; const n = V.gi + d;
+  if (n < 0) { V.el = 0; return; }
+  if (n >= V.gs.length) { cierra(); return; }
+  V.gi = n; const g = V.gs[n]; V.i = Math.max(0, g.hs.findIndex(x => !VISTO.has(x.id))); muestra();
+}
+function quitaDeVisor(id) {
+  if (!V) return;
+  const g = V.gs[V.gi]; g.hs = g.hs.filter(x => x.id !== id);
+  if (!g.hs.length) { cierra(); return; }
+  else if (V.i >= g.hs.length) V.i = g.hs.length - 1;
+  muestra();
+}
+
+const textoHtml = (x, foto) => x.texto ? `<div class="hs-tx ${foto ? 'con-foto' : 'solo'}" style="top:${Math.round((x.ty == null ? .5 : x.ty) * 100)}%"><span>${h(x.texto)}</span></div>` : '';
+function muestra() {
+  const x = actual(); if (!x) { cierra(); return; }
+  const g = V.gs[V.gi], mia = x.uid === yo();
+  V.el = 0; V.cargada = false;
+  $q('#hsHoja').hidden = true; pausa('hoja', false);
+  $q('#hsBarras').innerHTML = g.hs.map((y, k) => `<i><b class="${k === V.i ? 'on' : ''}" style="width:${k < V.i ? 100 : 0}%"></b></i>`).join('');
+  const n = nombreDe(x.uid, x.autor);
+  $q('#hsQuien').innerHTML = `<button type="button" class="hs-btn" data-hs-perfil style="display:flex;align-items:center;gap:8px;padding:0">${avatar(n)}<b>${h(mia ? 'Tu historia' : n)}</b></button><span class="meta">${h(C.hace(x.t))}</span><span class="esp"></span><button type="button" class="hs-btn hs-x" data-hs-x aria-label="Cerrar">×</button>`;
+  const cont = $q('#hsCont');
+  if (x.foto) {
+    cont.innerHTML = `<img class="hs-foto" alt="${h(x.texto || 'Historia de ' + n)}">${textoHtml(x, true)}`;
+    const img = cont.querySelector('img');
+    img.onload = img.onerror = () => { if (actual() === x) V.cargada = true; };
+    img.src = x.foto;
+    if (img.complete) V.cargada = true;
+  } else {
+    cont.style.background = FONDOS[x.fondo] || FONDOS.tinta;
+    cont.innerHTML = textoHtml(x, false); V.cargada = true;
+  }
+  if (x.foto) cont.style.background = '';
+  pintaAbajo(x);
+  /* la marco como vista */
+  if (!VISTO.has(x.id)) { VISTO.add(x.id); guardaVisto(); if (!mia) registraVista(x, {}); }
+  /* precarga la siguiente foto */
+  const sig = g.hs[V.i + 1] || (V.gs[V.gi + 1] && V.gs[V.gi + 1].hs[0]);
+  if (sig && sig.foto) { const p = new Image(); p.src = sig.foto; }
+}
+function pintaAbajo(x) {
+  const ab = $q('#hsAbajo');
+  if (x.uid === yo()) {
+    const vs = VISTAS.get(x.id) || [];
+    ab.innerHTML = `<div class="hs-mia"><button type="button" class="hs-btn" data-hs-vistas>👁 ${vs.length ? 'Visto por ' + vs.length : 'Aún nadie la vio'}${vs.some(v => v.reac || v.resp) ? ' · ' + vs.filter(v => v.reac).length + ' reacciones' : ''}</button><button type="button" class="hs-btn" data-hs-borrar>Eliminar</button></div>`;
+  } else {
+    const mi = miVista(x.id) || {};
+    ab.innerHTML = `<div class="hs-reacs" role="group" aria-label="Reacciones rápidas">${REACS.map(r => `<button type="button" data-hs-reac="${r}" aria-label="Reaccionar ${r}">${r}</button>`).join('')}</div>
+      <div class="hs-resp"><input id="hsResp" maxlength="300" placeholder="Responder a ${h(nombreDe(x.uid, x.autor).split(' ')[0])}…" aria-label="Responder a la historia" autocomplete="off" enterkeyhint="send">
+      <button type="button" class="hs-cor ${mi.reac ? 'on' : ''}" data-hs-cor aria-label="${mi.reac ? 'Quitar reacción' : 'Me gusta'}">${mi.reac || '♡'}</button>
+      <button type="button" class="hs-btn" data-hs-enviar aria-label="Enviar respuesta">Enviar</button></div>`;
+  }
+}
+function abreHoja(x) {
+  const hj = $q('#hsHoja'), vs = [...(VISTAS.get(x.id) || [])].sort((a, b) => (b.respEn || b.en) - (a.respEn || a.en));
+  pausa('hoja', true); hj.hidden = false;
+  hj.innerHTML = `<header><span>Visto por ${vs.length}</span><button type="button" class="btn claro" data-hs-hojax style="padding:4px 12px">Cerrar</button></header>
+    <div class="lst">${vs.length ? vs.map(v => { const n = nombreDe(v.uid, v.nombre); return `<div class="hs-v">${avatar(n)}<div><b>${h(n)}</b>${v.resp ? `<p>Respondió: «${h(v.resp)}»</p>` : `<p class="meta">${h(C.hace(v.en))}</p>`}</div><span class="r">${h(v.reac || '')}</span></div>`; }).join('') : '<p class="meta" style="padding:14px 0">Todavía nadie ha visto esta historia.</p>'}</div>`;
+}
+
+/* ---------- escribir en Firebase ---------- */
+const refVista = (hid, uid) => C.F.doc(C.db, 'historias', hid, 'vistas', uid);
+function registraVista(x, extra) {
+  const yoN = (typeof YO !== 'undefined' && YO.nombre) || '';
+  return C.F.setDoc(refVista(x.id, yo()), Object.assign({ uid: yo(), nombre: yoN.slice(0, 80), dueno: x.uid, en: C.F.serverTimestamp() }, extra), { merge: true });
+}
+async function reaccionar(x, r) {
+  const antes = MIS_V.get(x.id) || {};
+  MIS_V.set(x.id, Object.assign({}, antes, { reac: r })); pintaAbajo(x);
+  try { await registraVista(x, { reac: r }); if (r) C.aviso('Reaccionaste ' + r); }
+  catch (e) { MIS_V.set(x.id, antes); pintaAbajo(x); err(e); }
+}
+async function responder(x) {
+  const i = $q('#hsResp'); const t = (i && i.value || '').trim().slice(0, 300); if (!t) return;
+  try {
+    await registraVista(x, { resp: t, respEn: C.F.serverTimestamp() });
+    MIS_V.set(x.id, Object.assign({}, MIS_V.get(x.id) || {}, { resp: t }));
+    i.value = ''; i.blur(); C.aviso('Respuesta enviada');
+  } catch (e) { err(e); }
+}
+async function borrar(id) {
+  /* primero las vistas (después ya no se podría comprobar quién es el autor) */
+  try { const s = await C.F.getDocs(C.F.collection(C.db, 'historias', id, 'vistas')); for (const d of s.docs) await C.F.deleteDoc(refVista(id, d.id)); } catch (e) { console.warn('vistas', e); }
+  await C.F.deleteDoc(C.F.doc(C.db, 'historias', id));
+}
+/* Al entrar: borra mis historias de hace más de 24 h */
+async function limpia() {
+  if (limpiado) return; limpiado = true;
+  try {
+    const s = await C.F.getDocs(C.F.query(C.F.collection(C.db, 'historias'), C.F.where('uid', '==', yo())));
+    for (const d of s.docs) { const t = C.msDe(d.data().creado); if (t && t < Date.now() - DIA) await borrar(d.id); }
+  } catch (e) { console.warn('limpieza historias', e); }
+}
+
+/* ============================================================
+   NUEVA HISTORIA: foto (o solo texto sobre un color) + texto que se puede mover
+   ============================================================ */
+function nueva() {
+  let m = $q('#mHist');
+  if (!m) {
+    m = document.createElement('div'); m.className = 'modal hs-ed'; m.id = 'mHist'; m.hidden = true;
+    m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Nueva historia');
+    document.body.appendChild(m);
+    m.addEventListener('click', e => { if (e.target === m) m.hidden = true; });
+  }
+  const S = { foto: '', archivo: null, texto: '', ty: .5, fondo: 'tinta' };
+  m.innerHTML = `<div class="hoja"><h3>Nueva historia</h3>
+    <div class="hs-prev" id="hsPrev"></div>
+    <div class="hs-bts"><label class="btn claro" for="hsArch">Elegir foto</label><input type="file" id="hsArch" accept="image/*" hidden><button type="button" class="btn claro" id="hsSinFoto" hidden>Quitar foto</button></div>
+    <div class="hs-cols" id="hsCols"><span class="meta">Fondo:</span>${Object.entries(FONDOS).map(([k, c]) => `<button type="button" data-f="${k}" style="background:${c}" aria-label="Fondo ${k}" class="${k === S.fondo ? 'on' : ''}"></button>`).join('')}</div>
+    <label for="hsTexto">Texto (opcional)</label><textarea id="hsTexto" maxlength="200" placeholder="Escribe algo…"></textarea>
+    <p class="hs-ayuda">Arrastra el texto sobre la imagen para moverlo. La historia se ve durante 24 horas.</p>
+    <p class="fb-err" id="hsErr" role="alert"></p>
+    <div class="acc2"><button type="button" class="btn claro" id="hsCancel">Cancelar</button><button type="button" class="btn rojo" id="hsOk">Compartir en tu historia</button></div></div>`;
+  const prev = m.querySelector('#hsPrev');
+  const pinta = () => {
+    prev.style.background = S.foto ? '#000' : FONDOS[S.fondo];
+    prev.innerHTML = (S.foto ? `<img src="${S.foto}" alt="">` : '') + (S.texto ? textoHtml(S, !!S.foto) : (S.foto ? '' : '<span class="meta" style="color:rgba(255,255,255,.7)">Elige una foto o escribe un texto</span>'));
+    m.querySelector('#hsCols').hidden = !!S.foto; m.querySelector('#hsSinFoto').hidden = !S.foto;
+  };
+  m.querySelector('#hsArch').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { S.foto = await comprimeImagen(f, 1080, 0.8, 'image/jpeg', 600000); pinta(); }
+    catch (er) { m.querySelector('#hsErr').textContent = 'No se pudo leer la imagen. Prueba con otra foto (JPG o PNG).'; }
+  };
+  m.querySelector('#hsSinFoto').onclick = () => { S.foto = ''; pinta(); };
+  m.querySelector('#hsCols').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; S.fondo = b.dataset.f; m.querySelectorAll('#hsCols button').forEach(x => x.classList.toggle('on', x === b)); pinta(); };
+  m.querySelector('#hsTexto').oninput = e => { S.texto = e.target.value; pinta(); };
+  /* mover el texto */
+  let arr = false;
+  prev.addEventListener('pointerdown', e => { if (!e.target.closest('.hs-tx')) return; arr = true; prev.setPointerCapture(e.pointerId); e.preventDefault(); });
+  prev.addEventListener('pointermove', e => { if (!arr) return; const r = prev.getBoundingClientRect(); S.ty = Math.max(.08, Math.min(.92, (e.clientY - r.top) / r.height)); const t = prev.querySelector('.hs-tx'); if (t) t.style.top = (S.ty * 100) + '%'; });
+  const fin = () => { arr = false; }; prev.addEventListener('pointerup', fin); prev.addEventListener('pointercancel', fin);
+  m.querySelector('#hsCancel').onclick = () => { m.hidden = true; };
+  m.querySelector('#hsOk').onclick = async e => {
+    const b = e.target, er = m.querySelector('#hsErr'); er.textContent = '';
+    const texto = S.texto.trim().slice(0, 200);
+    if (!S.foto && !texto) { er.textContent = 'Elige una foto o escribe un texto.'; return; }
+    b.disabled = true; b.textContent = 'Compartiendo…';
+    try {
+      await C.F.addDoc(C.F.collection(C.db, 'historias'), {
+        uid: yo(), autor: ((typeof YO !== 'undefined' && YO.nombre) || '').slice(0, 80), foto: S.foto, texto,
+        ty: Math.round(S.ty * 100) / 100, fondo: S.foto ? '' : S.fondo, creado: C.F.serverTimestamp()
+      });
+      m.hidden = true; C.aviso('Historia compartida');
+    } catch (x) { er.textContent = 'No se pudo compartir: ' + (x && (x.code || x.message) || 'error'); }
+    b.disabled = false; b.textContent = 'Compartir en tu historia';
+  };
+  pinta(); m.hidden = false;
+}
+
+/* ---------- vistas de mis historias (para «Visto por» y notificaciones) ---------- */
+function escuchaVistas() {
+  const mias = new Set([...HIST.values()].filter(x => x.uid === yo() && activa(x)).map(x => x.id));
+  paraV.forEach((f, id) => { if (!mias.has(id)) { f(); paraV.delete(id); VISTAS.delete(id); } });
+  mias.forEach(id => {
+    if (paraV.has(id)) return;
+    const f = C.F.onSnapshot(C.F.collection(C.db, 'historias', id, 'vistas'), s => {
+      VISTAS.set(id, s.docs.map(d => { const v = d.data({ serverTimestamps: 'estimate' }); return { uid: d.id, nombre: v.nombre || '', reac: v.reac || '', resp: v.resp || '', en: C.msDe(v.en), respEn: C.msDe(v.respEn) }; }));
+      const x = actual(); if (x && x.id === id) { pintaAbajo(x); if (!$q('#hsHoja').hidden) abreHoja(x); }
+      if (window.actualizaNotif) window.actualizaNotif();
+    }, e => console.warn('vistas', e));
+    paraV.set(id, f); C.parar.push(() => { f(); paraV.delete(id); });
+  });
+}
+/* Notificaciones para la campanita: reacciones y respuestas a mis historias */
+function eventos() {
+  const ev = [];
+  VISTAS.forEach((vs, hid) => {
+    const x = HIST.get(hid); if (!x || !activa(x)) return;
+    vs.forEach(v => {
+      if (v.uid === yo()) return;
+      const n = h(nombreDe(v.uid, v.nombre));
+      if (v.reac) ev.push({ id: `hr:${hid}:${v.uid}:${v.reac}`, tipo: 'historia', historia: hid, uid: v.uid, autor: v.nombre, t: v.en, html: `<b>${n}</b> reaccionó ${h(v.reac)} a tu historia` });
+      if (v.resp) ev.push({ id: `hp:${hid}:${v.uid}:${v.respEn}`, tipo: 'historia', historia: hid, uid: v.uid, autor: v.nombre, t: v.respEn, html: `<b>${n}</b> respondió a tu historia: «${h(v.resp.slice(0, 80))}»` });
+    });
+  });
+  return ev;
+}
+
+/* ============================================================ */
+export function iniciarHistorias(ctx) {
+  C = ctx; ponCss();
+  try { const r = localStorage.getItem(vKey()); VISTO = new Set(r ? JSON.parse(r) : []); } catch (e) { VISTO = new Set(); }
+  HIST.clear(); MIS_V.clear(); limpiado = false;
+  window.KB = window.KB || {};
+  window.KB.eventosHistorias = eventos;
+  window.KB.abreHistoria = hid => { const x = HIST.get(hid); if (!x || !abre(x.uid, hid)) { C.aviso('Esa historia ya no está disponible'); return; } if (x.uid === yo()) abreHoja(x); };
+  window.KB.historiaDe = uid => grupos().some(g => g.uid === uid);
+  window.KB.verHistoria = uid => abre(uid);
+  if (!document.body.dataset.hsListo) {
+    document.body.dataset.hsListo = '1';
+    document.addEventListener('click', e => {
+      const b = e.target.closest('#hsFila [data-hs-ver],#hsFila [data-hs-nueva]'); if (!b || !C || !yo()) return;
+      if (b.dataset.hsNueva !== undefined) nueva(); else abre(b.dataset.hsVer);
+    });
+    /* cada minuto: las historias de más de 24 h desaparecen */
+    setInterval(() => { if (C && yo() && !V) pintaFila(); }, 60000);
+  }
+  const desde = C.F.Timestamp.fromMillis(Date.now() - DIA);
+  C.parar.push(C.F.onSnapshot(C.F.query(C.F.collection(C.db, 'historias'), C.F.where('creado', '>', desde)), s => {
+    HIST.clear();
+    s.docs.forEach(d => {
+      const v = d.data({ serverTimestamps: 'estimate' });
+      HIST.set(d.id, { id: d.id, uid: v.uid, autor: v.autor || '', foto: v.foto || '', texto: v.texto || '', ty: typeof v.ty === 'number' ? v.ty : .5, fondo: v.fondo || '', t: C.msDe(v.creado) || Date.now() });
+    });
+    escuchaVistas();
+    if (!V) pintaFila();
+    if (window.actualizaNotif) window.actualizaNotif();
+  }, e => console.warn('historias', e)));
+  pintaFila();
+  limpia();
+}
