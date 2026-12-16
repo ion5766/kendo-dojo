@@ -10,6 +10,7 @@
    ============================================================ */
 import { firebaseConfig } from './firebase-config.js';
 import { iniciarTiendas } from './tiendas.js';
+import { iniciarCompeticiones } from './competiciones.js';
 import { FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, comprimeImagen, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, bandera, crearEditorFoto } from './datos-kendo.js';
 window.KENDO_OK = true; // la app cargó: el aviso de «no terminó de cargar» no hace falta
 window.htmlSedes = htmlSedes;
@@ -327,6 +328,7 @@ async function iniciar() {
   e$('#nfCerrar').onclick = () => { nfModal.hidden = true; };
   nfModal.onclick = ev => {
     if (ev.target === nfModal) { nfModal.hidden = true; return; }
+    const tor = ev.target.closest('[data-nf-torneo]'); if (tor) { nfModal.hidden = true; if (window.KB && window.KB.abreTorneo) window.KB.abreTorneo(tor.dataset.nfTorneo); return; }
     const it = ev.target.closest('[data-nf-post]'); if (!it) return;
     nfModal.hidden = true; ir(2);
     setTimeout(() => { const el = document.querySelector(`#feed [data-pm="${it.dataset.nfPost}"]`); if (el) el.closest('.ig').scrollIntoView({ block: 'start' }); }, 120);
@@ -344,10 +346,13 @@ async function iniciar() {
       Object.entries(d.reac || {}).forEach(([u, k]) => { if (u !== UID) ev.push({ id: `r:${id}:${u}:${k}`, post: id, uid: u, tipo: 'reac', k, resumen, t: 0 }); });
       (d.c || []).forEach(c => { if (c.uid !== UID) ev.push({ id: `c:${id}:${c.uid}:${c.t}`, post: id, uid: c.uid, tipo: 'com', texto: c.texto, autor: c.autor, resumen, t: c.t || 0 }); });
     });
+    /* invitaciones y staff de torneos (competiciones.js) */
+    if (window.KB && window.KB.eventosTorneos) ev.push(...window.KB.eventosTorneos());
     return ev;
   }
   const nombreDe = e => (USERS[e.uid] && USERS[e.uid].nombre) || e.autor || 'Un kendoka';
   const textoDe = e => {
+    if (e.tipo === 'torneo') return e.html;
     if (e.tipo === 'com') return `<b>${h(nombreDe(e))}</b> comentó tu publicación: «${h((e.texto || '').slice(0, 80))}»`;
     const r = REAC.find(x => x.k === e.k);
     return `<b>${h(nombreDe(e))}</b> reaccionó ${r ? r.kj + ' ' + h(r.n) : ''} a tu publicación${e.resumen ? ' «' + h(e.resumen) + '»' : ''}`;
@@ -365,15 +370,16 @@ async function iniciar() {
     const ids = new Set(ev.map(e => e.id)); VISTO.forEach(x => { if (!ids.has(x)) VISTO.delete(x); }); guardaVisto();
     const n = ev.filter(e => !VISTO.has(e.id)).length;
     nfBotones.forEach(b => { const s = b.querySelector('.nf-num'); s.hidden = !n; s.textContent = n > 99 ? '99+' : n; b.setAttribute('aria-label', n ? `Notificaciones: ${n} nuevas` : 'Notificaciones'); });
-    if (llegados.length === 1) aviso(nombreDe(llegados[0]) + (llegados[0].tipo === 'com' ? ' comentó tu publicación' : ' reaccionó a tu publicación'));
+    if (llegados.length === 1) aviso(llegados[0].tipo === 'torneo' ? (llegados[0].id.startsWith('ts:') ? 'Te añadieron al staff de un torneo' : 'Te invitaron a un torneo') : nombreDe(llegados[0]) + (llegados[0].tipo === 'com' ? ' comentó tu publicación' : ' reaccionó a tu publicación'));
     else if (llegados.length > 1) aviso('Tienes ' + llegados.length + ' notificaciones nuevas');
     if (!nfModal.hidden) pintaNotif();
   }
   function pintaNotif() {
     const l = [...EVENTOS].sort((a, b) => (VISTO.has(a.id) - VISTO.has(b.id)) || (b.t - a.t)).slice(0, 50);
-    e$('#nfLista').innerHTML = l.length ? l.map(e => `<button type="button" class="nf-it ${VISTO.has(e.id) ? '' : 'nuevo'}" data-nf-post="${h(e.post)}">${av(nombreDe(e))}<span><p>${textoDe(e)}</p>${e.t ? `<span class="meta">${hace(e.t)}</span>` : ''}</span></button>`).join('')
+    e$('#nfLista').innerHTML = l.length ? l.map(e => `<button type="button" class="nf-it ${VISTO.has(e.id) ? '' : 'nuevo'}" ${e.tipo === 'torneo' ? `data-nf-torneo="${h(e.torneo)}"` : `data-nf-post="${h(e.post)}"`}>${av(nombreDe(e))}<span><p>${textoDe(e)}</p>${e.t ? `<span class="meta">${hace(e.t)}</span>` : ''}</span></button>`).join('')
       : '<p class="nf-vacio">Aún no tienes notificaciones.<br>Aquí verás las reacciones y comentarios que reciban tus publicaciones.</p>';
   }
+  window.actualizaNotif = actualizaNotif;
   function abreNotif() {
     pintaNotif(); nfModal.hidden = false;
     EVENTOS.forEach(e => VISTO.add(e.id)); guardaVisto();
@@ -672,6 +678,7 @@ async function iniciar() {
     }, e => aviso(msg(e))));
     escuchaDojos(); escuchaSolicitudes(); escuchaForoMercado();
     iniciarTiendas({ db, F, parar, uid: () => UID, aviso, h, nombreDe: nombreU, hace, msDe, fotosA });
+    iniciarCompeticiones({ db, F, parar, uid: () => UID, aviso, msDe });
     parar.push(onSnapshot(query(collection(db, 'posts'), orderBy('creado', 'desc'), limit(100)), snap => {
       RAW_POSTS = snap.docs.map(s => ({ id: s.id, d: s.data({ serverTimestamps: 'estimate' }) }));
       armaPosts(); repinta(); actualizaNotif();
