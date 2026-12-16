@@ -18,6 +18,21 @@ const paraV = new Map();             // id de MI historia → dejar de escuchar 
 let VISTO = new Set();               // ids de historias que ya vi (en este dispositivo)
 let limpiado = false;
 const DIA = 864e5, DUR = 6000, VID_MAX_S = 60, VID_MAX_MB = 100;
+/* Música de las historias: pistas originales de Suburi (libres de derechos), en la carpeta /musica de la web.
+   Para añadir otra: sube el .mp3 a /musica y agrégala a esta lista. */
+const MUSICA = [
+  { id: 'taiko', t: 'Taiko', cat: 'Japonesa' },
+  { id: 'shakuhachi', t: 'Shakuhachi y koto', cat: 'Japonesa' },
+  { id: 'koto', t: 'Koto en calma', cat: 'Japonesa' },
+  { id: 'epica', t: 'Camino del guerrero', cat: 'Épica' },
+  { id: 'kiai', t: 'Kiai', cat: 'Épica' },
+  { id: 'entrenamiento', t: 'Keiko intenso', cat: 'Entrenamiento' }
+];
+const MUS_CLIP = 15, MUS_LARGO = 40;   // segundos que suena en la historia / largo de cada pista
+const musDe = m => m && MUSICA.find(x => x.id === m.id);
+const musUrl = id => '/musica/' + id + '.mp3';
+let MUS = null;   // un solo reproductor para el visor (así el navegador deja que suene)
+const musVisor = () => { if (!MUS) { MUS = new Audio(); MUS.preload = 'auto'; MUS.addEventListener('timeupdate', () => { if (V && V.mus && MUS.currentTime > V.mus.ini + MUS_CLIP) MUS.currentTime = V.mus.ini; }); } return MUS; };
 let ST = null, MUDO = false;   // Firebase Storage (se carga al usarlo) y sonido de los videos
 async function storage() {
   if (!ST) { const S = await import(C.CDN + 'firebase-storage.js'); ST = { S, st: S.getStorage(C.app) }; }
@@ -61,6 +76,16 @@ function ponCss() {
 .hs-esc video.hs-foto{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;background:#000}
 .hs-prev video{width:100%;height:100%;object-fit:contain;pointer-events:none}
 .hs-son{font-size:1.15rem}
+.hs-mus-et{font-size:.75rem;color:#fff;opacity:.85;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:6px}
+.hs-mus{border:1px solid #DAD6CE;border-radius:10px;padding:8px 10px;margin:6px 0;background:#fff}
+.hs-mus-l{display:grid;gap:4px;max-height:220px;overflow:auto}
+.hs-mus-l p{margin:6px 0 2px;font-size:.72rem;font-weight:700;color:#8A877F;text-transform:uppercase;letter-spacing:.04em}
+.hs-mus-i{display:flex;align-items:center;gap:8px;border:1px solid transparent;border-radius:8px;padding:6px 8px;background:#F6F5F2;cursor:pointer;font:inherit;text-align:left;width:100%}
+.hs-mus-i.on{border-color:#9E1B1E;background:#FBE9E7}
+.hs-mus-i b{flex:1;font-weight:600;font-size:.9rem}
+.hs-mus-i span{font-size:.8rem;color:#8A877F}
+.hs-mus-sel{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.9rem}
+.hs-mus-sel input[type=range]{flex:1;min-width:140px;accent-color:#9E1B1E}
 .hs-esc img.hs-foto{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
 /* transición suave: la historia aparece con un fundido; el video espera detrás de su portada hasta que de verdad se ve */
 #hsCont{animation:hsEntra .22s ease-out}
@@ -198,7 +223,7 @@ function visor() {
     const b = e.target.closest('[data-hs-son],[data-hs-x],[data-hs-borrar],[data-hs-vistas],[data-hs-hojax],[data-hs-reac],[data-hs-cor],[data-hs-enviar],[data-hs-perfil]');
     if (!b || !V) return;
     const x = actual(); if (!x) return;
-    if (b.dataset.hsSon !== undefined) { MUDO = !MUDO; if (V.vid) { V.vid.muted = MUDO; sonando(); } pintaSon(); return; }
+    if (b.dataset.hsSon !== undefined) { MUDO = !MUDO; if (V.mus) musVisor().muted = MUDO; else if (V.vid) V.vid.muted = MUDO; sonando(); pintaSon(); return; }
     if (b.dataset.hsX !== undefined) { cierra(); return; }
     if (b.dataset.hsVistas !== undefined) { abreHoja(x); return; }
     if (b.dataset.hsHojax !== undefined) { $q('#hsHoja').hidden = true; pausa('hoja', false); return; }
@@ -242,6 +267,7 @@ function abre(uid, hid) {
 }
 function cierra() {
   const m = $q('#hsVer'); if (m) m.hidden = true;
+  if (MUS) MUS.pause();
   const vd = $q('#hsCont video'); if (vd) vd.pause();
   VCACHE.forEach(o => { o.pause(); o.removeAttribute('src'); o.load(); }); VCACHE.clear();
   if (V) cancelAnimationFrame(V.raf); V = null;
@@ -251,6 +277,14 @@ function cierra() {
 function pausa(motivo, si) { if (!V) return; si ? V.pausas.add(motivo) : V.pausas.delete(motivo); sonando(); }
 /* el video se pausa y sigue junto con la historia */
 function sonando() {
+  if (V && V.mus) {
+    const a = musVisor();
+    if (V.pausas.size) { if (!a.paused) a.pause(); V.musIntento = false; }
+    else if (V.cargada && a.paused && !V.musIntento) {
+      V.musIntento = true; a.muted = MUDO;
+      a.play().catch(() => { a.muted = true; MUDO = true; pintaSon(); a.play().catch(() => {}); });
+    }
+  }
   const vd = V && V.vid; if (!vd) return;
   if (V.pausas.size) { if (!vd.paused) vd.pause(); }
   else if (V.cargada && vd.paused && !vd.ended) vd.play().catch(() => { vd.muted = true; MUDO = true; pintaSon(); vd.play().catch(() => {}); });
@@ -260,6 +294,7 @@ function tic(t) {
   if (!V) return;
   const dt = V.ult ? Math.min(100, t - V.ult) : 0; V.ult = t;
   const dur = V.dur || DUR;
+  if (V.mus && V.cargada && !V.musIntento && !V.pausas.size) sonando();
   if (V.vid) V.el = V.vid.currentTime * 1000;
   else if (V.cargada && !V.pausas.size) V.el += dt;
   const b = $q('#hsBarras b.on'); if (b) b.style.width = Math.min(100, V.el / dur * 100) + '%';
@@ -307,10 +342,13 @@ function muestra() {
   const g = V.gs[V.gi], mia = x.uid === yo();
   const viejo = $q('#hsCont video'); if (viejo) { viejo.pause(); viejo.onplaying = viejo.oncanplay = viejo.onended = viejo.onerror = viejo.onloadedmetadata = viejo.onwaiting = null; }
   V.el = 0; V.cargada = false; V.vid = null; V.dur = DUR;
+  /* música: suena el fragmento elegido; con música, la foto dura lo que el fragmento y el video va sin su audio */
+  const pista = musDe(x.musica); V.mus = pista ? { id: pista.id, ini: Math.max(0, Math.min(MUS_LARGO - MUS_CLIP, +x.musica.ini || 0)) } : null; V.musIntento = false;
+  { const a = musVisor(); a.pause(); if (V.mus) { if (!a.src.endsWith(musUrl(V.mus.id))) a.src = musUrl(V.mus.id); try { a.currentTime = V.mus.ini; } catch (e) {} a.muted = MUDO; if (!x.video) V.dur = MUS_CLIP * 1000; } }
   $q('#hsHoja').hidden = true; pausa('hoja', false);
   $q('#hsBarras').innerHTML = g.hs.map((y, k) => `<i><b class="${k === V.i ? 'on' : ''}" style="width:${k < V.i ? 100 : 0}%"></b></i>`).join('');
   const n = nombreDe(x.uid, x.autor);
-  $q('#hsQuien').innerHTML = `<button type="button" class="hs-btn" data-hs-perfil style="display:flex;align-items:center;gap:8px;padding:0">${avatar(n)}<b>${h(mia ? 'Tu historia' : NC(n))}</b></button><span class="meta">${h(C.hace(x.t))}</span><span class="esp"></span>${x.video ? `<button type="button" class="hs-btn hs-son" data-hs-son></button>` : ''}<button type="button" class="hs-btn hs-x" data-hs-x aria-label="Cerrar">×</button>`;
+  $q('#hsQuien').innerHTML = `<button type="button" class="hs-btn" data-hs-perfil style="display:flex;align-items:center;gap:8px;padding:0">${avatar(n)}<b>${h(mia ? 'Tu historia' : NC(n))}</b></button><span class="meta">${h(C.hace(x.t))}</span><span class="esp"></span>${musDe(x.musica) ? `<span class="hs-mus-et">🎵 ${h(musDe(x.musica).t)}</span>` : ''}${x.video || musDe(x.musica) ? `<button type="button" class="hs-btn hs-son" data-hs-son></button>` : ''}<button type="button" class="hs-btn hs-x" data-hs-x aria-label="Cerrar">×</button>`;
   const cont = $q('#hsCont');
   /* fundido de entrada */
   cont.classList.add('otra'); void cont.offsetWidth; cont.classList.remove('otra');
@@ -318,7 +356,7 @@ function muestra() {
     cont.style.background = '';
     /* portada (o un fondo difuminado del avatar) mientras el video carga; el video aparece cuando ya se mueve */
     cont.innerHTML = `${x.poster ? `<img class="hs-portada" src="${x.poster}" alt="">` : ''}<span class="hs-carga" aria-hidden="true"></span>${textoHtml(x, true)}`;
-    const vd = videoDe(x); V.vid = vd; vd.muted = MUDO;
+    const vd = videoDe(x); V.vid = vd; vd.muted = MUDO || !!V.mus;
     try { vd.currentTime = 0; } catch (e) {}
     vd.classList.add('esperando'); cont.insertBefore(vd, cont.firstChild.nextSibling || null);
     const carga = cont.querySelector('.hs-carga'), tCarga = setTimeout(() => { if (carga && vd.classList.contains('esperando')) carga.classList.add('on'); }, 300);
@@ -507,10 +545,64 @@ async function limpia() {
    NUEVA HISTORIA: tomar foto o grabar video al momento, o elegirlos de la galería.
    También solo texto sobre un color. El texto se puede mover.
    ============================================================ */
-const duracion = url => new Promise(ok => {
+const infoVideo = url => new Promise(ok => {
   const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true;
-  v.onloadedmetadata = () => ok(v.duration); v.onerror = () => ok(NaN); v.src = url;
+  v.onloadedmetadata = () => ok({ d: v.duration, w: v.videoWidth, h: v.videoHeight }); v.onerror = () => ok({ d: NaN, w: 0, h: 0 }); v.src = url;
 });
+/* ---------- videos ligeros: para que se vean fluidos ----------
+   Los videos del celular suelen venir en 1080p o 4K y muy pesados (10–50 Mbps): al verlos se traban.
+   Antes de subirlos los pasamos a 720p (~2,5 Mbps, MP4). Si el navegador no puede, se sube el original. */
+const VID_LADO = 1280, VID_BPS = 2500000;
+const tipoMp4 = () => !window.MediaRecorder || !MediaRecorder.isTypeSupported ? '' :
+  ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc1.42E01F,opus', 'video/mp4;codecs=avc1,opus'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+const pesado = (size, i) => i && isFinite(i.d) && i.d > 0 && (Math.max(i.w, i.h) > VID_LADO + 8 || size * 8 / i.d > VID_BPS * 1.5);
+function comprimeVideo(url, info, prog) {
+  const mime = tipoMp4();
+  if (!mime || !HTMLCanvasElement.prototype.captureStream || !info || !info.w) return Promise.resolve(null);
+  return new Promise(ok => {
+    const k = Math.min(1, VID_LADO / Math.max(info.w, info.h));
+    const W = Math.round(info.w * k / 2) * 2, H = Math.round(info.h * k / 2) * 2;
+    const v = document.createElement('video'), cv = document.createElement('canvas'), g = cv.getContext('2d');
+    cv.width = W; cv.height = H;
+    v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = url;
+    v.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+    document.body.appendChild(v);
+    let ctx = null, rec = null, partes = [], acabo = false, ultimo = 0, vigila = 0;
+    const fin = blob => {
+      if (acabo) return; acabo = true; clearInterval(vigila);
+      try { v.pause(); } catch (e) {} v.removeAttribute('src'); v.load(); v.remove();
+      if (ctx) ctx.close().catch(() => {});
+      ok(blob && blob.size > 20000 ? blob : null);
+    };
+    try {
+      /* el audio pasa por Web Audio (sin sonar por los parlantes) */
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const pistas = cv.captureStream(30).getVideoTracks();
+      if (AC) { ctx = new AC(); const src = ctx.createMediaElementSource(v), dst = ctx.createMediaStreamDestination(); src.connect(dst); pistas.push(...dst.stream.getAudioTracks()); ctx.resume().catch(() => {}); }
+      else v.muted = true;
+      rec = new MediaRecorder(new MediaStream(pistas), { mimeType: mime, videoBitsPerSecond: VID_BPS, audioBitsPerSecond: 128000 });
+    } catch (e) { fin(null); return; }
+    rec.ondataavailable = e => { if (e.data && e.data.size) partes.push(e.data); };
+    rec.onstop = () => fin(new Blob(partes, { type: 'video/mp4' }));
+    rec.onerror = () => fin(null);
+    const dibuja = () => {
+      if (acabo) return;
+      g.drawImage(v, 0, 0, W, H);
+      if (prog && info.d) prog(Math.min(99, Math.round(v.currentTime / info.d * 100)));
+      if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(dibuja); else requestAnimationFrame(dibuja);
+    };
+    v.onplaying = () => { if (rec.state === 'inactive') { g.drawImage(v, 0, 0, W, H); rec.start(1000); dibuja(); } };
+    v.onended = () => { if (rec.state !== 'inactive') rec.stop(); else fin(null); };
+    v.onerror = () => fin(null);
+    /* si se queda parado (pestaña oculta, error del navegador), se sube el original */
+    let quieto = 0;
+    vigila = setInterval(() => {
+      if (v.currentTime > ultimo + 0.01) { ultimo = v.currentTime; quieto = 0; return; }
+      if (++quieto > 8) { try { if (rec.state !== 'inactive') { rec.onstop = null; rec.stop(); } } catch (e) {} fin(null); }
+    }, 1000);
+    v.play().catch(() => fin(null));   // se llama dentro del toque en «Compartir»
+  });
+}
 function nueva() {
   let m = $q('#mHist');
   if (!m) {
@@ -519,7 +611,7 @@ function nueva() {
     document.body.appendChild(m);
     m.addEventListener('click', e => { if (e.target === m && !m.dataset.subiendo) cerrarEd(m); });
   }
-  const S = { foto: '', video: null, vurl: '', poster: '', texto: '', ty: .5, fondo: 'tinta' };
+  const S = { foto: '', video: null, vurl: '', poster: '', texto: '', ty: .5, fondo: 'tinta', musica: null };
   m._S = S;
   m.innerHTML = `<div class="hoja"><h3>Nueva historia</h3>
     <div class="hs-prev" id="hsPrev"></div>
@@ -527,7 +619,9 @@ function nueva() {
       <label class="btn claro" for="hsFotoCam">📷 Foto</label><input type="file" id="hsFotoCam" accept="image/*" capture="environment" hidden>
       <label class="btn claro" for="hsVidCam">🎥 Video</label><input type="file" id="hsVidCam" accept="video/*" capture="environment" hidden>
       <label class="btn claro" for="hsArch">Galería</label><input type="file" id="hsArch" accept="image/*,video/*" hidden>
+      <button type="button" class="btn claro" id="hsMusB">🎵 Música</button>
       <button type="button" class="btn claro" id="hsSinFoto" hidden>Quitar</button></div>
+    <div class="hs-mus" id="hsMus" hidden></div>
     <div class="hs-cols" id="hsCols"><span class="meta">Fondo:</span>${Object.entries(FONDOS).map(([k, c]) => `<button type="button" data-f="${k}" style="background:${c}" aria-label="Fondo ${k}" class="${k === S.fondo ? 'on' : ''}"></button>`).join('')}</div>
     <label for="hsTexto">Texto (opcional)</label><textarea id="hsTexto" maxlength="200" placeholder="Escribe algo…"></textarea>
     <p class="hs-ayuda">«Foto» y «Video» abren la cámara del celular (puedes cambiar a la cámara frontal). Videos de hasta ${VID_MAX_S} segundos. Arrastra el texto para moverlo. La historia dura 24 horas y luego se borra.</p>
@@ -542,14 +636,40 @@ function nueva() {
       + (S.texto ? textoHtml(S, !!hay) : (hay ? '' : '<span class="meta" style="color:rgba(255,255,255,.7);padding:0 14px;text-align:center">Toma una foto, graba un video o escribe un texto</span>'));
     m.querySelector('#hsCols').hidden = !!hay; m.querySelector('#hsSinFoto').hidden = !hay;
   };
+  /* ---- música: elegir pista y desde qué segundo suena (fragmento de 15 s) ---- */
+  const oye = m._oye || (m._oye = new Audio());
+  oye.ontimeupdate = () => { if (S.musica && oye.currentTime > S.musica.ini + MUS_CLIP) oye.currentTime = S.musica.ini; };
+  const mmss = n => Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2, '0');
+  const pintaMus = abierta => {
+    const box = m.querySelector('#hsMus'), p = musDe(S.musica);
+    m.querySelector('#hsMusB').textContent = p ? '🎵 ' + p.t : '🎵 Música';
+    if (!abierta && !p) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    const cats = [...new Set(MUSICA.map(x => x.cat))];
+    box.innerHTML = (p ? `<div class="hs-mus-sel"><b>🎵 ${h(p.t)}</b><span class="meta">desde ${mmss(S.musica.ini)}</span>
+        <input type="range" id="hsMusIni" min="0" max="${MUS_LARGO - MUS_CLIP}" step="1" value="${S.musica.ini}" aria-label="Desde qué segundo suena">
+        <button type="button" class="btn claro" id="hsMusOtra" style="min-height:34px;padding:0 10px">Cambiar</button><button type="button" class="btn claro" id="hsMusNo" style="min-height:34px;padding:0 10px">Quitar</button></div>
+        <p class="hs-ayuda" style="margin-top:4px">Mueve la barra para elegir el fragmento de ${MUS_CLIP} segundos que sonará.</p>` : '')
+      + (abierta ? `<div class="hs-mus-l">${cats.map(c => `<p>${h(c)}</p>` + MUSICA.filter(x => x.cat === c).map(x => `<button type="button" class="hs-mus-i${p && p.id === x.id ? ' on' : ''}" data-mus="${x.id}"><span>${p && p.id === x.id ? '▶' : '♪'}</span><b>${h(x.t)}</b><span>${h(x.cat)}</span></button>`).join('')).join('')}</div>` : '');
+    const ini = box.querySelector('#hsMusIni');
+    if (ini) ini.oninput = () => { S.musica.ini = +ini.value; box.querySelector('.hs-mus-sel .meta').textContent = 'desde ' + mmss(S.musica.ini); oye.currentTime = S.musica.ini; if (oye.paused) oye.play().catch(() => {}); };
+    const otra = box.querySelector('#hsMusOtra'); if (otra) otra.onclick = () => pintaMus(true);
+    const no = box.querySelector('#hsMusNo'); if (no) no.onclick = () => { S.musica = null; oye.pause(); pintaMus(false); };
+    box.querySelectorAll('[data-mus]').forEach(bt => bt.onclick = () => {
+      S.musica = { id: bt.dataset.mus, ini: S.musica && S.musica.id === bt.dataset.mus ? S.musica.ini : 0 };
+      oye.src = musUrl(S.musica.id); oye.currentTime = S.musica.ini; oye.play().catch(() => {});
+      pintaMus(false);
+    });
+  };
+  m.querySelector('#hsMusB').onclick = () => pintaMus(m.querySelector('#hsMus').hidden || !m.querySelector('.hs-mus-l'));
   const recibe = async f => {
     er$('');
     if (!f) return;
     if (/^video\//.test(f.type) || /\.(mp4|mov|webm|m4v|3gp)$/i.test(f.name || '')) {
       if (f.size > VID_MAX_MB * 1048576) { er$(`El video pesa ${Math.round(f.size / 1048576)} MB. El máximo es ${VID_MAX_MB} MB: graba uno más corto.`); return; }
-      const url = URL.createObjectURL(f), d = await duracion(url);
+      const url = URL.createObjectURL(f), info = await infoVideo(url), d = info.d;
       if (d > VID_MAX_S + 0.5) { URL.revokeObjectURL(url); er$(`El video dura ${Math.round(d)} segundos. El máximo es ${VID_MAX_S}: recórtalo o graba uno más corto.`); return; }
-      quitaVideo(); S.foto = ''; S.video = f; S.vurl = url; pinta(); portada(url).then(p => { if (S.vurl === url) S.poster = p; }); return;
+      quitaVideo(); S.foto = ''; S.video = f; S.vurl = url; S.vinfo = info; pinta(); portada(url).then(p => { if (S.vurl === url) S.poster = p; }); return;
     }
     try { const foto = await comprimeImagen(f, 1080, 0.8, 'image/jpeg', 600000); quitaVideo(); S.foto = foto; pinta(); }
     catch (x) { er$('No se pudo leer el archivo. Prueba con otra foto (JPG o PNG) o un video MP4.'); }
@@ -570,21 +690,25 @@ function nueva() {
     if (!S.foto && !S.video && !texto) { er$('Toma una foto, graba un video o escribe un texto.'); return; }
     b.disabled = true; b.textContent = 'Compartiendo…'; m.dataset.subiendo = '1';
     let vpath = '', video = '';
+    /* video pesado: se aligera antes de subir (empieza aquí mismo, dentro del toque, para que pueda leer el audio) */
+    const ligero = S.video && pesado(S.video.size, S.vinfo) ? comprimeVideo(S.vurl, S.vinfo, n => { b.textContent = 'Preparando video ' + n + '%'; }) : null;
     try {
       if (S.video) {
+        const chico = ligero ? await ligero : null;
+        const archivo = chico && chico.size < S.video.size ? chico : S.video;
         const { S: SS, st } = await storage();
-        const tipo = S.video.type || 'video/mp4', ext = (/(mp4|quicktime|webm|3gpp|x-m4v)/.exec(tipo) || ['mp4'])[0].replace('quicktime', 'mov').replace('3gpp', '3gp').replace('x-m4v', 'm4v');
+        const tipo = (archivo === S.video ? S.video.type : 'video/mp4') || 'video/mp4', ext = (/(mp4|quicktime|webm|3gpp|x-m4v)/.exec(tipo) || ['mp4'])[0].replace('quicktime', 'mov').replace('3gpp', '3gp').replace('x-m4v', 'm4v');
         vpath = `historias/${yo()}/${Date.now()}.${ext}`;
         const r = SS.ref(st, vpath);
         await new Promise((ok, mal) => {
-          const t = SS.uploadBytesResumable(r, S.video, { contentType: tipo });
+          const t = SS.uploadBytesResumable(r, archivo, { contentType: tipo, cacheControl: 'public,max-age=172800' });
           t.on('state_changed', p => { b.textContent = 'Subiendo video ' + Math.round(p.bytesTransferred / Math.max(1, p.totalBytes) * 100) + '%'; }, mal, ok);
         });
         video = await SS.getDownloadURL(r);
       }
       await C.F.addDoc(C.F.collection(C.db, 'historias'), {
         uid: yo(), autor: ((typeof YO !== 'undefined' && YO.nombre) || '').slice(0, 80), foto: S.video ? '' : S.foto, video, vpath, texto, ...(S.video && S.poster ? { poster: S.poster } : {}),
-        ty: Math.round(S.ty * 100) / 100, fondo: (S.foto || S.video) ? '' : S.fondo, creado: C.F.serverTimestamp(), expiraEn: expira()
+        ty: Math.round(S.ty * 100) / 100, fondo: (S.foto || S.video) ? '' : S.fondo, ...(musDe(S.musica) ? { musica: { id: S.musica.id, ini: S.musica.ini } } : {}), creado: C.F.serverTimestamp(), expiraEn: expira()
       });
       delete m.dataset.subiendo; cerrarEd(m); C.aviso('Historia compartida');
     } catch (x) {
@@ -598,7 +722,7 @@ function nueva() {
   };
   pinta(); m.hidden = false;
 }
-function cerrarEd(m) { const S = m._S; if (S && S.vurl) { URL.revokeObjectURL(S.vurl); S.vurl = ''; } m.hidden = true; m.innerHTML = ''; }
+function cerrarEd(m) { if (m._oye) { m._oye.pause(); m._oye.removeAttribute('src'); } const S = m._S; if (S && S.vurl) { URL.revokeObjectURL(S.vurl); S.vurl = ''; } m.hidden = true; m.innerHTML = ''; }
 
 /* ---------- vistas de mis historias (para «Visto por» y notificaciones) ---------- */
 function escuchaVistas() {
@@ -656,7 +780,7 @@ export function iniciarHistorias(ctx) {
     HIST.clear();
     s.docs.forEach(d => {
       const v = d.data({ serverTimestamps: 'estimate' });
-      HIST.set(d.id, { id: d.id, uid: v.uid, autor: v.autor || '', foto: v.foto || '', video: v.video || '', vpath: v.vpath || '', poster: typeof v.poster === 'string' && v.poster.startsWith('data:image/jpeg;base64,') ? v.poster : '', texto: v.texto || '', ty: typeof v.ty === 'number' ? v.ty : .5, fondo: v.fondo || '', t: C.msDe(v.creado) || Date.now() });
+      HIST.set(d.id, { id: d.id, uid: v.uid, autor: v.autor || '', foto: v.foto || '', video: v.video || '', vpath: v.vpath || '', poster: typeof v.poster === 'string' && v.poster.startsWith('data:image/jpeg;base64,') ? v.poster : '', texto: v.texto || '', ty: typeof v.ty === 'number' ? v.ty : .5, fondo: v.fondo || '', musica: v.musica && typeof v.musica.id === 'string' ? { id: v.musica.id, ini: +v.musica.ini || 0 } : null, t: C.msDe(v.creado) || Date.now() });
     });
     escuchaVistas(); sincronizaVistas();
     if (!V) pintaFila();
