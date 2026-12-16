@@ -123,11 +123,29 @@ export const DIAS_LARGOS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'
 
 /* Lee coordenadas de un texto: «-12.04, -77.03» o un enlace de Google Maps (…@-12.04,-77.03… o ?q=-12.04,-77.03) */
 export function leeCoordenadas(t) {
-  t = String(t || ''); if (t.includes('@')) t = t.slice(t.indexOf('@'));
-  const m = t.match(/(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/);
-  if (!m) return null;
-  const lat = +m[1], lon = +m[2];
-  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+  t = String(t || '');
+  const ok = (a, b) => { const lat = +a, lon = +b; return isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null; };
+  /* En un enlace de Google Maps, «!3d…!4d…» es el punto exacto del lugar; lo que va tras «@» es solo el centro de la pantalla */
+  let m = t.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+  if (m) return ok(m[1], m[2]);
+  m = t.match(/[?&](?:q|query|ll|destination|center)=(-?\d+(?:\.\d+)?)(?:,|%2C)\s*(-?\d+(?:\.\d+)?)/i);
+  if (m) return ok(m[1], m[2]);
+  if (t.includes('@')) t = t.slice(t.indexOf('@'));
+  m = t.match(/(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/);
+  return m ? ok(m[1], m[2]) : null;
+}
+
+/* Leaflet (mapa con calles) para colocar el pin a mano */
+let lfProm = null;
+export function cargaLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (lfProm) return lfProm;
+  lfProm = new Promise((ok, mal) => {
+    if (!document.querySelector('link[href*="leaflet@1.9.4"]')) { const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; css.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY='; css.crossOrigin = ''; document.head.appendChild(css); }
+    const js = document.createElement('script'); js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'; js.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo='; js.crossOrigin = '';
+    js.onload = () => ok(window.L); js.onerror = () => { lfProm = null; mal(new Error('leaflet')); }; document.head.appendChild(js);
+  });
+  return lfProm;
 }
 
 /* «Lun, Mié y Vie» */
@@ -239,6 +257,9 @@ function ponCss() {
 .sd-top b{flex:1;font-size:.9rem}
 .sd label{display:block;font-size:.8rem;font-weight:600;margin:8px 0 3px}
 .sd input[type=text],.sd input[type=time]{width:100%;min-height:42px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;font:inherit;background:#fff;color:#14161C}
+.sd-pinb{border:1px solid #9E1B1E;background:#fff;color:#9E1B1E;border-radius:6px;padding:8px 12px;cursor:pointer;font-family:inherit;font-weight:600;font-size:.85rem;margin-top:6px}
+.sd-mapa{height:260px;border-radius:8px;border:1px solid #CFCBC3;margin-top:8px;z-index:0}
+.sd-pin{width:22px;height:22px;border-radius:50% 50% 50% 0;background:#9E1B1E;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4);transform:rotate(-45deg)}
 .sd .sd-ayuda{font-size:.72rem;color:#5E6272;margin-top:3px}
 .sd-hor{border-top:1px dashed #DAD8D0;margin-top:10px;padding-top:8px}
 .sd-h{background:#F6F5F1;border-radius:6px;padding:8px;margin-top:8px}
@@ -288,6 +309,7 @@ export function crearEditorSedes(el, iniciales, opciones = {}) {
       <label>Dirección exacta</label><input type="text" data-s="direccion:${si}" maxlength="150" value="${esc(s.direccion)}" placeholder="Ej.: Av. Arequipa 1234, Miraflores (2.º piso)">
       <label>Ubicación en el mapa${opciones.coordsOpcional && opciones.coordsOpcional(si) ? ' (opcional)' : ''}</label><input type="text" data-s="coord:${si}" value="${esc(s.coord)}" placeholder="Pega aquí el enlace de Google Maps o las coordenadas">
       <p class="sd-ayuda">${opciones.ayudaCoord ? opciones.ayudaCoord(si) : 'En Google Maps haz clic derecho sobre la sede y pulsa las coordenadas para copiarlas (o copia el enlace de la barra del navegador).'}</p>
+      <button type="button" class="sd-pinb" data-pin-sede="${si}">📍 ${s.coord ? 'Ajustar el punto en el mapa' : 'Marcar en el mapa'}</button><div class="sd-mapa" data-mapa-sede="${si}" hidden></div>
       <div class="sd-hor"><b style="font-size:.85rem">Fotos de la sede (máx. 3)</b>
         <div class="sd-fotos">${s.fotos.map((f, fi) => `<div class="sd-f"><img src="${f.img || f.url}" alt=""><button type="button" data-quita-foto="${si}:${fi}" aria-label="Quitar foto">✕</button></div>`).join('')}</div>
         ${s.fotos.length < 3 ? `<label class="sd-mas" style="display:block;text-align:center">+ Añadir fotos<input type="file" accept="image/*" multiple hidden data-fotos-sede="${si}"></label>` : ''}</div>
@@ -308,7 +330,38 @@ export function crearEditorSedes(el, iniciales, opciones = {}) {
     pinta();
   });
   const sueltaFoto = f => { if (f.id) borrar.push(f.id); if (f.url) URL.revokeObjectURL(f.url); };
+  const abreMapa = si => {
+    const box = el.querySelector(`[data-mapa-sede="${si}"]`), inp = el.querySelector(`[data-s="coord:${si}"]`); if (!box) return;
+    if (!box.hidden) { box.hidden = true; return; }
+    box.hidden = false; box.innerHTML = '<p class="sd-ayuda" style="padding:10px">Cargando mapa…</p>';
+    cargaLeaflet().then(L => {
+      box.innerHTML = '';
+      const c = leeCoordenadas(inp.value), otra = sedes.map(x => leeCoordenadas(x.coord)).find(Boolean), cen = c ? [c.lat, c.lon] : otra ? [otra.lat, otra.lon] : (opciones.centro || null);
+      const map = L.map(box, { zoomControl: true, attributionControl: true, maxZoom: 19 });
+      map.attributionControl.setPrefix('');
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
+      map.setView(cen || [0, -40], c ? 18 : (cen ? 12 : 2));
+      const icono = L.divIcon({ className: '', html: '<div class="sd-pin"></div>', iconSize: [22, 22], iconAnchor: [11, 26] });
+      let mk = null;
+      const pon = ll => {
+        const v = `${ll.lat.toFixed(6)}, ${ll.lng.toFixed(6)}`; inp.value = v; sedes[si].coord = v;
+        if (!mk) { mk = L.marker(ll, { draggable: true, icon: icono, autoPan: true }).addTo(map); mk.on('dragend', () => pon(mk.getLatLng())); }
+        else mk.setLatLng(ll);
+        const b = el.querySelector(`[data-pin-sede="${si}"]`); if (b) b.textContent = '📍 Listo · ocultar mapa';
+      };
+      if (c) { mk = L.marker(cen, { draggable: true, icon: icono, autoPan: true }).addTo(map); mk.on('dragend', () => pon(mk.getLatLng())); }
+      map.on('click', e => pon(e.latlng));
+      const nota = document.createElement('p'); nota.className = 'sd-ayuda'; nota.dataset.notaMapa = si;
+      nota.textContent = 'Toca el mapa justo en la puerta del dojo, o arrastra el pin rojo. Acerca con + para ver las calles.';
+      box.after(nota);
+      setTimeout(() => map.invalidateSize(), 50);
+    }).catch(() => { box.innerHTML = '<p class="sd-ayuda" style="padding:10px">No se pudo cargar el mapa. Pega el enlace de Google Maps arriba.</p>'; });
+  };
   el.addEventListener('click', e => {
+    const pb = e.target.closest('[data-pin-sede]');
+    if (pb) { e.preventDefault(); guarda(); const si = +pb.dataset.pinSede, box = el.querySelector(`[data-mapa-sede="${si}"]`);
+      if (box && !box.hidden) { box.hidden = true; box.innerHTML = ''; const n = el.querySelector(`[data-nota-mapa="${si}"]`); if (n) n.remove(); pb.textContent = '📍 Ajustar el punto en el mapa'; return; }
+      abreMapa(si); return; }
     const t = e.target.closest('[data-dia],[data-mas-hor],[data-quita-hor],[data-mas-sede],[data-quita-sede],[data-quita-foto]'); if (!t) return;
     e.preventDefault(); guarda();
     const k = t.dataset;
