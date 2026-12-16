@@ -20,9 +20,9 @@
     this.unobserve=function(){};this.disconnect=function(){};};
 })();
 </script>
-<title>Kendo Dojo – Comunidad de kendokas</title>
+<title>Suburi – Comunidad de kendokas</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0B0B0D">
+<meta name="theme-color" content="#FFFFFF">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&family=Shippori+Mincho:wght@700;800&display=swap" rel="stylesheet">
 <style>
@@ -743,13 +743,242 @@ nav::before{width:16.6667%}
   .pv{height:110px}.igs{height:340px}.tile{min-height:280px}.hoja.dj .igs,.hoja.dj .tile{height:260px;min-height:0}
   #feed .tile{min-height:260px}
 }
+
+/* =====================================================================
+   DISEÑO SOBRIO (dic. 2026)
+   Una sola línea visual para toda la app: fondo papel claro, tinta oscura,
+   un rojo discreto como acento, tarjetas blancas con borde fino.
+   Sin degradados, sin kanjis gigantes de fondo y sin cabeceras llamativas.
+   Este bloque solo cambia el aspecto: no toca ninguna función.
+   ===================================================================== */
+:root{--ai:#1E1F24;--ai2:#3A3B42;--sumi:#1E1F24;--papel:#F6F5F2;--linea:#E2DFD8;--suave:#66666D;--rojo:#9E1B1E;--rojo2:#9E1B1E;--bambu:#8A7A5C;--fondo:#F6F5F2;--borde2:#CFCBC2;--hover:#EFEDE8}
+body,body:not(.x){background:var(--fondo)}
+.app{background:var(--fondo)}
+h2{font-family:"Noto Sans","Segoe UI",system-ui,sans-serif;font-weight:700;letter-spacing:-.2px;color:var(--sumi)}
+.tt,.ch,.hoja h3,.stat b,.tp-i strong,.gt b,.ap,.hs b,.hn b,.rc h3,.sep,.igp-nm h2,.kb-tc h2{font-family:"Noto Sans","Segoe UI",system-ui,sans-serif}
+:focus-visible{outline:2px solid var(--sumi);outline-offset:2px}
+
+/* Cabecera de cada sección: título, subtítulo y una línea fina */
+.banda,#p1 .banda,#p5 .banda,.hero{background:none;border:0;border-bottom:1px solid var(--linea);border-radius:0;padding:0 0 14px;margin-bottom:20px;color:var(--sumi);overflow:visible}
+.banda::before,.hero::before,.banda h2::after{content:none;display:none}
+.banda h2,.hero h2{color:var(--sumi);font-size:1.55rem;font-weight:700;margin:0}
+.banda .sub,.hero .sub{color:var(--suave);font-size:.9rem;margin:4px 0 0}
+.kz,.kz2,.hero>.marca,.igp-k,.gk{display:none!important}
+
+/* Cabecera del móvil */
+header{background:#fff;color:var(--sumi);border-bottom:1px solid var(--linea)}
+.sello{width:34px;height:34px;font-size:18px;border-radius:4px;background:var(--rojo);color:#fff;box-shadow:none}
+header h1{font-family:"Noto Sans","Segoe UI",system-ui,sans-serif;font-size:1.05rem;font-weight:700;letter-spacing:0}
+header h1 small{opacity:1;color:var(--suave);font-size:.68rem}
+.gear{border:1px solid var(--linea);color:var(--sumi);background:#fff}
+.gear:hover{background:var(--hover)}
+.flechas button{border-color:var(--linea);color:var(--sumi)}
+.flechas button:hover{background:var(--hover)}
+
+/* Barra inferior del móvil */
+nav{background:#fff;border-top:1px solid var(--linea)}
+nav::before{top:-1px;height:2px;background:var(--sumi)}
+nav button{color:#8A8A90}
+nav button[aria-selected=true]{color:var(--sumi)}
+nav button[aria-selected=true] svg{stroke:var(--sumi)}
+.nvg{display:none}
+
+/* Botones, campos y etiquetas */
+.btn{border-radius:6px;font-weight:600}
+.btn.rojo{background:var(--rojo);color:#fff}
+.btn.rojo:hover{background:#861517}
+.btn.claro{background:#fff;color:var(--sumi);box-shadow:inset 0 0 0 1px var(--borde2)}
+.btn.claro:hover{background:var(--hover)}
+.buscar,.msel,.filtros select,.cnew input,.hoja input,.hoja select,.hoja textarea,.nuevo textarea{border-color:var(--borde2);border-radius:6px;background:#fff;color:var(--sumi)}
+.buscar:focus,.cnew input:focus,.hoja input:focus,.hoja select:focus,.hoja textarea:focus,.nuevo textarea:focus{border-color:var(--sumi)}
+.chip{border:1px solid var(--borde2);color:var(--sumi);background:#fff;border-radius:6px;font-weight:600;min-height:40px;padding:6px 14px}
+.chip:hover{border-color:var(--sumi)}
+.chip.on{background:var(--sumi);border-color:var(--sumi);color:#fff}
+.cat{background:var(--hover);color:var(--suave);border-radius:4px;font-weight:600;letter-spacing:.2px}
+.pais-tag,.logros span{border-color:var(--linea);color:var(--suave)}
+.aviso{border:1px solid var(--linea);border-left:3px solid var(--bambu);border-radius:6px;background:#fff}
+.seg,#p1 .seg{border:1px solid var(--borde2);border-radius:6px}
+.seg .pill,#p1 .seg .pill{background:var(--sumi)}
+.seg button,#p1 .seg button{color:var(--sumi);min-height:46px;font-weight:600}
+.seg button.on,#p1 .seg button.on{color:#fff}
+.mseg{background:var(--hover);border-radius:8px}
+.mseg button[aria-selected=true]{box-shadow:0 0 0 1px var(--linea)}
+.toast{background:var(--sumi);border-left:0;border-radius:6px}
+
+/* Tarjetas: blancas, borde fino, sin sombras ni saltos al pasar el ratón */
+.card,.ig,.tema,.com,.art,.stat,.rc,.lista .item,.kb-card,.kb-p{background:#fff;border:1px solid var(--linea);border-radius:8px;box-shadow:none}
+.card{border-radius:8px}
+.post{border-top:1px solid var(--linea)}
+.tema{border-left:1px solid var(--linea)}
+.tema:hover,.lista .item:hover,.art:hover,.dj-i:hover{transform:none!important;box-shadow:none!important;border-color:var(--borde2)}
+.stat{border-top:1px solid var(--linea)}
+.stat b{color:var(--sumi);font-weight:700}
+.tt{font-weight:700;color:var(--sumi);font-size:1.08rem}
+.ch{font-weight:700;color:var(--sumi);font-size:1.05rem}
+.hoja h3{font-weight:700;color:var(--sumi);font-size:1.25rem}
+.hoja{background:var(--fondo)}
+.modal{background:rgba(20,20,24,.5)}
+.cms .com{background:var(--fondo)}
+
+/* Inicio: publicar y publicaciones */
+.nuevo{background:#fff;border:1px solid var(--linea);border-top:1px solid var(--linea)}
+.nuevo .meta{color:var(--suave)}
+.ring{background:none;padding:0;box-shadow:0 0 0 1px var(--linea);border-radius:50%}
+.ring .av{border:0}
+.igw{background:#F0EEE9}
+.tile,#feed .tile{background:#F0EEE9;color:var(--sumi);place-items:center start;text-align:left;padding:32px 36px}
+.tile p{font-family:"Noto Sans","Segoe UI",system-ui,sans-serif;font-weight:500;font-size:clamp(1.05rem,3.6vw,1.3rem);line-height:1.6;color:var(--sumi)}
+.tile.ph{place-items:end start}
+.tile .lab{color:var(--sumi)}
+.foto{background:#F0EEE9;color:var(--sumi)}
+.stamp{color:var(--rojo);text-shadow:none}
+.ib{color:var(--sumi)}
+.ib:hover{background:var(--hover)}
+.rb{box-shadow:inset 0 0 0 1.5px var(--borde2)}
+.rb.on{background:var(--rojo);box-shadow:none}
+.rl,.pbtn{color:var(--rojo)}
+.rs i{background:var(--sumi)}
+.vp-txt{background:#F0EEE9;color:var(--sumi);font-family:"Noto Sans","Segoe UI",system-ui,sans-serif;font-weight:500;font-size:1.15rem}
+
+/* Kendokas: ahora en claro, igual que el resto */
+#p1,#p5{background:var(--fondo);color:var(--sumi);color-scheme:light}
+#p1 .buscar,#p1 .filtros select,#p5 .buscar{background:#fff;border-color:var(--borde2);color:var(--sumi)}
+#p1 .buscar::placeholder,#p5 .buscar::placeholder{color:#8A8A90}
+#p1 .buscar:focus,#p5 .buscar:focus{border-color:var(--sumi)}
+#p1 .card,#p5 .card{background:#fff;border-color:var(--linea);color:var(--sumi)}
+#p1 .tuPos,.tuPos{border-left:3px solid var(--rojo)}
+#p1 .tp-i,.tp-i{color:var(--suave)}
+#p1 .tp-i strong,.tp-i strong{color:var(--sumi);font-weight:700;font-size:1.25rem}
+.sello-t{width:56px;height:56px;border-radius:6px;background:var(--hover);color:var(--sumi);font-size:1.05rem;animation:none}
+.ta,.tb,.tc,.tk,#p1 .ta,#p1 .tb,#p1 .tc,#p1 .tk{--tier:var(--fondo);--tx:var(--sumi);--ring:var(--linea)}
+.gh,#p1 .gh,#p1 .ta .gh,#p1 .tb .gh,#p1 .tc .gh,#p1 .tk .gh{background:var(--fondo);color:var(--sumi);border:0;border-bottom:1px solid var(--linea);border-radius:0;box-shadow:none;padding:12px 2px 8px}
+.gt{display:flex;align-items:baseline;gap:10px}
+.gt b{font-size:1.15rem;font-weight:700}
+.gt span{font-size:.82rem;color:var(--suave);opacity:1}
+.grupo{margin-bottom:20px}
+.grupo.rv{opacity:1;transform:none;transition:none}
+#p1 .lista .item,.lista .item{background:#fff;border:1px solid var(--linea);color:var(--sumi)}
+#p1 .item .meta{color:var(--suave)}
+.item .av,#p1 .item .av{box-shadow:none}
+#p1 .item.yo,.item.yo{background:#fff;border-color:var(--linea);box-shadow:inset 3px 0 0 var(--rojo)}
+.kj{color:#A3A099;font-size:1rem}
+.item .tg,.tp-i .tg,#p1 .item .tg,#p1 .tp-i .tg{color:var(--suave);font-weight:500}
+.gr{font-family:"Noto Sans","Segoe UI",system-ui,sans-serif;font-weight:700;font-size:.92rem;border-radius:4px;padding:3px 12px}
+.gr.dan{background:var(--sumi);color:#fff}
+.gr.kyu{background:#fff;color:var(--sumi);box-shadow:inset 0 0 0 1px var(--sumi)}
+.gr.sho{background:#fff;color:var(--suave);box-shadow:inset 0 0 0 1px var(--borde2)}
+.dr{color:var(--sumi)}
+.dr:hover{background:var(--hover)}
+.db{background:var(--hover)}
+.db i{background:var(--sumi)}
+.dr.kyu .db i{background:#A3A099}
+.dr.yo .dg{color:var(--rojo)}
+.hn b{text-shadow:none}
+.hs{border-top-color:var(--linea)}
+
+/* Separadores de lista */
+.sep{color:var(--sumi);font-weight:700;font-size:1rem;margin:22px 0 10px}
+.sep::before{display:none}
+.sep::after{background:var(--linea)}
+.sep small{color:var(--suave)}
+
+/* Dojos */
+.gl{background:#1E1F24;border:1px solid var(--linea);border-radius:8px}
+.gz button{background:#fff;color:var(--sumi);border-color:var(--linea)}
+.gz button:hover{background:var(--hover);border-color:var(--borde2)}
+.colb{background:var(--sumi);border-radius:6px}
+.dj-i{background:#fff;border:1px solid var(--linea);border-left:1px solid var(--linea);border-radius:8px;color:var(--sumi)}
+.dj-i:hover{border-left-color:var(--borde2)}
+.dth,.rk{background:#F0EEE9;color:#8A877F;font-family:"Shippori Mincho",serif;border:1px solid var(--linea)}
+.dtx .meta{color:var(--suave)}
+.dd{color:var(--suave)}
+.dj-rev{color:var(--rojo);border-color:#E3C4C4}
+
+/* Mercado */
+.aph{background:#F0EEE9}
+.aph .kk{color:#A3A099;font-size:2.2rem}
+.tag.t{background:var(--sumi)}
+.tag.e{background:#fff;color:var(--sumi);box-shadow:0 0 0 1px var(--linea)}
+.ap{font-family:"Noto Sans","Segoe UI",system-ui,sans-serif;font-weight:700;font-size:1.3rem;color:var(--sumi)}
+.art.vendido .tag.e{background:var(--rojo)}
+
+/* Perfil */
+.portada{background:#fff;color:var(--sumi);border:1px solid var(--linea);border-bottom:1px solid var(--linea)}
+.portada::before{display:none}
+.portada h2{color:var(--sumi)}
+.grado{background:var(--sumi);border-color:var(--sumi)}
+.igp-nm .gr.dan{background:var(--sumi)}
+.igp-kj{color:var(--suave);font-family:"Noto Sans","Segoe UI",system-ui,sans-serif;font-weight:600}
+.igp-dojo::before{content:"Dojo: ";font-family:inherit;color:var(--suave);font-weight:400}
+.igp-cel{background:#F0EEE9;color:var(--sumi)}
+.igp-cel img+.igp-tx{color:#fff}
+.igp-acc .btn.claro{background:#fff;box-shadow:inset 0 0 0 1px var(--borde2)}
+.igp-acc .btn.claro:hover{background:var(--hover)}
+.igp-vacio span{border:1px solid var(--borde2);color:#A3A099;font-size:1.4rem}
+.pf-tema:hover{background:var(--hover)}
+
+/* Panel derecho del inicio */
+.rc h3{font-size:.95rem;font-weight:700;color:var(--sumi)}
+.rc h3::before{display:none}
+.rli:hover{background:var(--hover)}
+.rmas{color:var(--sumi);text-decoration:underline;text-underline-offset:3px}
+.rkb{display:none}
+
+/* Sin animaciones decorativas (solo se dejan las de abrir ventanas) */
+.pagina.act .col>*,.lista .item,.grupo.vis .item,.gh,.com,#rk::before,.db i,.reac button.sello .rj,.rb.pop{animation:none!important}
+
+/* ===== Escritorio: barra lateral clara y ordenada por grupos ===== */
+@media(min-width:1024px){
+  body{background:var(--fondo)}
+  header{background:#fff;border-right:1px solid var(--linea);border-bottom:0;padding:24px 20px 14px}
+  header h1{font-size:1.1rem}
+  nav{background:#fff;border-right:1px solid var(--linea);padding:4px 12px 16px;gap:2px}
+  nav::after{display:none}
+  nav button{min-height:42px;padding:0 12px;border-radius:6px;font-size:.95rem;color:#4A4A50;gap:12px}
+  nav button:hover{background:var(--hover);color:var(--sumi)}
+  nav button[aria-selected=true]{background:var(--hover);color:var(--sumi);font-weight:700;box-shadow:inset 2px 0 0 var(--rojo)}
+  nav button[aria-selected=true] svg{stroke:var(--sumi)}
+  nav svg{width:20px;height:20px;stroke-width:1.7}
+  nav button[data-i="4"]{margin-top:0}
+  nav button[data-i="4"]::before{display:none}
+  .nvg{display:block;flex:none;font-size:.7rem;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:#8A8A90;padding:16px 12px 6px}
+  .nvg:first-child{padding-top:6px}
+  .sbpie{background:#fff;border-right:1px solid var(--linea);padding:12px}
+  .sbpie::before{background:var(--linea);left:12px;right:12px}
+  .sbpub{min-height:44px}
+  .sbme{color:var(--sumi)}
+  .sbme:hover{background:var(--hover)}
+  .sbme .av{box-shadow:none}
+  .sbme small{color:var(--suave)}
+  .sbyo .gear{border-color:var(--linea)}
+  .sbyo .gear:hover{background:var(--hover);border-color:var(--borde2)}
+  .banda{padding:0 0 16px}
+  .banda h2{font-size:1.7rem}
+  .modal{background:rgba(20,20,24,.45);-webkit-backdrop-filter:none;backdrop-filter:none}
+  .hoja{box-shadow:0 12px 40px rgba(0,0,0,.18)}
+  #p1,#p5{scrollbar-color:var(--borde2) transparent}
+  .rc{padding:14px}
+}
+
+/* Ajustes finales del diseño sobrio */
+.gl{background:#fff}
+.gh2{color:var(--suave)}
+.tile:not(.ph),#feed .tile:not(.ph){aspect-ratio:auto;min-height:180px;max-height:none}
+@media(min-width:1024px){
+  .sbyo{flex-wrap:wrap;gap:6px}
+  .sbme{flex:1 1 100%;order:-1}
+  .sbyo .gear{width:38px;height:38px}
+  #p5>.col{grid-template-rows:auto auto auto auto auto 1fr}
+  #p5>.col>.gl{grid-row:2/span 5}
+}
+@media(max-width:480px){header h1 small{display:none}}
 </style>
 </head>
 <body>
 <div class="app">
   <header>
     <div class="sello" aria-hidden="true">剣</div>
-    <h1>Kendo Dojo<small>Comunidad de kendokas</small></h1>
+    <h1>Suburi<small>Comunidad de kendokas</small></h1>
     <div class="flechas">
       <button id="prev" aria-label="Sección anterior">‹</button>
       <button id="next" aria-label="Sección siguiente">›</button>
@@ -971,7 +1200,7 @@ const GRADO_DESDE={a:'2012-11',b:'2016-05',c:'2009-11',d:'2015-08',e:'2018-03',f
 JUGADORES.forEach(j=>{if(GRADO_DESDE[j.id])j.gradoDesde=GRADO_DESDE[j.id]});
 /* Meses que lleva en su grado actual */
 const mesesGrado=j=>{if(!j.gradoDesde)return 0;const [a,m]=j.gradoDesde.split('-').map(Number),h=new Date();return Math.max(0,(h.getFullYear()-a)*12+(h.getMonth()+1-m))};
-const tiempoGrado=j=>{if(tipo(j.grado||'')==='sho')return j.desde?tiempoPractica(j)+' · desde '+fechaDesde(j.desde):'';if(!j.gradoDesde)return '';const n=mesesGrado(j);if(n<1)return 'Menos de 1 mes en el grado';
+const tiempoGrado=j=>{if(tipo(j.grado||'')==='sho')return j.desde?'Empezó en '+fechaDesde(j.desde)+' · '+tiempoPractica(j):'';if(!j.gradoDesde)return '';const n=mesesGrado(j);if(n<1)return 'Menos de 1 mes en el grado';
   if(n<12)return n+(n===1?' mes en el grado':' meses en el grado');const a=Math.floor(n/12);return a+(a===1?' año en el grado':' años en el grado')};
 /* Orden dentro del mismo grado: 'mas' = más tiempo primero (también hay 'menos' y 'mixto': dan más tiempo, kyu menos) */
 let ORDEN_TIEMPO='mas';
@@ -980,8 +1209,9 @@ let ORDEN_TIEMPO='mas';
 const anioIni=j=>{const [a,m]=String(j.desde||'').split('-').map(Number);return a?a*12+(m||12):1e9};
 const MES_C=['ene.','feb.','mar.','abr.','may.','jun.','jul.','ago.','sep.','oct.','nov.','dic.'];
 const fechaDesde=s=>{const [a,m]=String(s||'').split('-');return a?(m?MES_C[+m-1]+' '+a:a):''};
+/* Se calcula con la fecha de hoy, así que se actualiza solo. Texto neutral: no sabemos si sigue practicando. */
 const tiempoPractica=j=>{const [a,m]=String(j.desde||'').split('-').map(Number);if(!a)return '';const h=new Date(),n=(h.getFullYear()-a)*12+(h.getMonth()+1-(m||1));
-  if(n<1)return 'Empezó este mes';if(n<12)return n+(n===1?' mes practicando':' meses practicando');const y=Math.floor(n/12),r=n%12;return y+(y===1?' año':' años')+(m&&r?' y '+r+(r===1?' mes':' meses'):'')+' practicando'};
+  if(n<1)return 'este mes';if(n<12)return 'hace '+n+(n===1?' mes':' meses');const y=Math.floor(n/12),r=n%12;return 'hace '+(m?'':'unos ')+y+(y===1?' año':' años')+(m&&r?' y '+r+(r===1?' mes':' meses'):'')};
 const porTiempo=(x,y)=>{if(tipo(x.grado)==='sho')return anioIni(x)-anioIni(y);const d=mesesGrado(y)-mesesGrado(x);return ORDEN_TIEMPO==='menos'||(ORDEN_TIEMPO==='mixto'&&tipo(x.grado)==='kyu')?-d:d};
 /* valor del grado: dan sube (1º dan=101 … 8º dan=108), kyu baja (1º kyu=99, 2º kyu=98 …) */
 const gv=g=>{const n=parseInt(g);return /dan/.test(g)?100+n:/kyu/.test(g)?100-n:0};
@@ -1103,7 +1333,7 @@ $('#feed').addEventListener('pointerup',e=>{
 /* Contador de fotos al deslizar */
 $('#feed').addEventListener('scroll',e=>{const m=e.target;if(m.classList&&m.classList.contains('igm')){const c=m.parentNode.querySelector('.cnt');if(c)c.textContent=(Math.round(m.scrollLeft/m.clientWidth)+1)+'/'+m.children.length}},true);
 async function compartir(id){const p=fid(id),tx=p.autor+': '+(p.texto||'');
-  try{if(navigator.share){await navigator.share({title:'Kendo Dojo',text:tx});return}await navigator.clipboard.writeText(tx);aviso('Texto copiado')}catch(e){}}
+  try{if(navigator.share){await navigator.share({title:'Suburi',text:tx});return}await navigator.clipboard.writeText(tx);aviso('Texto copiado')}catch(e){}}
 $('#feed').onclick=e=>{
   const t=e.target;
   const cm=t.closest('[data-cm]');
@@ -1373,20 +1603,18 @@ function dibuja(t){
   const r=W*.43*G.zoom,c0=W/2;
   proj.translate([c0,c0]).scale(r).rotate([G.rot[0],G.rot[1]]);
   gx.clearRect(0,0,W,W);
-  let g=gx.createRadialGradient(c0,c0,r*.97,c0,c0,r*1.2);g.addColorStop(0,'rgba(193,18,31,.38)');g.addColorStop(1,'rgba(193,18,31,0)');
-  gx.fillStyle=g;gx.beginPath();gx.arc(c0,c0,r*1.2,0,6.2832);gx.fill();
-  g=gx.createRadialGradient(c0-r*.35,c0-r*.4,r*.1,c0,c0,r);g.addColorStop(0,'#2C0A10');g.addColorStop(1,'#050506');
-  gx.beginPath();gpath({type:'Sphere'});gx.fillStyle=g;gx.fill();
-  gx.beginPath();gpath(grat);gx.strokeStyle='rgba(255,255,255,.07)';gx.lineWidth=dpr;gx.stroke();
-  gx.beginPath();gpath(tierra);gx.fillStyle='#25252C';gx.fill();gx.strokeStyle='rgba(224,48,61,.65)';gx.lineWidth=dpr*.8;gx.stroke();
-  gx.beginPath();gpath({type:'Sphere'});gx.strokeStyle='rgba(224,48,61,.75)';gx.lineWidth=dpr*1.6;gx.stroke();
+  /* Globo en tonos neutros (diseño sobrio) */
+  gx.beginPath();gpath({type:'Sphere'});gx.fillStyle='#E8EBEE';gx.fill();
+  gx.beginPath();gpath(grat);gx.strokeStyle='rgba(30,31,36,.07)';gx.lineWidth=dpr;gx.stroke();
+  gx.beginPath();gpath(tierra);gx.fillStyle='#CBC7BE';gx.fill();gx.strokeStyle='#B3AEA4';gx.lineWidth=dpr*.6;gx.stroke();
+  gx.beginPath();gpath({type:'Sphere'});gx.strokeStyle='#C9C5BC';gx.lineWidth=dpr;gx.stroke();
   const c=[-G.rot[0],-G.rot[1]];G.hits=[];
   const marca=(lon,lat,fill,str,rad)=>{
     if(G3.geoDistance([lon,lat],c)>1.5)return null;const p=proj([lon,lat]);if(!p)return null;
-    if(!G.red){const ph=(t%1800)/1800;gx.beginPath();gx.arc(p[0],p[1],(rad+16*ph)*dpr,0,6.2832);gx.strokeStyle='rgba(224,48,61,'+(.7*(1-ph))+')';gx.lineWidth=2*dpr;gx.stroke()}
+    if(!G.red){const ph=(t%1800)/1800;gx.beginPath();gx.arc(p[0],p[1],(rad+16*ph)*dpr,0,6.2832);gx.strokeStyle='rgba(158,27,30,'+(.6*(1-ph))+')';gx.lineWidth=2*dpr;gx.stroke()}
     gx.beginPath();gx.arc(p[0],p[1],rad*dpr,0,6.2832);gx.fillStyle=fill;gx.fill();gx.lineWidth=2*dpr;gx.strokeStyle=str;gx.stroke();return p};
-  DOJOS.forEach(d=>(d.sedes&&d.sedes.some(s=>s.lat!=null)?d.sedes.filter(s=>s.lat!=null):[d]).forEach(s=>{const p=marca(s.lon,s.lat,'#E0303D','#fff',d.id===G.sel?9:6.5);if(p)G.hits.push({d,x:p[0]/dpr,y:p[1]/dpr})}));
-  if(G.pin)marca(G.pin[0],G.pin[1],'#fff','#E0303D',7.5);
+  DOJOS.forEach(d=>(d.sedes&&d.sedes.some(s=>s.lat!=null)?d.sedes.filter(s=>s.lat!=null):[d]).forEach(s=>{const p=marca(s.lon,s.lat,'#9E1B1E','#fff',d.id===G.sel?9:6.5);if(p)G.hits.push({d,x:p[0]/dpr,y:p[1]/dpr})}));
+  if(G.pin)marca(G.pin[0],G.pin[1],'#fff','#9E1B1E',7.5);
 }
 function bucle(t){
   G.raf=0;if(!G.on)return;
@@ -1760,7 +1988,10 @@ const TRX=[
 ['Panel lateral','Side panel','Painel lateral','サイドパネル','Panneau latéral'],
 ['Combates','Bouts','Combates','試合数','Combats'],
 ['Practica desde','Practicing since','Pratica desde','稽古開始','Pratique depuis'],
-['Grado','Rank','Graduação','段級','Grade']
+['Grado','Rank','Graduação','段級','Grade'],
+['Actividad','Activity','Atividade','アクティビティ','Activité'],
+['Explorar','Explore','Explorar','さがす','Explorer'],
+['Tu cuenta','Your account','Sua conta','アカウント','Votre compte']
 ];
 TRX.forEach(r=>['en','pt','ja','fr'].forEach((l,i)=>{if(I18N[l][r[0]]===undefined)I18N[l][r[0]]=r[i+1]}));
 
@@ -1808,7 +2039,10 @@ pistas.addEventListener('scroll',()=>{if(actual===2)refresca()},{passive:true});
 const nav=document.querySelector('nav'),mq=matchMedia('(min-width:1024px)');
 const ORDEN_PC=[2,1,3,5,0,4];          /* Inicio, Comunidad, Kendokas, Dojos, Mercado | Mi perfil */
 const btn=i=>nav.querySelector(`[data-i="${i}"]`);
-function ordena(){(mq.matches?ORDEN_PC:[0,1,2,3,4,5]).forEach(i=>nav.appendChild(btn(i)))}
+/* Títulos de grupo de la barra lateral (solo se ven en PC) */
+const GRUPOS={2:'Actividad',3:'Explorar',4:'Tu cuenta'};
+const grupo=i=>{let g=nav.querySelector(`.nvg[data-g="${i}"]`);if(!g){g=document.createElement('span');g.className='nvg';g.dataset.g=i;g.setAttribute('aria-hidden','true');g.textContent=GRUPOS[i]}return g};
+function ordena(){(mq.matches?ORDEN_PC:[0,1,2,3,4,5]).forEach(i=>{if(GRUPOS[i])nav.appendChild(grupo(i));nav.appendChild(btn(i))})}
 ordena();mq.addEventListener?mq.addEventListener('change',ordena):mq.addListener(ordena);
 /* Atajos y flechas siguen el orden visible de la barra */
 addEventListener('keydown',e=>{
@@ -1939,8 +2173,8 @@ if(/#perfil=/.test(location.hash)){const id=location.hash.split('=')[1];if(perso
     for(i=q.length-1;i>=0;i--) if(q[i].rel=='stylesheet') q[i].parentNode.removeChild(q[i]);
     document.body.style.cssText='margin:0;padding:20px;background:#FAF9F6;color:#14161C;font-family:Arial,Helvetica,sans-serif;font-size:18px;line-height:1.5';
     document.body.innerHTML='<div style="max-width:560px;margin:0 auto">'
-      +'<h1 style="font-size:28px;margin:10px 0">&#21091; Kendo Dojo</h1>'
-      +'<p><b>Tu navegador es demasiado antiguo para abrir Kendo Dojo.</b></p>'
+      +'<h1 style="font-size:28px;margin:10px 0">&#21091; Suburi</h1>'
+      +'<p><b>Tu navegador es demasiado antiguo para abrir Suburi.</b></p>'
       +'<p>Funciona en Chrome, Firefox, Edge, Opera y Samsung Internet actualizados, y en Safari de iPhone, iPad o Mac (iOS 12 o m&aacute;s nuevo). Sirve en la mayor&iacute;a de celulares y computadoras de los &uacute;ltimos a&ntilde;os.</p>'
       +'<p><b>Qu&eacute; puedes hacer:</b></p>'
       +'<ul><li>Actualiza tu navegador desde la tienda de apps o la web oficial.</li>'
@@ -1958,7 +2192,7 @@ if(/#perfil=/.test(location.hash)){const id=location.hash.split('=')[1];if(perso
   },20000);
 })();
 </script>
-<noscript><div style="padding:20px;font:18px/1.5 Arial,sans-serif;background:#fff;color:#000">Kendo Dojo necesita JavaScript. Act&iacute;valo en tu navegador o abre la p&aacute;gina en Chrome, Safari o Firefox.</div></noscript>
+<noscript><div style="padding:20px;font:18px/1.5 Arial,sans-serif;background:#fff;color:#000">Suburi necesita JavaScript. Act&iacute;valo en tu navegador o abre la p&aacute;gina en Chrome, Safari o Firefox.</div></noscript>
 <script type="module" src="firebase-app.js"></script>
 </body>
 
