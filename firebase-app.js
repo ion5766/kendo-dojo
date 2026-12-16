@@ -210,14 +210,16 @@ async function iniciar() {
     const datos = () => [e$('#fbMail').value.trim(), e$('#fbPass').value];
     /* Primero con ventana; si el navegador la bloquea (Brave, modo privado…), se entra redirigiendo la página */
     const POR_REDIRECCION = ['auth/popup-blocked', 'auth/web-storage-unsupported', 'auth/internal-error', 'auth/network-request-failed', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'];
+    /* prompt=select_account: Google siempre deja elegir la cuenta (o usar otra) */
+    const proveedorG = () => { const p = new A.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); return p; };
     /* En la app: Google se abre con las cuentas del teléfono y luego se entra a Firebase con ese permiso */
     if (LOGIN_NATIVO) e$('#fbGoogle').onclick = () => LOGIN_NATIVO.signInWithGoogle({ skipNativeAuth: true }).then(r => {
       const tok = r && r.credential && r.credential.idToken;
       if (!tok) throw { code: 'auth/popup-closed-by-user' };
       return A.signInWithCredential(auth, A.GoogleAuthProvider.credential(tok));
     }).catch(e => err$(e && e.code ? msg(e) : 'No se pudo entrar con Google' + (e && e.message ? ': ' + e.message : '.')));
-    else e$('#fbGoogle').onclick = () => A.signInWithPopup(auth, new A.GoogleAuthProvider()).catch(e => {
-      if (e && POR_REDIRECCION.includes(e.code) && A.signInWithRedirect) { err$('Abriendo Google…'); A.signInWithRedirect(auth, new A.GoogleAuthProvider()).catch(x => err$(msg(x))); }
+    else e$('#fbGoogle').onclick = () => A.signInWithPopup(auth, proveedorG()).catch(e => {
+      if (e && POR_REDIRECCION.includes(e.code) && A.signInWithRedirect) { err$('Abriendo Google…'); A.signInWithRedirect(auth, proveedorG()).catch(x => err$(msg(x))); }
       else err$(msg(e));
     });
     e$('#fbEntrar').onclick = () => { const [m, p] = datos(); A.signInWithEmailAndPassword(auth, m, p).catch(e => err$(msg(e))); };
