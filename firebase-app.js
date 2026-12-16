@@ -121,6 +121,12 @@ css.textContent = `
 .nf-it p{margin:0;font-size:.9rem;line-height:1.4}
 .nf-it .meta{font-size:.75rem}
 .nf-vacio{color:var(--suave);text-align:center;padding:24px 6px}
+#invBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:10px;background:#1E1F24;color:#fff;border-radius:999px;padding:5px 5px 5px 14px;font-size:.8rem;line-height:1.2;box-shadow:0 4px 16px rgba(0,0,0,.25);white-space:nowrap;max-width:calc(100vw - 24px);box-sizing:border-box}
+#invBar span{overflow:hidden;text-overflow:ellipsis}
+#invBar button{flex:none;border:0;border-radius:999px;background:#9E1B1E;color:#fff;font-family:inherit;font-weight:600;font-size:.8rem;line-height:1.2;padding:7px 12px;min-height:0;width:auto;cursor:pointer}
+body.invitado #p0 .card.nuevo{display:none}
+body:not(.invitado) #invBar{display:none}
+@media(min-width:1024px){#invBar{bottom:20px}}
 `;
 document.head.appendChild(css);
 
@@ -194,7 +200,8 @@ async function iniciar() {
     e.innerHTML = (primera || '') + paisesOrden().map(([k, n]) => `<option value="${k}">${h(n)}</option>`).join(''); e.value = v; };
   rehaceSelect('#pais'); rehaceSelect('#mpais', '<option value="">Todos los países</option>');
 
-  let UID = null, USERS = {}, RAW_POSTS = [], parar = [], primeraVez = true;
+  let UID = null, USERS = {}, RAW_POSTS = [], parar = [], primeraVez = true, INVITADO = false;
+  const INV_KEY = 'suburi_invitado';
 
   /* ---------- acceso ---------- */
   function pantallaAcceso(err) {
@@ -205,7 +212,10 @@ async function iniciar() {
       <label for="fbPass">Contraseña</label><input id="fbPass" type="password" autocomplete="current-password">
       <div class="fb-dos"><button type="button" class="btn rojo" id="fbEntrar">Entrar</button><button type="button" class="btn claro" id="fbCrear">Crear cuenta</button></div>
       <button type="button" class="fb-lnk" id="fbOlvido">Olvidé mi contraseña</button>
+      <div class="fb-o">o</div>
+      <button type="button" class="btn claro" id="fbInv">Entrar como invitado (solo mirar)</button>
       <p class="fb-err" id="fbErr" role="alert">${h(err || '')}</p>`);
+    e$('#fbInv').onclick = () => { try { localStorage.setItem(INV_KEY, '1'); } catch (e) {} entrarInvitado(); };
     const err$ = t => { e$('#fbErr').textContent = t; };
     const datos = () => [e$('#fbMail').value.trim(), e$('#fbPass').value];
     /* Primero con ventana; si el navegador la bloquea (Brave, modo privado…), se entra redirigiendo la página */
@@ -265,7 +275,9 @@ async function iniciar() {
       <div class="fb-dos">
         <select id="pfGDm" aria-label="Mes">${op([['', 'Mes…'], ...MESES.map((m, i) => [String(i + 1).padStart(2, '0'), m])], gdM)}</select>
         <select id="pfGDa" aria-label="Año">${op([['', 'Año…'], ...ANIOS.map(a => [a, a])], gdA)}</select>
-      </div></div>
+      </div>
+      ${editar ? '' : `<label for="pfCert">Foto del certificado de tu grado actual</label><input id="pfCert" type="file" accept="image/*" style="padding-top:10px">
+      <p class="fb-nota">Un moderador lo valida. Mientras tanto tu cuenta funciona normal, pero no apareces en Kendokas. 🔒 La foto solo la ven los moderadores y se borra en cuanto la revisan.</p>`}</div>
       <label for="pfDesdeM">¿Cuándo empezaste kendo?</label>
       <div class="fb-dos">
         <select id="pfDesdeM" aria-label="Mes en que empezaste">${op([['', 'Mes…'], ...MESES.map((m, i) => [String(i + 1).padStart(2, '0'), m])], dsM || '')}</select>
@@ -305,10 +317,12 @@ async function iniciar() {
       if (sho && !(e$('#pfDesde').value && e$('#pfDesdeM').value)) { e$('#pfErr').textContent = 'Como Shoshinsha, elige el mes y el año en que empezaste kendo (aproximado está bien). Así se ordena quién lleva más tiempo.'; return; }
       if (e$('#pfDesdeM').value && !e$('#pfDesde').value) { e$('#pfErr').textContent = 'Elige también el año en que empezaste kendo.'; return; }
       if (!sho && !!e$('#pfGDm').value !== !!e$('#pfGDa').value) { e$('#pfErr').textContent = 'Elige el mes y el año en que obtuviste tu grado (si no recuerdas el mes, uno aproximado).'; return; }
+      const cert = !editar && !sho ? e$('#pfCert').files[0] : null;
+      if (!editar && !sho && !cert) { e$('#pfErr').textContent = 'Sube la foto del certificado de tu grado actual para que un moderador lo valide. Si aún no tienes grado, elige «Shoshinsha (no tengo grado)».'; e$('#pfCert').focus(); return; }
       const campos = {
         nombre, pais: e$('#pfPais').value, ...(editar ? {} : { grado: e$('#pfGrado').value }), ...selDojo.leer(),
         gradoDesde: !sho && e$('#pfGDa').value && e$('#pfGDm').value ? e$('#pfGDa').value + '-' + e$('#pfGDm').value : '', desde: e$('#pfDesde').value ? e$('#pfDesde').value + (e$('#pfDesdeM').value ? '-' + e$('#pfDesdeM').value : '') : '',
-        edad, kamae: e$('#pfKamae').value,
+        edad, kamae: e$('#pfKamae').value, ...(editar || sho ? {} : { verif: 'pendiente' }),
         gradoPorTipo: sho ? '' : e$('#pfPor').value,
         gradoPor: sho || e$('#pfPor').value !== 'federacion' ? '' : (e$('#pfFedSel').value === '__otra' ? e$('#pfFed').value.trim() : e$('#pfFedSel').value)
       };
@@ -344,7 +358,8 @@ async function iniciar() {
         if (editar) await updateDoc(doc(db, 'usuarios', UID), campos);
         else await setDoc(doc(db, 'usuarios', UID), { ...campos, pts: 0, combates: 0, logros: [], creado: serverTimestamp() });
         aplicaYo({ ...d, ...campos });
-        if (editar) { capaCierra(); aviso('Perfil actualizado'); } else { entrar(); if (reclamar) formSolicitud('perfil', reclamar.id, reclamar.nombre); }
+        if (!editar && cert) { try { await enviaCertAlta(campos.grado, campos.gradoDesde, cert, ''); } catch (x) { console.warn('certificado', x); } }
+        if (editar) { capaCierra(); aviso('Perfil actualizado'); } else { entrar(); if (reclamar) formSolicitud('perfil', reclamar.id, reclamar.nombre); else if (cert) aviso('¡Bienvenido! Enviamos tu certificado: aparecerás en Kendokas cuando un moderador lo valide.'); }
       } catch (e) { e$('#pfErr').textContent = msg(e); e$('#pfOk').disabled = false; }
     };
   }
@@ -356,7 +371,7 @@ async function iniciar() {
       grado: d.grado || '6º kyu', gradoDesde: d.gradoDesde || '', desde: d.desde || '',
       edad: Number(d.edad) || 0, pts: Number(d.pts) || 0, combates: Number(d.combates) || 0, logros: d.logros || [],
       gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', foto: d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || '',
-      sigue: Array.isArray(d.sigue) ? d.sigue : [], examen: d.examen || null
+      sigue: Array.isArray(d.sigue) ? d.sigue : [], examen: d.examen || null, verif: d.verif || ''
     });
     USERS[UID] = YO;
     if (YO.foto) FOTO_AV[YO.nombre] = YO.foto; else delete FOTO_AV[YO.nombre];
@@ -425,7 +440,7 @@ async function iniciar() {
   async function cargaVisto() {
     if (cargandoVisto) return; cargandoVisto = true;
     let l = null;
-    try { const d = await getDoc(doc(db, 'privado', UID)); if (d.exists() && Array.isArray(d.data().nfVistos)) l = d.data().nfVistos; } catch (e) {}
+    if (UID) try { const d = await getDoc(doc(db, 'privado', UID)); if (d.exists() && Array.isArray(d.data().nfVistos)) l = d.data().nfVistos; } catch (e) {}
     if (!l) { try { const r = localStorage.getItem(nKey()); if (r) l = JSON.parse(r); } catch (e) {} }
     if (l) { VISTO = new Set(l); guardaVisto(false); }
     else { VISTO = new Set(eventos().map(e => e.id)); guardaVisto(true); }  /* primera vez: lo antiguo no cuenta */
@@ -496,7 +511,7 @@ async function iniciar() {
     parar.push(onSnapshot(query(collection(db, 'dojos'), where('estado', '==', 'aprobado')), snap => {
       DOJOS_OK = snap.docs.map(x => ({ id: x.id, d: x.data({ serverTimestamps: 'estimate' }) })); armaDojos();
     }, e => console.warn('dojos', e)));
-    parar.push(onSnapshot(query(collection(db, 'dojos'), where('uid', '==', UID)), snap => {
+    if (UID) parar.push(onSnapshot(query(collection(db, 'dojos'), where('uid', '==', UID)), snap => {
       DOJOS_MIOS = snap.docs.map(x => ({ id: x.id, d: x.data({ serverTimestamps: 'estimate' }) }));
       const ahora = new Map(DOJOS_MIOS.map(({ id, d }) => [id, d.estado]));
       if (estadoMios) ahora.forEach((est, id) => { if (est === 'aprobado' && estadoMios.get(id) === 'pendiente') aviso('¡Tu dojo fue aprobado y ya aparece en el mapa!'); });
@@ -581,7 +596,7 @@ async function iniciar() {
       if (fotos.reduce((n, f) => n + f.length, 0) > 850000) { aviso('Las fotos pesan demasiado; prueba con menos fotos'); return; }
       await setDoc(doc(db, 'dojos', id), {
         ...(logo ? { logo } : {}), ...(ig ? { ig } : {}),
-        nombre, clave, pais, ubic: ciudad, direccion: sedes[0].direccion, sedes, desc: desc.slice(0, 600), lon: sedes[0].lon, lat: sedes[0].lat, fotos,
+        nombre, clave, pais, ubic: ciudad, direccion: sedes[0].direccion, sedes, desc: desc.slice(0, 3000), lon: sedes[0].lon, lat: sedes[0].lat, fotos,
         uid: UID, autor: YO.nombre, estado: 'pendiente', creado: serverTimestamp(),
         senseiDe: (dojosSensei(UID)[0] || {}).id || ''   /* solo un sensei puede registrar dojos: se indica de qué dojo es sensei */
       });
@@ -646,7 +661,7 @@ async function iniciar() {
       const uid = y.uid || (y.id === 'yo' ? UID : y.id), b = [];
       dojosSensei(uid).forEach(d => b.push(`<span class="rol-b sen">先生 Sensei · ${h(d.nombre)}</span>`));
       if (y.rolFed) b.push(`<span class="rol-b fed" style="--fp:${colorPrincipal(y.rolFed)}">${bandera(y.rolFed)}Federación · ${h(fedNombre(y.rolFed))}</span>`);
-      return tarjetaExamen(y) + (b.length ? `<p class="rol-l">${b.join('')}</p>` : '') + (y.kamae ? `<p>Kamae: <b>${h(y.kamae)}</b></p>` : '');
+      return tarjetaVerif(y) + tarjetaExamen(y) + (b.length ? `<p class="rol-l">${b.join('')}</p>` : '') + (y.kamae ? `<p>Kamae: <b>${h(y.kamae)}</b></p>` : '');
     },
     /* estilo del perfil y de la tarjeta en Kendokas: sensei destacado; federación aún más, con los colores de su país */
     estiloRol(y) {
@@ -682,6 +697,46 @@ async function iniciar() {
     else if (n === 0) { t = `¡Hoy ${propio ? 'das' : 'da'} examen de ${g}!`; sub = propio ? 'Mucha suerte. Cuando sepas el resultado, cuéntanos.' : '¡Mucha suerte!'; if (propio) bt = '<button type="button" class="ex-pri" data-ex-resultado>Ya tengo el resultado</button>'; }
     else { t = `${propio ? 'Diste' : 'Dio'} examen de ${g}`; sub = `${f} · ${propio ? '¿Cómo te fue?' : 'esperando el resultado'}`; if (propio) bt = '<button type="button" class="ex-pri" data-ex-resultado>Contar el resultado</button><button type="button" data-ex-editar>Cambió la fecha</button>'; }
     return `<div class="ex-card"><span class="ex-k" aria-hidden="true">試</span><div class="ex-tx"><b>${t}</b><small>${sub}</small>${bt ? `<div class="ex-bt">${bt}</div>` : ''}</div></div>`;
+  }
+  /* ---------- certificado del grado con el que se creó la cuenta ----------
+     Quien se registra con grado (no Shoshinsha) envía su certificado. Hasta que un moderador lo valida (verif), no sale en Kendokas. */
+  async function enviaCertAlta(grado, gradoDesde, file, mensaje) {
+    const u = URL.createObjectURL(file); let foto;
+    try { foto = await comprime(u, 1400, 0.8); } finally { URL.revokeObjectURL(u); }
+    if (foto.length > 850000) foto = await comprime(foto, 1000, 0.6);
+    await addDoc(collection(db, 'solicitudes'), { tipo: 'grado', alta: true, objetivo: grado, objetivoNombre: grado + ' · certificado al crear su cuenta', fecha: gradoDesde ? gradoDesde + '-01' : '',
+      gradoAntes: grado, uid: UID, cuentaNombre: YO.nombre || '', nombreCompleto: YO.nombre && YO.nombre.length >= 5 ? YO.nombre : (auth.currentUser && auth.currentUser.displayName) || 'Kendoka nuevo', celular: '', correo: (auth.currentUser && auth.currentUser.email) || '',
+      mensaje: (mensaje || '').trim().slice(0, 300), docFoto: foto, estado: 'pendiente', creado: serverTimestamp() });
+  }
+  function tarjetaVerif(y) {
+    if (!y.verif) return '';
+    if (y.id !== 'yo') return `<p class="meta">Grado ${h(y.grado)} por validar</p>`;
+    const env = MIS_SOL.some(x => x.tipo === 'grado' && x.alta && x.estado === 'pendiente');
+    let sub, bt = '';
+    if (y.verif === 'rechazado') { sub = 'No se pudo validar tu certificado. Envía una foto clara donde se lea tu nombre y el grado.'; bt = '<button type="button" class="ex-pri" data-cert-alta>Enviar otra vez</button>'; }
+    else if (env) sub = 'Un moderador está revisando tu certificado. Cuando lo valide, aparecerás en Kendokas.';
+    else { sub = 'Envía la foto de tu certificado para aparecer en Kendokas.'; bt = '<button type="button" class="ex-pri" data-cert-alta>Enviar certificado</button>'; }
+    return `<div class="ex-card"><span class="ex-k" aria-hidden="true">証</span><div class="ex-tx"><b>Tu grado ${h(y.grado)} está por validar</b><small>${sub}</small>${bt ? `<div class="ex-bt">${bt}</div>` : ''}</div></div>`;
+  }
+  function formCertAlta() {
+    capaAbre(`
+      <p><b>Certificado de ${h(YO.grado)}</b></p>
+      <p class="fb-nota">Sube una foto clara de tu certificado o diploma donde se lea tu nombre y el grado. Un moderador lo valida y apareces en Kendokas.</p>
+      <label for="caCert">Foto del certificado</label><input id="caCert" type="file" accept="image/*" style="padding-top:10px">
+      <label for="caMsg">Mensaje para el moderador (opcional)</label><input id="caMsg" maxlength="300" placeholder="Ej.: me lo dio la FDNKP en 2019">
+      <p class="fb-nota">🔒 La foto solo la ven los moderadores y se borra en cuanto la revisan. Si te equivocaste de grado, escríbelo en el mensaje y el moderador lo corrige.</p>
+      <button type="button" class="btn rojo" id="caOk">Enviar certificado</button><button type="button" class="btn claro" id="caNo">Cancelar</button>
+      <p class="fb-err" id="caErr" role="alert"></p>`);
+    e$('#caNo').onclick = capaCierra;
+    e$('#caOk').onclick = async () => {
+      const f = e$('#caCert').files[0]; if (!f) { e$('#caErr').textContent = 'Adjunta la foto de tu certificado.'; return; }
+      e$('#caOk').disabled = true;
+      try {
+        await enviaCertAlta(YO.grado, YO.gradoDesde, f, e$('#caMsg').value);
+        if (YO.verif === 'rechazado') await updateDoc(doc(db, 'usuarios', UID), { verif: 'pendiente' });
+        capaCierra(); aviso('¡Listo! Enviamos tu certificado. Un moderador lo validará pronto.');
+      } catch (x) { e$('#caErr').textContent = msg(x); e$('#caOk').disabled = false; }
+    };
   }
   /* Envía el certificado a los moderadores (sirve para un examen recién dado o uno de hace meses/años). */
   async function enviaCertificado(grado, fecha, file, mensaje) {
@@ -855,7 +910,7 @@ async function iniciar() {
       <div class="fb-nota" style="margin-top:12px"><b>Logo del dojo</b></div><div id="eLogo"></div>
       <div class="fb-nota" style="margin-top:12px"><b>Sedes, fotos y horarios</b></div><div id="eSedes"><p class="fb-nota">Cargando…</p></div>
       <label for="eIg">Instagram del dojo (opcional)</label><input id="eIg" maxlength="120" value="${d.ig ? '@' + h(d.ig) : ''}" placeholder="@tudojo o el enlace de su perfil" autocapitalize="off">
-      <label for="eDesc">Descripción (horarios, sensei, nivel…)</label><textarea id="eDesc" maxlength="600" style="width:100%;min-height:120px;border:1px solid #BDBBB1;border-radius:6px;padding:10px;font:inherit">${h(d.desc)}</textarea>
+      <label for="eDesc">Descripción (horarios, sensei, nivel…)</label><textarea id="eDesc" maxlength="3000" data-cnt style="width:100%;min-height:120px;border:1px solid #BDBBB1;border-radius:6px;padding:10px;font:inherit">${h(d.desc)}</textarea><small class="cnt-desc" style="display:block;text-align:right;color:#6b6a65;font-size:.78rem;margin-top:2px">${String(d.desc || '').length} / 3000</small>
       <button type="button" class="btn rojo" id="eOk">Guardar cambios</button><button type="button" class="btn claro" id="eNo">Cancelar</button>
       <p class="fb-err" id="eErr" role="alert"></p>`);
     e$('#eNo').onclick = capaCierra;
@@ -886,10 +941,16 @@ async function iniciar() {
     };
   }
 
+  /* Contador de caracteres de la descripción del dojo */
+  document.addEventListener('input', ev => {
+    const t = ev.target; if (!t.matches || !t.matches('textarea[data-cnt]')) return;
+    const c = t.nextElementSibling; if (c && c.classList.contains('cnt-desc')) c.textContent = t.value.length + ' / ' + t.maxLength;
+  });
   document.addEventListener('click', ev => {
-    const t = ev.target.closest && ev.target.closest('[data-dj-reclamar],[data-dj-editar],[data-pf-reclamar],[data-rol-pedir],[data-ex-editar],[data-ex-resultado]');
+    const t = ev.target.closest && ev.target.closest('[data-dj-reclamar],[data-dj-editar],[data-pf-reclamar],[data-rol-pedir],[data-ex-editar],[data-ex-resultado],[data-cert-alta]');
     if (!t || !UID) return;
     ev.stopPropagation(); ev.preventDefault();
+    if (t.dataset.certAlta !== undefined) { formCertAlta(); return; }
     if (t.dataset.rolPedir !== undefined) { formPedirRol(); return; }
     if (t.dataset.exEditar !== undefined) { formExamen(); return; }
     if (t.dataset.exResultado !== undefined) { formResultado(); return; }
@@ -965,12 +1026,12 @@ async function iniciar() {
         const j = { id: s.id, uid: s.id, nombre: nombreBonito(d.nombre) || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '', grado: d.grado || '6º kyu',
           gradoDesde: d.gradoDesde || '', desde: d.desde || '', edad: Number(d.edad) || 0, pts: Number(d.pts) || 0,
           combates: Number(d.combates) || 0, logros: d.logros || [],
-          gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', reclamado: d.reclamado !== false, foto: d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || '', sigue: Array.isArray(d.sigue) ? d.sigue : [], examen: d.examen || null };
+          gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', reclamado: d.reclamado !== false, foto: d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || '', sigue: Array.isArray(d.sigue) ? d.sigue : [], examen: d.examen || null, verif: d.verif || '' };
         USERS[s.id] = j; otros.push(j);
       });
-      JUGADORES.splice(0, JUGADORES.length, ...otros, YO);
+      JUGADORES.splice(0, JUGADORES.length, ...otros, ...(INVITADO ? [] : [YO]));
       Object.keys(FOTO_AV).forEach(k => delete FOTO_AV[k]);
-      [...otros, YO].forEach(j => { if (j.foto) FOTO_AV[j.nombre] = j.foto; });
+      [...otros, ...(INVITADO ? [] : [YO])].forEach(j => { if (j.foto) FOTO_AV[j.nombre] = j.foto; });
       armaPosts(); armaDojos(); armaTemas(); armaArts(); repinta(); revisaExamen();
       if (primeraVez) {
         primeraVez = false;
@@ -978,16 +1039,65 @@ async function iniciar() {
         if (m && m[1] !== UID) setTimeout(() => window.verPerfil(decodeURIComponent(m[1])), 150);
       }
     }, e => aviso(msg(e))));
-    escuchaDojos(); escuchaSolicitudes(); escuchaForoMercado();
+    escuchaDojos(); if (!INVITADO) escuchaSolicitudes(); escuchaForoMercado();
     iniciarTiendas({ db, F, parar, uid: () => UID, aviso, h, nombreDe: nombreU, hace, msDe, fotosA });
     iniciarCompeticiones({ db, F, parar, uid: () => UID, aviso, msDe });
-    iniciarHistorias({ db, F, app, CDN, parar, uid: () => UID, aviso, hace, msDe });
+    iniciarHistorias({ db, F, app, CDN, parar, uid: () => UID, invitado: () => INVITADO, aviso, hace, msDe });
     iniciarSocial({ db, F, parar, uid: () => UID, aviso, hace, msDe });
     parar.push(onSnapshot(query(collection(db, 'posts'), orderBy('creado', 'desc'), limit(100)), snap => {
       RAW_POSTS = snap.docs.map(s => ({ id: s.id, d: s.data({ serverTimestamps: 'estimate' }) }));
       armaPosts(); repinta(); actualizaNotif();
     }, e => aviso(msg(e))));
   }
+
+  /* ---------- modo invitado: ve todo, pero no puede interactuar ----------
+     No inicia sesión: las reglas de Firestore dejan leer lo público (publicaciones, historias, perfiles, dojos, foro,
+     mercado, torneos) sin cuenta. Los chats, solicitudes y datos privados siguen cerrados. Escribir exige una cuenta. */
+  function entrarInvitado() {
+    INVITADO = true; UID = null; document.body.classList.add('invitado');
+    Object.assign(YO, { id: 'yo', uid: '', nombre: 'Invitado', pais: 'PE', dojo: '', dojoId: '', grado: '', gradoDesde: '', desde: '', edad: 0, pts: 0, combates: 0, logros: [], foto: '', rolFed: '', kamae: '', sigue: [], examen: null, verif: '' });
+    const me = e$('#sbMe'); if (me) me.innerHTML = `${av('Invitado')}<span><b>Invitado</b><small>Solo mirando</small></span>`;
+    if (e$('#fbQuien')) e$('#fbQuien').textContent = 'Estás como invitado';
+    if (e$('#fbSalir')) e$('#fbSalir').textContent = 'Crear cuenta o entrar';
+    if (!e$('#invBar')) { const b = document.createElement('div'); b.id = 'invBar'; b.innerHTML = '<span>Modo invitado: solo mirar</span><button type="button" data-inv-registro>Crear cuenta</button>'; document.body.appendChild(b); }
+    entrar();
+  }
+  function salirInvitado() {
+    try { localStorage.removeItem(INV_KEY); } catch (e) {}
+    INVITADO = false; document.body.classList.remove('invitado');
+    parar.forEach(f => f()); parar = [];
+    if (e$('#fbSalir')) e$('#fbSalir').textContent = 'Cerrar sesión';
+    pantallaAcceso();
+  }
+  function pideCuenta() {
+    capaAbre(`<p><b>Crea una cuenta para participar</b></p>
+      <p class="fb-nota">Como invitado puedes ver todo Suburi. Para dar me gusta, comentar, publicar, seguir, escribir mensajes o inscribirte en torneos, crea tu cuenta gratis (o entra con la tuya).</p>
+      <button type="button" class="btn rojo" id="invCrear">Crear cuenta o entrar</button><button type="button" class="btn claro" id="invSigue">Seguir mirando</button>`);
+    e$('#invCrear').onclick = salirInvitado; e$('#invSigue').onclick = capaCierra;
+  }
+  const BLOQ = ['.card.nuevo', '#pnAbre', '#publicar', '#sbPub', '#nuevoTema', '#nuevoArt', '#dReg', '#mDReg',
+    '[data-rb]', '[data-po]', '[data-send]', '[data-d]', '[data-vp-r]', '[data-vp-send]', '[data-vp-d]', '[data-est]', '[data-borra-art]',
+    '[data-dj-reclamar]', '[data-dj-editar]', '[data-pf-reclamar]', '[data-rol-pedir]', '[data-ex-editar]', '[data-ex-resultado]', '[data-cert-alta]',
+    '[data-pf-acc="seguir"]', '[data-pf-acc="mensaje"]', '[data-pf-acc="editar"]', '#msHead', '#msSb', '[data-ms]',
+    '[data-hs-nueva]', '[data-hs-reac]', '[data-hs-cor]', '[data-hs-enviar]', '#hsResp',
+    '[data-cp-nuevo]', '[data-cp-editar]', '[data-cp-llaves]', '[data-cp-alta]', '[data-cp-baja]', '[data-cp-rechazo]', '[data-cp-quita]', '[data-cp-desinv]', '[data-cp-desstaff]', '[data-cp-elige]', '[data-cp-gana]', '[data-cp-borrallave]', '[data-cp-borrar]',
+    '[data-kb-mitienda]', '[data-kb-calificar]', '[data-kb-nprod]', '[data-kb-eprod]', '[data-kb-etienda]', '[data-kb-stock]', '[data-inv-registro]'].join(',');
+  const frena = ev => {
+    if (!INVITADO) return;
+    const t = ev.target && ev.target.closest && ev.target.closest(BLOQ); if (!t || t.closest('.fb-cap')) return;
+    ev.stopPropagation(); ev.preventDefault();
+    if (ev.type === 'focusin' && t.blur) t.blur();
+    if (ev.type === 'click' || ev.type === 'focusin') { if (window.KB && window.KB.cierraHistoria) window.KB.cierraHistoria(); pideCuenta(); }
+  };
+  ['click', 'pointerdown', 'mousedown', 'touchstart', 'focusin', 'keydown'].forEach(t => document.addEventListener(t, frena, { capture: true, passive: false }));
+  window.KB = Object.assign(window.KB || {}, {
+    invitado: () => INVITADO,
+    perfilInvitado: () => `<div class="card" style="text-align:center;padding:28px 18px">
+      <div style="font:700 2.2rem 'Shippori Mincho',serif;color:#9E1B1E" aria-hidden="true">客</div>
+      <h2 style="margin:8px 0">Estás como invitado</h2>
+      <p class="meta" style="max-width:420px;margin:0 auto 16px">Puedes ver las publicaciones, historias, kendokas, dojos, el foro, el mercado y las competiciones. Para tener tu perfil y participar, crea tu cuenta gratis.</p>
+      <button type="button" class="btn rojo" data-inv-registro style="width:auto;padding:0 22px">Crear cuenta o entrar</button></div>`
+  });
 
   /* ---------- reemplazar la capa de datos DB ---------- */
   DB.feed = async () => POSTS;
@@ -1058,7 +1168,7 @@ async function iniciar() {
     const caja = document.createElement('div'); caja.className = 'fb-cuenta';
     caja.innerHTML = `<div class="lb">Cuenta</div><p class="meta" id="fbQuien"></p><button type="button" class="btn claro" id="fbSalir" style="margin-top:8px">Cerrar sesión</button>`;
     acc.parentNode.insertBefore(caja, acc);
-    e$('#fbSalir').onclick = () => { e$('#mAj').hidden = true; A.signOut(auth); if (LOGIN_NATIVO) LOGIN_NATIVO.signOut().catch(() => {}); };
+    e$('#fbSalir').onclick = () => { e$('#mAj').hidden = true; if (INVITADO) { salirInvitado(); return; } A.signOut(auth); if (LOGIN_NATIVO) LOGIN_NATIVO.signOut().catch(() => {}); };
   }
 
   /* ---------- estado de la sesión ---------- */
@@ -1066,10 +1176,13 @@ async function iniciar() {
   if (A.getRedirectResult && !ES_APP) A.getRedirectResult(auth).catch(e => { if (e && e.code !== 'auth/no-auth-event') pantallaAcceso(msg(e)); });
   A.onAuthStateChanged(auth, async user => {
     parar.forEach(f => f()); parar = [];
+    if (user) { INVITADO = false; document.body.classList.remove('invitado'); try { localStorage.removeItem(INV_KEY); } catch (e) {} }
     if (!user) {
+      let inv = false; try { inv = localStorage.getItem(INV_KEY) === '1'; } catch (e) {}
       UID = null; exPreguntado = false; USERS = {}; RAW_POSTS = []; primeraVez = true; VISTO = null; EVENTOS = []; cargandoVisto = false; DOJOS_OK = []; DOJOS_MIOS = []; MIS_SOL = []; estadoSol = null; estadoMios = null; DOJOS.splice(0, DOJOS.length); nfBotones.forEach(b => { b.querySelector('.nf-num').hidden = true; });
       POSTS.splice(0, POSTS.length); JUGADORES.splice(0, JUGADORES.length, YO);
       if (window.KB && window.KB.salirSocial) window.KB.salirSocial();
+      if (inv) { entrarInvitado(); return; }
       pantallaAcceso(); return;
     }
     UID = user.uid;
