@@ -9,6 +9,7 @@
    Usa funciones de la app (index.html): av, esc, JUGADORES, YO, FOTO_AV…
    ============================================================ */
 import { comprimeImagen } from './datos-kendo.js';
+const NC = n => (typeof window.nc === 'function' ? window.nc(n) : n); /* nombre corto: primer nombre + primer apellido */
 
 let C = null;                        // contexto: db, F, parar, uid(), aviso, hace, msDe
 const HIST = new Map();              // id → historia
@@ -149,7 +150,7 @@ function pintaFila() {
     <button type="button" class="hs-mas" data-hs-nueva aria-label="Añadir a tu historia">+</button><span>Tu historia</span></div>`;
   html += gs.filter(g => g.uid !== yo()).map(g => {
     const n = nombreDe(g.uid, g.hs[0].autor);
-    return `<div class="hs-it ${g.nuevo ? 'hs-nv' : 'hs-vis'}" role="listitem"><button type="button" class="hs-av" data-hs-ver="${h(g.uid)}" aria-label="Historia de ${h(n)}${g.nuevo ? ' (nueva)' : ''}">${avatar(n)}</button><span>${h(n.split(' ')[0])}</span></div>`;
+    return `<div class="hs-it ${g.nuevo ? 'hs-nv' : 'hs-vis'}" role="listitem"><button type="button" class="hs-av" data-hs-ver="${h(g.uid)}" aria-label="Historia de ${h(NC(n))}${g.nuevo ? ' (nueva)' : ''}">${avatar(n)}</button><span>${h(n.split(' ')[0])}</span></div>`;
   }).join('');
   f.innerHTML = html;
 }
@@ -309,7 +310,7 @@ function muestra() {
   $q('#hsHoja').hidden = true; pausa('hoja', false);
   $q('#hsBarras').innerHTML = g.hs.map((y, k) => `<i><b class="${k === V.i ? 'on' : ''}" style="width:${k < V.i ? 100 : 0}%"></b></i>`).join('');
   const n = nombreDe(x.uid, x.autor);
-  $q('#hsQuien').innerHTML = `<button type="button" class="hs-btn" data-hs-perfil style="display:flex;align-items:center;gap:8px;padding:0">${avatar(n)}<b>${h(mia ? 'Tu historia' : n)}</b></button><span class="meta">${h(C.hace(x.t))}</span><span class="esp"></span>${x.video ? `<button type="button" class="hs-btn hs-son" data-hs-son></button>` : ''}<button type="button" class="hs-btn hs-x" data-hs-x aria-label="Cerrar">×</button>`;
+  $q('#hsQuien').innerHTML = `<button type="button" class="hs-btn" data-hs-perfil style="display:flex;align-items:center;gap:8px;padding:0">${avatar(n)}<b>${h(mia ? 'Tu historia' : NC(n))}</b></button><span class="meta">${h(C.hace(x.t))}</span><span class="esp"></span>${x.video ? `<button type="button" class="hs-btn hs-son" data-hs-son></button>` : ''}<button type="button" class="hs-btn hs-x" data-hs-x aria-label="Cerrar">×</button>`;
   const cont = $q('#hsCont');
   /* fundido de entrada */
   cont.classList.add('otra'); void cont.offsetWidth; cont.classList.remove('otra');
@@ -366,7 +367,7 @@ function abreHoja(x) {
   const hj = $q('#hsHoja'), vs = [...(VISTAS.get(x.id) || [])].sort((a, b) => (b.respEn || b.en) - (a.respEn || a.en));
   pausa('hoja', true); hj.hidden = false;
   hj.innerHTML = `<header><span>Visto por ${vs.length}</span><button type="button" class="btn claro" data-hs-hojax style="padding:4px 12px">Cerrar</button></header>
-    <div class="lst">${vs.length ? vs.map(v => { const n = nombreDe(v.uid, v.nombre); return `<div class="hs-v">${avatar(n)}<div><b>${h(n)}</b>${v.resp ? `<p>Respondió: «${h(v.resp)}»</p>` : `<p class="meta">${h(C.hace(v.en))}</p>`}</div><span class="r">${h(v.reac || '')}</span></div>`; }).join('') : '<p class="meta" style="padding:14px 0">Todavía nadie ha visto esta historia.</p>'}</div>`;
+    <div class="lst">${vs.length ? vs.map(v => { const n = nombreDe(v.uid, v.nombre); return `<div class="hs-v">${avatar(n)}<div><b>${h(NC(n))}</b>${v.resp ? `<p>Respondió: «${h(v.resp)}»</p>` : `<p class="meta">${h(C.hace(v.en))}</p>`}</div><span class="r">${h(v.reac || '')}</span></div>`; }).join('') : '<p class="meta" style="padding:14px 0">Todavía nadie ha visto esta historia.</p>'}</div>`;
 }
 
 /* ---------- escribir en Firebase ---------- */
@@ -597,7 +598,7 @@ function eventos() {
     const x = HIST.get(hid); if (!x || !activa(x)) return;
     vs.forEach(v => {
       if (v.uid === yo()) return;
-      const n = h(nombreDe(v.uid, v.nombre));
+      const n = h(NC(nombreDe(v.uid, v.nombre)));
       if (v.reac) ev.push({ id: `hr:${hid}:${v.uid}:${v.reac}`, tipo: 'historia', historia: hid, uid: v.uid, autor: v.nombre, t: v.en, html: `<b>${n}</b> reaccionó ${h(v.reac)} a tu historia` });
       if (v.resp) ev.push({ id: `hp:${hid}:${v.uid}:${v.respEn}`, tipo: 'historia', historia: hid, uid: v.uid, autor: v.nombre, t: v.respEn, html: `<b>${n}</b> respondió a tu historia: «${h(v.resp.slice(0, 80))}»` });
     });
