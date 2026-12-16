@@ -161,9 +161,10 @@ function grupos() {
   return [...mio, ...otros];
 }
 
-const inv = () => !!(C && C.invitado && C.invitado());
 function pintaFila() {
-  const col = $q('#p0 .col'); if (!col || (!yo() && !inv())) return;
+  const col = $q('#p0 .col'); if (!col) return;
+  /* sin sesión (invitado) las historias no se ven */
+  if (!yo()) { const f0 = $q('#hsFila'); if (f0) f0.remove(); return; }
   let f = $q('#hsFila');
   if (!f) {
     f = document.createElement('div'); f.className = 'hs-fila'; f.id = 'hsFila'; f.setAttribute('role', 'list'); f.setAttribute('aria-label', 'Historias');
@@ -171,7 +172,7 @@ function pintaFila() {
   }
   const gs = grupos(), mio = gs.find(g => g.uid === yo());
   const yoN = (typeof YO !== 'undefined' && YO.nombre) || 'Tú';
-  let html = inv() ? '' : `<div class="hs-it ${mio ? (mio.nuevo ? 'hs-nv' : 'hs-vis') : ''}" role="listitem">
+  let html = `<div class="hs-it ${mio ? (mio.nuevo ? 'hs-nv' : 'hs-vis') : ''}" role="listitem">
     <button type="button" class="hs-av" ${mio ? `data-hs-ver="${h(yo())}" aria-label="Ver tu historia"` : 'data-hs-nueva aria-label="Añadir a tu historia"'}>${avatar(yoN)}</button>
     <button type="button" class="hs-mas" data-hs-nueva aria-label="Añadir a tu historia">+</button><span>Tu historia</span></div>`;
   html += gs.filter(g => g.uid !== yo()).map(g => {
@@ -776,12 +777,13 @@ export function iniciarHistorias(ctx) {
   if (!document.body.dataset.hsListo) {
     document.body.dataset.hsListo = '1';
     document.addEventListener('click', e => {
-      const b = e.target.closest('#hsFila [data-hs-ver],#hsFila [data-hs-nueva]'); if (!b || !C || (!yo() && !inv())) return;
+      const b = e.target.closest('#hsFila [data-hs-ver],#hsFila [data-hs-nueva]'); if (!b || !C || !yo()) return;
       if (b.dataset.hsNueva !== undefined) nueva(); else abre(b.dataset.hsVer);
     });
     /* cada minuto: las historias de más de 24 h desaparecen */
-    setInterval(() => { if (C && (yo() || inv()) && !V) pintaFila(); }, 60000);
+    setInterval(() => { if (C && yo() && !V) pintaFila(); }, 60000);
   }
+  if (!yo()) { HIST.clear(); pintaFila(); return; }   /* invitado: sin historias */
   const desde = C.F.Timestamp.fromMillis(Date.now() - DIA);
   C.parar.push(C.F.onSnapshot(C.F.query(C.F.collection(C.db, 'historias'), C.F.where('creado', '>', desde)), s => {
     HIST.clear();
