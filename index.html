@@ -982,6 +982,14 @@ nav::before{width:14.2857%}
 nav button .cp-num{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--rojo);color:#fff;font-size:.68rem;font-weight:700}
 @media(max-width:1023px){nav button{position:relative}nav button .cp-num{position:absolute;top:4px;left:calc(50% + 6px)}}
 @media(min-width:1024px){nav button .cp-num{margin-left:auto}}
+
+/* ===== Celular: que la página nunca se mueva de lado =====
+   Nada puede ser más ancho que la pantalla (antes un aviso largo ensanchaba la página). */
+html,body{overflow:hidden;max-width:100%;overscroll-behavior:none}
+.app{overflow:hidden}
+.toast{white-space:normal;width:max-content;max-width:calc(100% - 32px);text-align:center;overflow-wrap:anywhere}
+.chips{max-width:100%}
+img,video,canvas,iframe{max-width:100%}
 </style>
 </head>
 <body>
@@ -1235,6 +1243,8 @@ const porTiempo=(x,y)=>{if(tipo(x.grado)==='sho')return anioIni(x)-anioIni(y);co
 /* valor del grado: dan sube (1º dan=101 … 8º dan=108), kyu baja (1º kyu=99, 2º kyu=98 …) */
 const gv=g=>{const n=parseInt(g);return /dan/.test(g)?100+n:/kyu/.test(g)?100-n:0};
 const tipo=g=>/dan/.test(g)?'dan':/kyu/.test(g)?'kyu':'sho';
+/* Estilo según el rol (sensei o federación); lo define firebase-app.js */
+const rolK=j=>window.KB&&window.KB.estiloRol?window.KB.estiloRol(j):{c:'',s:'',t:''};
 const REAC=[{k:'rei',kj:'礼',n:'Respeto'},{k:'ki',kj:'気',n:'Ánimo'},{k:'kokoro',kj:'心',n:'Espíritu'},{k:'on',kj:'恩',n:'Gracias'},{k:'homare',kj:'誉',n:'Honor'}];
 const KN=['','一','二','三','四','五','六','七','八','九','十'];
 const kanjiGrado=g=>{if(tipo(g)==='sho')return '初心';const n=parseInt(g);return /dan/.test(g)?(n===1?'初段':KN[n]+'段'):KN[n]+'級'};
@@ -1392,7 +1402,7 @@ function filas(l,mundial){
     const n=parseInt(g),ty=tipo(g),t=ty==='dan'?(n>=6?'ta':n>=3?'tb':'tc'):'tk';
     const sep=ty!==prev?`<div class="sep">${ty==='dan'?'Grados dan':ty==='kyu'?'Grados kyu':'Shoshinsha'}<small>${ty==='dan'?'Nivel avanzado':ty==='kyu'?'En formación':'Sin grado · por tiempo practicando'}</small></div>`:'';prev=ty;
     return sep+`<div class="grupo rv ${t}" data-g="${g}"><div class="gh"><div class="gt"><b>${g}</b><span>${m.length} ${m.length===1?'kendoka':'kendokas'}</span></div><div class="gk">${kanjiGrado(g)}</div></div>
-    <div class="miembros lista">${m.map((j,k)=>`<div class="item ${j.id==='yo'?'yo':''}" style="--j:${k}">${av(j.nombre)}<div class="info"><b>${esc(j.nombre)}${j.id==='yo'?'<i class="tu"> (Tú)</i>':''}</b><span class="tg">${tiempoGrado(j)}</span><span class="meta">${j.edad} años${mundial?' · '+PAISES[j.pais]:''}</span></div><span class="kj" aria-hidden="true">${kanjiGrado(j.grado)}</span></div>`).join('')}</div></div>`}).join('');
+    <div class="miembros lista">${m.map((j,k)=>`<div class="item ${j.id==='yo'?'yo':''}${rolK(j).c}" style="--j:${k};${rolK(j).s}">${av(j.nombre)}<div class="info"><b>${esc(j.nombre)}${j.id==='yo'?'<i class="tu"> (Tú)</i>':''}</b>${rolK(j).t}<span class="tg">${tiempoGrado(j)}</span><span class="meta">${j.edad} años${mundial?' · '+PAISES[j.pais]:''}</span></div><span class="kj" aria-hidden="true">${kanjiGrado(j.grado)}</span></div>`).join('')}</div></div>`}).join('');
 }
 function hero(){
   const b=base(),mundo=modo==='mundo',pa=$('#pais').value,yo=b.find(j=>j.id==='yo');
@@ -2137,15 +2147,16 @@ pintaPerfil=async function(){
   const col=$('#p3 .col');
   col.innerHTML=`
   ${propio?'':`<button type="button" class="igp-volver" data-pf="yo">‹ Volver a mi perfil</button>`}
-  <section class="igp">
+  <section class="igp${rolK(y).c}" style="${rolK(y).s}">
     <div class="igp-av">${propio?`<button type="button" class="ring igp-avb" data-pf-acc="editar" title="Cambiar foto de perfil" aria-label="Cambiar foto de perfil">${av(y.nombre)}<span class="igp-cam" aria-hidden="true">📷</span></button>`:`<span class="ring">${av(y.nombre)}</span>`}</div>
     <div class="igp-nm"><h2>${esc(y.nombre)}</h2><span class="gr ${tipo(y.grado)}">${y.grado}</span></div>
     <div class="igp-acc${!propio&&y.reclamado===false?' solo':''}">${propio
-      ?`<button type="button" class="btn claro" data-pf-acc="editar">Editar perfil</button><button type="button" class="btn claro" data-pf-acc="compartir">Compartir</button>`
+      ?`<button type="button" class="btn claro" data-pf-acc="editar">Editar perfil</button><button type="button" class="btn claro" data-pf-acc="compartir">Compartir</button>${window.KB&&window.KB.accPropio?window.KB.accPropio(y):''}`
       :y.reclamado===false?(window.accionesPerfil?window.accionesPerfil(y):'')
       :`<button type="button" class="btn ${seg?'claro':'rojo'}" data-pf-acc="seguir" aria-pressed="${seg}">${seg?'Siguiendo':'Seguir'}</button><button type="button" class="btn claro" data-pf-acc="mensaje">Mensaje</button>${window.accionesPerfil?window.accionesPerfil(y):''}`}</div>
     <ul class="igp-st"><li>${plural(posts.length,'publicación','publicaciones')}</li><li>${plural(seguidores,'seguidor','seguidores')}</li><li>${plural(seguidos,'seguido','seguidos')}</li></ul>
     <div class="igp-bio">
+      ${window.KB&&window.KB.rolesPerfil?window.KB.rolesPerfil(y):''}
       <p class="igp-kj">${kanjiGrado(y.grado)}${tiempoGrado(y)?`<span class="igp-tg"> · ${tiempoGrado(y)}</span>`:''}</p>
       ${y.gradoPorTipo?`<p class="igp-por">Grado otorgado por ${esc(y.gradoPorTipo==='federacion'?(y.gradoPor||'la federación'):(y.gradoPor||y.dojo||'su dojo'))}</p>`:''}
       ${nomDojo?(dojo?`<button type="button" class="igp-dojo" data-pf-dojo="${dojo.id}">${esc(nomDojo)}</button>`:`<p><b>${esc(nomDojo)}</b></p>`):''}
@@ -2204,7 +2215,7 @@ if(/#perfil=/.test(location.hash)){const id=location.hash.split('=')[1];if(perso
   }
   if(window.KENDO_VIEJO){ pagina(); return; }
   setTimeout(function(){
-    if(window.KENDO_OK) return;
+    if(window.KENDO_OK||window.KENDO_ERR) return;
     var d=document.createElement('div');
     d.setAttribute('role','alert');
     d.style.cssText='position:fixed;left:10px;right:10px;top:10px;z-index:99999;background:#fff;color:#14161C;border:2px solid #9A2A24;border-radius:8px;padding:14px;font:16px/1.4 Arial,sans-serif';
@@ -2214,7 +2225,27 @@ if(/#perfil=/.test(location.hash)){const id=location.hash.split('=')[1];if(perso
 })();
 </script>
 <noscript><div style="padding:20px;font:18px/1.5 Arial,sans-serif;background:#fff;color:#000">Suburi necesita JavaScript. Act&iacute;valo en tu navegador o abre la p&aacute;gina en Chrome, Safari o Firefox.</div></noscript>
-<script type="module" src="firebase-app.js"></script>
+<script type="module">
+/* Carga la app conectada a Firebase. Si falla (falta un archivo o uno quedó desactualizado),
+   no se queda mostrando los datos de ejemplo: muestra qué archivo hay que volver a subir. */
+import('./firebase-app.js').catch(function(e){
+  window.KENDO_ERR=true;
+  var m=String(e&&e.message||e), f=m.match(/[\w-]+\.js/), arch=f?f[0]:'';
+  var DE={'datos-kendo.js':['COLORES_PAIS','colorPrincipal','FEDS','FED_LISTA','fedDePais','NOMBRES_PAIS','claveDojo','crearEditorSedes','htmlSedes','sedesDe','crearEditorLogo','activaVisor','cargaFotosDojo','guardaFotosDojo','pintaFotosSedes','comprimeImagen','crearSelectorDojo','nombreCompletoOk','nombreBonito','nombresParecidos','bandera','crearEditorFoto'],'competiciones.js':['iniciarCompeticiones'],'tiendas.js':['iniciarTiendas'],'firebase-config.js':['firebaseConfig']};
+  if(!arch||arch==='firebase-app.js'&&/export|import|binding/i.test(m)) for(var k in DE) if(DE[k].some(function(n){return new RegExp('\\b'+n+'\\b').test(m);})){arch=k;break;}
+  var d=document.createElement('div');
+  d.setAttribute('role','alert');
+  d.style.cssText='position:fixed;inset:0;z-index:99999;background:#F6F5F2;color:#1E1F24;display:flex;align-items:center;justify-content:center;padding:20px;font:17px/1.5 system-ui,Arial,sans-serif';
+  d.innerHTML='<div style="max-width:560px;background:#fff;border:1px solid #DDD9D0;border-top:4px solid #9E1B1E;border-radius:8px;padding:22px">'
+    +'<h2 style="margin:0 0 8px;font-size:1.3rem">No se pudo conectar con Firebase</h2>'
+    +'<p style="margin:0 0 10px">'+(arch?'Falta subir o hay que actualizar el archivo <b>'+arch+'</b>.':'Uno de los archivos de la página falta o quedó desactualizado.')
+    +' Sube juntos, en un solo commit, la última versión de <b>index.html, firebase-app.js, datos-kendo.js, competiciones.js y tiendas.js</b>.</p>'
+    +'<p style="margin:0 0 14px;color:#6B6E78;font-size:.85rem;word-break:break-word">Detalle técnico: '+m.replace(/[<>&]/g,'')+'</p>'
+    +'<button type="button" onclick="location.reload()" style="padding:8px 16px;font:inherit;border:0;border-radius:6px;background:#9E1B1E;color:#fff;cursor:pointer">Recargar</button></div>';
+  document.body.appendChild(d);
+  console.error('Suburi: no cargó firebase-app.js', e);
+});
+</script>
 </body>
 
 
