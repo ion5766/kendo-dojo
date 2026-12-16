@@ -30,6 +30,19 @@
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&family=Shippori+Mincho:wght@700;800&display=swap">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&family=Shippori+Mincho:wght@700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&family=Shippori+Mincho:wght@700;800&display=swap" rel="stylesheet"></noscript>
+<!-- Precarga: el celular pide todos los archivos de la app a la vez, en lugar de uno tras otro.
+     Si cambias la versión de Firebase (const V en firebase-app.js), cámbiala aquí también. -->
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="modulepreload" href="firebase-app.js">
+<link rel="modulepreload" href="firebase-config.js">
+<link rel="modulepreload" href="datos-kendo.js">
+<link rel="modulepreload" href="tiendas.js">
+<link rel="modulepreload" href="competiciones.js">
+<link rel="modulepreload" href="historias.js">
+<link rel="modulepreload" href="social.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js">
 <style>
 :root{--ai:#17233D;--ai2:#2B3A5E;--sumi:#14161C;--papel:#FAF9F6;--linea:#DAD8D0;--suave:#5E6272;--rojo:#9A2A24;--bambu:#B49A6B;font-size:20px}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
