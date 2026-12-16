@@ -22,7 +22,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Kendo Dojo · Panel de moderadores</title>
+<title>Suburi · Panel de moderadores</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&family=Shippori+Mincho:wght@700;800&display=swap" rel="stylesheet">
 <style>
@@ -70,10 +70,39 @@ main{max-width:980px;margin:0 auto;padding:24px}
 .caja .sd{color:#14161C}
 .dup{color:#F2B8BD;font-size:.8rem;margin-top:4px}
   .dos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+/* ===== Diseño sobrio (igual que la app): fondo claro, tarjetas blancas, un solo acento ===== */
+:root{--sumi:#1E1F24;--papel:#F6F5F2;--linea:#E2DFD8;--suave:#66666D;--rojo:#9E1B1E;--rojo2:#9E1B1E;--borde2:#CFCBC2;--hover:#EFEDE8}
+body{background:var(--papel);color:var(--sumi)}
+:focus-visible{outline:2px solid var(--sumi)}
+header{background:#fff;border-bottom:1px solid var(--linea);color:var(--sumi)}
+.sello{width:34px;height:34px;font-size:18px}
+header h1{font-family:inherit;font-size:1.05rem;font-weight:700}
+header h1 small{opacity:1;color:var(--suave)}
+header a,header button{color:var(--sumi);border-color:var(--borde2);background:#fff}
+header a:hover,header button:hover{background:var(--hover)}
+.caja{background:#fff;border:1px solid var(--linea);border-radius:8px}
+.caja h2{font-family:inherit;font-weight:700}
+.btn{border-color:var(--borde2);background:#fff;color:var(--sumi);font-weight:600}
+.btn:hover{background:var(--hover)}
+.btn.rojo{background:var(--rojo);border-color:var(--rojo);color:#fff}
+.btn.rojo:hover{background:#861517}
+.btn.claro{border-color:var(--borde2)}
+.tabs{border-bottom:1px solid var(--linea);gap:4px;padding-bottom:0}
+.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;padding:8px 12px;color:var(--suave);margin-bottom:-1px}
+.tabs button:hover{color:var(--sumi)}
+.tabs button[aria-selected=true]{background:none;color:var(--sumi);border-bottom-color:var(--sumi)}
+.dj{background:#fff;border:1px solid var(--linea);border-left:1px solid var(--linea);border-radius:8px;color:var(--sumi)}
+.sinfoto{background:#F0EEE9;color:#A3A099;border:1px solid var(--linea)}
+.meta{color:var(--suave)}
+.vacio{color:var(--suave);border:1px solid var(--linea);background:#fff;border-radius:8px}
+.aviso{background:var(--sumi);border-left:0}
+.sedes-mod .dj-sede{border-top-color:var(--linea)}.sedes-mod a{color:var(--sumi)}
+.dup{color:var(--rojo)}
 </style>
 </head>
 <body>
-<header><span class="sello" aria-hidden="true">剣</span><h1>Kendo Dojo<small>Panel de moderadores</small></h1><a href="/">Volver a la app</a><button type="button" id="salir" hidden>Cerrar sesión</button></header>
+<header><span class="sello" aria-hidden="true">剣</span><h1>Suburi<small>Panel de moderadores</small></h1><a href="/">Volver a la app</a><button type="button" id="salir" hidden>Cerrar sesión</button></header>
 <main id="main"><p class="nota">Cargando…</p></main>
 <div class="aviso" id="aviso" role="status"></div>
 
@@ -89,8 +118,8 @@ main{max-width:980px;margin:0 auto;padding:24px}
     for(i=q.length-1;i>=0;i--) if(q[i].rel=='stylesheet') q[i].parentNode.removeChild(q[i]);
     document.body.style.cssText='margin:0;padding:20px;background:#FAF9F6;color:#14161C;font-family:Arial,Helvetica,sans-serif;font-size:18px;line-height:1.5';
     document.body.innerHTML='<div style="max-width:560px;margin:0 auto">'
-      +'<h1 style="font-size:28px;margin:10px 0">&#21091; Kendo Dojo</h1>'
-      +'<p><b>Tu navegador es demasiado antiguo para abrir Kendo Dojo.</b></p>'
+      +'<h1 style="font-size:28px;margin:10px 0">&#21091; Suburi</h1>'
+      +'<p><b>Tu navegador es demasiado antiguo para abrir Suburi.</b></p>'
       +'<p>Funciona en Chrome, Firefox, Edge, Opera y Samsung Internet actualizados, y en Safari de iPhone, iPad o Mac (iOS 12 o m&aacute;s nuevo). Sirve en la mayor&iacute;a de celulares y computadoras de los &uacute;ltimos a&ntilde;os.</p>'
       +'<p><b>Qu&eacute; puedes hacer:</b></p>'
       +'<ul><li>Actualiza tu navegador desde la tienda de apps o la web oficial.</li>'
@@ -108,7 +137,7 @@ main{max-width:980px;margin:0 auto;padding:24px}
   },20000);
 })();
 </script>
-<noscript><div style="padding:20px;font:18px/1.5 Arial,sans-serif;background:#fff;color:#000">Kendo Dojo necesita JavaScript. Act&iacute;valo en tu navegador o abre la p&aacute;gina en Chrome, Safari o Firefox.</div></noscript>
+<noscript><div style="padding:20px;font:18px/1.5 Arial,sans-serif;background:#fff;color:#000">Suburi necesita JavaScript. Act&iacute;valo en tu navegador o abre la p&aacute;gina en Chrome, Safari o Firefox.</div></noscript>
 <script type="module">
 import { firebaseConfig } from './firebase-config.js';
 import { NOMBRES_PAIS, bandera, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, datosFusionados, crearEditorFoto, ajustarFoto } from './datos-kendo.js';
@@ -141,7 +170,7 @@ if (window.KENDO_VIEJO) {
 
   function acceso(err) {
     $('#salir').hidden = true;
-    main.innerHTML = `<div class="caja"><h2>Panel de moderadores</h2><p class="nota">Entra con tu cuenta de Kendo Dojo.</p>
+    main.innerHTML = `<div class="caja"><h2>Panel de moderadores</h2><p class="nota">Entra con tu cuenta de Suburi.</p>
       <button type="button" class="btn claro" id="g">Entrar con Google</button>
       <label for="m">Correo</label><input id="m" type="email" autocomplete="email">
       <label for="p">Contraseña</label><input id="p" type="password" autocomplete="current-password">
@@ -169,7 +198,7 @@ if (window.KENDO_VIEJO) {
     return `<article class="dj" data-dojo="${h(id)}">
       <div class="fotos">${d.logo ? `<img src="${d.logo}" alt="Logo" style="object-fit:contain;background:#fff" data-visor>` : ''}${(d.fotos || []).map(u => `<img src="${u}" alt="" data-visor>`).join('')}${!d.logo && !(d.fotos || []).length ? '<span class="sinfoto" aria-hidden="true">道場</span>' : ''}</div>
       <div><h3>${h(d.nombre)}</h3>
-        <p class="meta">${bandera(d.pais)}${h(d.ubic)}, ${h(pais(d.pais))} · <a href="https://www.google.com/maps?q=${d.lat},${d.lon}" target="_blank" rel="noopener" style="color:#F2B8BD">ver ubicación</a></p>
+        <p class="meta">${bandera(d.pais)}${h(d.ubic)}, ${h(pais(d.pais))} · <a href="https://www.google.com/maps?q=${d.lat},${d.lon}" target="_blank" rel="noopener" style="color:#9E1B1E">ver ubicación</a></p>
         <div class="sedes-mod">${htmlSedes(d)}</div>
         <p class="meta">${d.creadoPorMod ? 'Creado por los moderadores' : d.estado === 'aprobado' && !(d.creado) ? '' : 'Propuesto por ' + h(d.autor || 'un kendoka')}${fecha(d.creado) ? ' · ' + fecha(d.creado) : ''}</p>
         ${(d.admins || []).length ? `<p class="meta">Administradores: ${d.admins.length}</p>` : ''}
@@ -190,7 +219,7 @@ if (window.KENDO_VIEJO) {
       <div><h3>${d.tipo === 'perfil' ? 'Reclamar perfil: ' : 'Administrar dojo: '}${h(d.objetivoNombre || d.objetivo)}</h3>
         <p class="meta">Cuenta que lo pide: ${h(d.cuentaNombre || '')}${fecha(d.creado) ? ' · ' + fecha(d.creado) : ''}</p>
         <p style="margin-top:8px"><b>${h(d.nombreCompleto)}</b></p>
-        <p class="meta">📱 <a href="tel:${h(d.celular)}" style="color:#F2B8BD">${h(d.celular)}</a> · <a href="${wa}" target="_blank" rel="noopener" style="color:#F2B8BD">WhatsApp</a> · ✉️ <a href="mailto:${h(d.correo)}" style="color:#F2B8BD">${h(d.correo)}</a></p>
+        <p class="meta">📱 <a href="tel:${h(d.celular)}" style="color:#9E1B1E">${h(d.celular)}</a> · <a href="${wa}" target="_blank" rel="noopener" style="color:#9E1B1E">WhatsApp</a> · ✉️ <a href="mailto:${h(d.correo)}" style="color:#9E1B1E">${h(d.correo)}</a></p>
         ${d.mensaje ? `<p class="desc">${h(d.mensaje)}</p>` : ''}
         <div class="acc"><button type="button" class="btn rojo" data-solok="${h(id)}">${d.tipo === 'perfil' ? 'Aprobar y darle el perfil' : 'Aprobar: darle permisos del dojo'}</button>
           <button type="button" class="btn" data-solno="${h(id)}">Rechazar</button>
