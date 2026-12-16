@@ -13,6 +13,7 @@ import { iniciarTiendas } from './tiendas.js';
 import { iniciarCompeticiones } from './competiciones.js';
 import { iniciarHistorias } from './historias.js';
 import { iniciarSocial } from './social.js';
+import { iniciarDojoPerfil } from './dojo-perfil.js';
 import { COLORES_PAIS, colorPrincipal, FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, comprimeImagen, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, bandera, crearEditorFoto, limpiaIg } from './datos-kendo.js';
 const NC = n => (typeof window.nc === 'function' ? window.nc(n) : n); /* nombre corto: primer nombre + primer apellido */
 window.KENDO_OK = true; // la app cargó: el aviso de «no terminó de cargar» no hace falta
@@ -506,6 +507,7 @@ async function iniciar() {
     if (typeof pintaDojos === 'function') pintaDojos();
     if (typeof pintaPerfil === 'function') pintaPerfil();  /* los distintivos de sensei dependen de los dojos */
     textoReg();
+    if (window.KB && window.KB.refrescaPerfilDojo) window.KB.refrescaPerfilDojo();
   }
   function escuchaDojos() {
     parar.push(onSnapshot(query(collection(db, 'dojos'), where('estado', '==', 'aprobado')), snap => {
@@ -1042,6 +1044,7 @@ async function iniciar() {
       Object.keys(FOTO_AV).forEach(k => delete FOTO_AV[k]);
       [...otros, ...(INVITADO ? [] : [YO])].forEach(j => { if (j.foto) FOTO_AV[j.nombre] = j.foto; });
       armaPosts(); armaDojos(); armaTemas(); armaArts(); repinta(); revisaExamen();
+      if (window.KB && window.KB.refrescaPerfilDojo) window.KB.refrescaPerfilDojo();
       if (primeraVez) {
         primeraVez = false;
         const m = /#perfil=([^&]+)/.exec(location.hash);
@@ -1053,6 +1056,7 @@ async function iniciar() {
     iniciarCompeticiones({ db, F, parar, uid: () => UID, aviso, msDe });
     iniciarHistorias({ db, F, app, CDN, parar, uid: () => UID, invitado: () => INVITADO, aviso, hace, msDe });
     iniciarSocial({ db, F, parar, uid: () => UID, aviso, hace, msDe });
+    iniciarDojoPerfil({ db, F, app, CDN, parar, uid: () => UID, invitado: () => INVITADO, aviso, hace, msDe });
     parar.push(onSnapshot(query(collection(db, 'posts'), orderBy('creado', 'desc'), limit(100)), snap => {
       RAW_POSTS = snap.docs.map(s => ({ id: s.id, d: s.data({ serverTimestamps: 'estimate' }) }));
       armaPosts(); repinta(); actualizaNotif();
@@ -1090,7 +1094,7 @@ async function iniciar() {
     '[data-pf-acc="seguir"]', '[data-pf-acc="mensaje"]', '[data-pf-acc="editar"]', '#msHead', '#msSb', '[data-ms]',
     '[data-hs-nueva]', '[data-hs-reac]', '[data-hs-cor]', '[data-hs-enviar]', '#hsResp',
     '[data-cp-nuevo]', '[data-cp-editar]', '[data-cp-llaves]', '[data-cp-alta]', '[data-cp-baja]', '[data-cp-rechazo]', '[data-cp-quita]', '[data-cp-desinv]', '[data-cp-desstaff]', '[data-cp-elige]', '[data-cp-gana]', '[data-cp-borrallave]', '[data-cp-borrar]',
-    '[data-kb-mitienda]', '[data-kb-calificar]', '[data-kb-nprod]', '[data-kb-eprod]', '[data-kb-etienda]', '[data-kb-stock]', '[data-inv-registro]'].join(',');
+    '[data-kb-mitienda]', '[data-kb-calificar]', '[data-kb-nprod]', '[data-kb-eprod]', '[data-kb-etienda]', '[data-kb-stock]', '[data-inv-registro]', '[data-dp-voto]', '#dpNuevo'].join(',');
   const frena = ev => {
     if (!INVITADO) return;
     const t = ev.target && ev.target.closest && ev.target.closest(BLOQ); if (!t || t.closest('.fb-cap')) return;
