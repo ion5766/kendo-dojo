@@ -61,6 +61,22 @@ function ponCss() {
 .hs-prev video{width:100%;height:100%;object-fit:contain;pointer-events:none}
 .hs-son{font-size:1.15rem}
 .hs-esc img.hs-foto{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+/* transición suave: la historia aparece con un fundido; el video espera detrás de su portada hasta que de verdad se ve */
+#hsCont{animation:hsEntra .22s ease-out}
+#hsCont.otra{animation:none}
+@keyframes hsEntra{from{opacity:.25}to{opacity:1}}
+.hs-esc video.hs-foto{transition:opacity .2s}
+.hs-esc video.hs-foto.esperando{opacity:0}
+.hs-portada{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.hs-portada.borrosa{object-fit:cover;filter:blur(18px) brightness(.7);transform:scale(1.15)}
+.hs-carga{position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;animation:hsGira .8s linear infinite;opacity:0;transition:opacity .2s;pointer-events:none}
+.hs-carga.on{opacity:1}
+@keyframes hsGira{to{transform:rotate(360deg)}}
+/* flechas en computadora */
+.hs-fl{display:none;position:absolute;top:50%;width:44px;height:44px;margin-top:-22px;border-radius:50%;border:0;background:rgba(255,255,255,.92);color:#1E1F24;font-size:1.6rem;line-height:1;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.35);z-index:3}
+.hs-fl:hover{background:#fff;transform:scale(1.06)}
+.hs-fl[disabled]{opacity:0;pointer-events:none}
+@media(hover:hover) and (min-width:700px){.hs-fl{display:grid;place-items:center}.hs-fl.izq{left:calc(50% - min(92vh,860px) * 9 / 32 - 64px)}.hs-fl.der{right:calc(50% - min(92vh,860px) * 9 / 32 - 64px)}}
 .hs-tx{position:absolute;left:8%;right:8%;transform:translateY(-50%);text-align:center;color:#fff;font:600 1.2rem/1.35 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none}
 .hs-tx.con-foto span{background:rgba(0,0,0,.55);padding:3px 8px;border-radius:4px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .hs-tx.solo{font-size:1.5rem}
@@ -146,7 +162,7 @@ function visor() {
   let m = $q('#hsVer'); if (m) return m;
   m = document.createElement('div'); m.className = 'hs-ver'; m.id = 'hsVer'; m.hidden = true;
   m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Historias');
-  m.innerHTML = `<div class="hs-esc" id="hsEsc">
+  m.innerHTML = `<button type="button" class="hs-fl izq" data-hs-ant aria-label="Historia anterior">‹</button><button type="button" class="hs-fl der" data-hs-sig aria-label="Historia siguiente">›</button><div class="hs-esc" id="hsEsc">
     <div class="hs-arriba"><div class="hs-barras" id="hsBarras"></div>
       <div class="hs-quien" id="hsQuien"></div></div>
     <div id="hsCont" style="position:absolute;inset:0"></div>
@@ -177,6 +193,7 @@ function visor() {
   esc.addEventListener('pointerup', suelta); esc.addEventListener('pointercancel', suelta);
   esc.addEventListener('contextmenu', e => e.preventDefault());
   m.addEventListener('click', async e => {
+    const fl = e.target.closest('[data-hs-ant],[data-hs-sig]'); if (fl && V) { fl.dataset.hsAnt !== undefined ? anterior() : siguiente(); return; }
     const b = e.target.closest('[data-hs-son],[data-hs-x],[data-hs-borrar],[data-hs-vistas],[data-hs-hojax],[data-hs-reac],[data-hs-cor],[data-hs-enviar],[data-hs-perfil]');
     if (!b || !V) return;
     const x = actual(); if (!x) return;
@@ -224,7 +241,8 @@ function abre(uid, hid) {
 }
 function cierra() {
   const m = $q('#hsVer'); if (m) m.hidden = true;
-  const vd = $q('#hsCont video'); if (vd) { vd.pause(); vd.removeAttribute('src'); vd.load(); }
+  const vd = $q('#hsCont video'); if (vd) vd.pause();
+  VCACHE.forEach(o => { o.pause(); o.removeAttribute('src'); o.load(); }); VCACHE.clear();
   if (V) cancelAnimationFrame(V.raf); V = null;
   const hj = $q('#hsHoja'); if (hj) hj.hidden = true;
   pintaFila();
@@ -264,25 +282,55 @@ function quitaDeVisor(id) {
 }
 
 const textoHtml = (x, foto) => x.texto ? `<div class="hs-tx ${foto ? 'con-foto' : 'solo'}" style="top:${Math.round((x.ty == null ? .5 : x.ty) * 100)}%"><span>${h(x.texto)}</span></div>` : '';
+/* Videos precargados (la historia actual y la siguiente) para que no se queden en negro */
+const VCACHE = new Map();
+function videoDe(x) {
+  let v = VCACHE.get(x.id);
+  if (!v) {
+    v = document.createElement('video'); v.className = 'hs-foto'; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.muted = true;
+    v.src = x.video; VCACHE.set(x.id, v);
+    while (VCACHE.size > 3) { const [k, o] = VCACHE.entries().next().value; if (o.isConnected) { VCACHE.delete(k); VCACHE.set(k, o); break; } VCACHE.delete(k); o.removeAttribute('src'); o.load(); }
+  }
+  return v;
+}
+function precarga(x) {
+  if (!x) return;
+  if (x.video) { videoDe(x); if (x.poster) { const p = new Image(); p.src = x.poster; } }
+  else if (x.foto) { const p = new Image(); p.src = x.foto; }
+}
+function flechas() {
+  const a = $q('#hsVer [data-hs-ant]'); if (a) a.disabled = !V || (V.gi === 0 && V.i === 0);
+}
 function muestra() {
   const x = actual(); if (!x) { cierra(); return; }
   const g = V.gs[V.gi], mia = x.uid === yo();
-  const viejo = $q('#hsCont video'); if (viejo) viejo.pause();
+  const viejo = $q('#hsCont video'); if (viejo) { viejo.pause(); viejo.onplaying = viejo.oncanplay = viejo.onended = viejo.onerror = viejo.onloadedmetadata = viejo.onwaiting = null; }
   V.el = 0; V.cargada = false; V.vid = null; V.dur = DUR;
   $q('#hsHoja').hidden = true; pausa('hoja', false);
   $q('#hsBarras').innerHTML = g.hs.map((y, k) => `<i><b class="${k === V.i ? 'on' : ''}" style="width:${k < V.i ? 100 : 0}%"></b></i>`).join('');
   const n = nombreDe(x.uid, x.autor);
   $q('#hsQuien').innerHTML = `<button type="button" class="hs-btn" data-hs-perfil style="display:flex;align-items:center;gap:8px;padding:0">${avatar(n)}<b>${h(mia ? 'Tu historia' : n)}</b></button><span class="meta">${h(C.hace(x.t))}</span><span class="esp"></span>${x.video ? `<button type="button" class="hs-btn hs-son" data-hs-son></button>` : ''}<button type="button" class="hs-btn hs-x" data-hs-x aria-label="Cerrar">×</button>`;
   const cont = $q('#hsCont');
+  /* fundido de entrada */
+  cont.classList.add('otra'); void cont.offsetWidth; cont.classList.remove('otra');
   if (x.video) {
     cont.style.background = '';
-    cont.innerHTML = `<video class="hs-foto" playsinline preload="auto"></video>${textoHtml(x, true)}`;
-    const vd = cont.querySelector('video'); V.vid = vd; vd.muted = MUDO;
-    vd.onloadedmetadata = () => { if (V && V.vid === vd && isFinite(vd.duration) && vd.duration > 0) V.dur = Math.min(VID_MAX_S + 1, vd.duration) * 1000; };
-    vd.oncanplay = () => { if (V && V.vid === vd && !V.cargada) { V.cargada = true; sonando(); } };
+    /* portada (o un fondo difuminado del avatar) mientras el video carga; el video aparece cuando ya se mueve */
+    cont.innerHTML = `${x.poster ? `<img class="hs-portada" src="${x.poster}" alt="">` : ''}<span class="hs-carga" aria-hidden="true"></span>${textoHtml(x, true)}`;
+    const vd = videoDe(x); V.vid = vd; vd.muted = MUDO;
+    try { vd.currentTime = 0; } catch (e) {}
+    vd.classList.add('esperando'); cont.insertBefore(vd, cont.firstChild.nextSibling || null);
+    const carga = cont.querySelector('.hs-carga'), tCarga = setTimeout(() => { if (carga && vd.classList.contains('esperando')) carga.classList.add('on'); }, 300);
+    const listo = () => { if (!V || V.vid !== vd) return; vd.classList.remove('esperando'); clearTimeout(tCarga); if (carga) carga.classList.remove('on'); const po = cont.querySelector('.hs-portada'); if (po) setTimeout(() => po.remove(), 220); };
+    const pon = () => { if (V && V.vid === vd && isFinite(vd.duration) && vd.duration > 0) V.dur = Math.min(VID_MAX_S + 1, vd.duration) * 1000; };
+    vd.onloadedmetadata = pon; pon();
+    vd.onplaying = listo;
+    vd.onwaiting = () => { if (V && V.vid === vd && carga) carga.classList.add('on'); };
+    vd.oncanplay = () => { if (V && V.vid === vd) { if (carga && !vd.classList.contains('esperando')) carga.classList.remove('on'); if (!V.cargada) { V.cargada = true; sonando(); } } };
     vd.onended = () => { if (V && V.vid === vd) siguiente(); };
-    vd.onerror = () => { if (V && V.vid === vd) { V.vid = null; V.cargada = true; } };
-    vd.src = x.video; pintaSon();
+    vd.onerror = () => { if (V && V.vid === vd) { V.vid = null; V.cargada = true; listo(); VCACHE.delete(x.id); } };
+    if (vd.readyState >= 3) vd.oncanplay();
+    pintaSon();
   } else if (x.foto) {
     cont.innerHTML = `<img class="hs-foto" alt="${h(x.texto || 'Historia de ' + n)}">${textoHtml(x, true)}`;
     const img = cont.querySelector('img');
@@ -297,9 +345,9 @@ function muestra() {
   pintaAbajo(x); cargaMiVista(x);
   /* la marco como vista */
   if (!VISTO.has(x.id)) { VISTO.add(x.id); guardaVisto(); if (!mia) registraVista(x, {}); }
-  /* precarga la siguiente foto */
+  /* precarga la siguiente historia (foto o video) para que el paso sea inmediato */
   const sig = g.hs[V.i + 1] || (V.gs[V.gi + 1] && V.gs[V.gi + 1].hs[0]);
-  if (sig && sig.foto) { const p = new Image(); p.src = sig.foto; }
+  precarga(sig); flechas();
 }
 function pintaAbajo(x) {
   const ab = $q('#hsAbajo');
@@ -328,6 +376,27 @@ function registraVista(x, extra) {
   return C.F.setDoc(refVista(x.id, yo()), Object.assign({ uid: yo(), nombre: yoN.slice(0, 80), dueno: x.uid, en: C.F.serverTimestamp(), expiraEn: C.F.Timestamp.fromMillis(Date.now() + DIA + 36e5) }, extra), { merge: true });
 }
 /* La respuesta (y la reacción) también llega como mensaje privado al autor, como en Instagram */
+/* Portada de un video (un fotograma pequeño), sacada del archivo antes de subirlo.
+   Sirve de vista previa en el chat y mientras carga el video. */
+function portada(url) {
+  return new Promise(ok => {
+    const v = document.createElement('video'); let listo = false;
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+    const fin = p => { if (listo) return; listo = true; v.removeAttribute('src'); v.load(); ok(p); };
+    v.onloadeddata = () => { try { v.currentTime = Math.min(0.5, (v.duration || 1) / 2); } catch (e) { fin(''); } };
+    v.onseeked = () => {
+      try {
+        const W = 180, H = 320, c = document.createElement('canvas'); c.width = W; c.height = H;
+        const g = c.getContext('2d'), k = Math.max(W / v.videoWidth, H / v.videoHeight);
+        g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+        g.drawImage(v, (W - v.videoWidth * k) / 2, (H - v.videoHeight * k) / 2, v.videoWidth * k, v.videoHeight * k);
+        const u = c.toDataURL('image/jpeg', 0.6); fin(u.length < 40000 ? u : c.toDataURL('image/jpeg', 0.4));
+      } catch (e) { fin(''); }
+    };
+    v.onerror = () => fin('');
+    setTimeout(() => fin(''), 8000);
+  });
+}
 /* Miniatura pequeña (≈ 90×160, unos pocos KB) para que en el chat se vea a qué historia respondiste */
 function miniatura(x) {
   return new Promise(ok => {
@@ -340,7 +409,8 @@ function miniatura(x) {
         const u = c.toDataURL('image/jpeg', 0.6); ok(u.length < 20000 ? u : '');
       } catch (e) { ok(''); }   /* p. ej. video de otro dominio sin permiso: sin miniatura */
     };
-    if (x.foto) { const im = new Image(); im.onload = () => dibuja(im, im.naturalWidth, im.naturalHeight); im.onerror = () => ok(''); im.src = x.foto; return; }
+    const src = x.foto || x.poster;
+    if (src) { const im = new Image(); im.onload = () => dibuja(im, im.naturalWidth, im.naturalHeight); im.onerror = () => ok(''); im.src = src; return; }
     const vd = x.video && $q('#hsCont video');
     if (vd && vd.videoWidth) return dibuja(vd, vd.videoWidth, vd.videoHeight);
     ok('');
@@ -425,7 +495,7 @@ function nueva() {
     document.body.appendChild(m);
     m.addEventListener('click', e => { if (e.target === m && !m.dataset.subiendo) cerrarEd(m); });
   }
-  const S = { foto: '', video: null, vurl: '', texto: '', ty: .5, fondo: 'tinta' };
+  const S = { foto: '', video: null, vurl: '', poster: '', texto: '', ty: .5, fondo: 'tinta' };
   m._S = S;
   m.innerHTML = `<div class="hoja"><h3>Nueva historia</h3>
     <div class="hs-prev" id="hsPrev"></div>
@@ -440,7 +510,7 @@ function nueva() {
     <p class="fb-err" id="hsErr" role="alert"></p>
     <div class="acc2"><button type="button" class="btn claro" id="hsCancel">Cancelar</button><button type="button" class="btn rojo" id="hsOk">Compartir</button></div></div>`;
   const prev = m.querySelector('#hsPrev'), er$ = t => { m.querySelector('#hsErr').textContent = t; };
-  const quitaVideo = () => { if (S.vurl) URL.revokeObjectURL(S.vurl); S.video = null; S.vurl = ''; };
+  const quitaVideo = () => { if (S.vurl) URL.revokeObjectURL(S.vurl); S.video = null; S.vurl = ''; S.poster = ''; };
   const pinta = () => {
     const hay = S.foto || S.vurl;
     prev.style.background = hay ? '#000' : FONDOS[S.fondo];
@@ -455,7 +525,7 @@ function nueva() {
       if (f.size > VID_MAX_MB * 1048576) { er$(`El video pesa ${Math.round(f.size / 1048576)} MB. El máximo es ${VID_MAX_MB} MB: graba uno más corto.`); return; }
       const url = URL.createObjectURL(f), d = await duracion(url);
       if (d > VID_MAX_S + 0.5) { URL.revokeObjectURL(url); er$(`El video dura ${Math.round(d)} segundos. El máximo es ${VID_MAX_S}: recórtalo o graba uno más corto.`); return; }
-      quitaVideo(); S.foto = ''; S.video = f; S.vurl = url; pinta(); return;
+      quitaVideo(); S.foto = ''; S.video = f; S.vurl = url; pinta(); portada(url).then(p => { if (S.vurl === url) S.poster = p; }); return;
     }
     try { const foto = await comprimeImagen(f, 1080, 0.8, 'image/jpeg', 600000); quitaVideo(); S.foto = foto; pinta(); }
     catch (x) { er$('No se pudo leer el archivo. Prueba con otra foto (JPG o PNG) o un video MP4.'); }
@@ -489,7 +559,7 @@ function nueva() {
         video = await SS.getDownloadURL(r);
       }
       await C.F.addDoc(C.F.collection(C.db, 'historias'), {
-        uid: yo(), autor: ((typeof YO !== 'undefined' && YO.nombre) || '').slice(0, 80), foto: S.video ? '' : S.foto, video, vpath, texto,
+        uid: yo(), autor: ((typeof YO !== 'undefined' && YO.nombre) || '').slice(0, 80), foto: S.video ? '' : S.foto, video, vpath, texto, ...(S.video && S.poster ? { poster: S.poster } : {}),
         ty: Math.round(S.ty * 100) / 100, fondo: (S.foto || S.video) ? '' : S.fondo, creado: C.F.serverTimestamp(), expiraEn: expira()
       });
       delete m.dataset.subiendo; cerrarEd(m); C.aviso('Historia compartida');
@@ -543,7 +613,7 @@ export function iniciarHistorias(ctx) {
   window.KB = window.KB || {};
   window.KB.eventosHistorias = eventos;
   /* Para el chat: cómo es una historia que sigue publicada (si ya venció, null) */
-  window.KB.datosHistoria = hid => { const x = HIST.get(hid); return x ? { foto: x.foto, video: !!x.video, texto: x.texto, color: FONDOS[x.fondo] || FONDOS.tinta } : null; };
+  window.KB.datosHistoria = hid => { const x = HIST.get(hid); return x ? { foto: x.foto || x.poster || '', video: !!x.video, texto: x.texto, color: FONDOS[x.fondo] || FONDOS.tinta } : null; };
   window.KB.colorFondo = f => FONDOS[f] || FONDOS.tinta;
   window.KB.abreHistoria = hid => { const x = HIST.get(hid); if (!x || !abre(x.uid, hid)) { C.aviso('Esa historia ya no está disponible'); return; } if (x.uid === yo()) abreHoja(x); };
   window.KB.historiaDe = uid => grupos().some(g => g.uid === uid);
@@ -562,7 +632,7 @@ export function iniciarHistorias(ctx) {
     HIST.clear();
     s.docs.forEach(d => {
       const v = d.data({ serverTimestamps: 'estimate' });
-      HIST.set(d.id, { id: d.id, uid: v.uid, autor: v.autor || '', foto: v.foto || '', video: v.video || '', vpath: v.vpath || '', texto: v.texto || '', ty: typeof v.ty === 'number' ? v.ty : .5, fondo: v.fondo || '', t: C.msDe(v.creado) || Date.now() });
+      HIST.set(d.id, { id: d.id, uid: v.uid, autor: v.autor || '', foto: v.foto || '', video: v.video || '', vpath: v.vpath || '', poster: typeof v.poster === 'string' && v.poster.startsWith('data:image/jpeg;base64,') ? v.poster : '', texto: v.texto || '', ty: typeof v.ty === 'number' ? v.ty : .5, fondo: v.fondo || '', t: C.msDe(v.creado) || Date.now() });
     });
     escuchaVistas();
     if (!V) pintaFila();
