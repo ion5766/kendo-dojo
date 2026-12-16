@@ -623,7 +623,9 @@ async function iniciar() {
   window.accionesDojo = d => {
     if (!UID) return '';
     setTimeout(() => llenaFotos(d.id), 0);
-    if ((d.admins || []).includes(UID) || d.uid === UID) return `<p class="meta" style="margin-top:10px">${d.uid === UID ? (d.creadoPorMod ? 'Creaste este dojo desde el panel de moderadores.' : 'Registraste este dojo.') : 'Eres sensei de este dojo: puedes editarlo y organizar torneos a su nombre.'}</p><button type="button" class="btn claro" data-dj-editar="${h(d.id)}" style="margin-top:8px">Editar dojo</button>`;
+    /* «Editar dojo» solo para sus senseis (los moderadores lo editan desde su panel) */
+    if ((d.admins || []).includes(UID)) return `<p class="meta" style="margin-top:10px">Eres sensei de este dojo: puedes editarlo y organizar torneos a su nombre.</p><button type="button" class="btn claro" data-dj-editar="${h(d.id)}" style="margin-top:8px">Editar dojo</button>`;
+    if (d.uid === UID) return `<p class="meta" style="margin-top:10px">${d.creadoPorMod ? 'Creaste este dojo desde el panel de moderadores.' : d.pendiente ? 'Registraste este dojo: está en revisión.' : 'Registraste este dojo.'}</p>`;
     if (d.pendiente) return '';
     if (solPendiente('dojo', d.id)) return '<p class="meta" style="margin-top:10px">Tu solicitud para administrar este dojo está en revisión.</p>';
     return `<button type="button" class="btn claro" data-dj-reclamar="${h(d.id)}" style="margin-top:10px">¿Eres el sensei? Solicita el rol de sensei</button>`;
