@@ -454,7 +454,10 @@ function cargaMiVista(x) {
     const cur = MIS_V.get(x.id) || {};   /* si ya tocó algo mientras cargaba, manda lo de ahora */
     MIS_V.set(x.id, { reac: 'reac' in cur ? cur.reac : (v.reac || ''), resp: cur.resp || v.resp || '', ok: true, reacChat: !!(cur.reacChat || v.reac) });
     const a = actual(); if (a && a.id === x.id) pintaAbajo(x);
-  }).catch(e => console.warn('mi vista', e));
+  }).catch(e => {   /* si falla (sin conexión, permisos), se vuelve a intentar la próxima vez que se abra */
+    const cur = MIS_V.get(x.id); if (cur && !('reac' in cur) && !cur.resp) cur.ok = false;
+    console.warn('mi vista', e && e.code, e);
+  });
 }
 async function borraVideo(vpath) {
   if (!vpath) return;
