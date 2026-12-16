@@ -569,3 +569,31 @@ export function crearEditorFoto(el, fotoActual, iniciales = '') {
     async leer() { return foto === (fotoActual || '') ? undefined : foto; }
   };
 }
+
+/* ---------- Colores de la bandera de cada país (para distinguir a los miembros de federación) ---------- */
+export const COLORES_PAIS = {
+  AR: ['#74ACDF', '#FFFFFF', '#74ACDF'], AW: ['#418FDE', '#F9E814', '#418FDE'], BO: ['#D52B1E', '#F9E300', '#007934'], BR: ['#009C3B', '#FFDF00', '#002776'],
+  CA: ['#D80621', '#FFFFFF', '#D80621'], CL: ['#0039A6', '#FFFFFF', '#D52B1E'], CO: ['#FCD116', '#003893', '#CE1126'], CR: ['#002B7F', '#FFFFFF', '#CE1126'],
+  CU: ['#002A8F', '#FFFFFF', '#CF142B'], EC: ['#FFDD00', '#034EA2', '#ED1C24'], SV: ['#0F47AF', '#FFFFFF', '#0F47AF'], US: ['#B22234', '#FFFFFF', '#3C3B6E'],
+  GT: ['#4997D0', '#FFFFFF', '#4997D0'], HI: ['#CE1126', '#FFFFFF', '#002868'], HN: ['#0073CF', '#FFFFFF', '#0073CF'], MX: ['#006847', '#FFFFFF', '#CE1126'],
+  PA: ['#DA121A', '#FFFFFF', '#072357'], PE: ['#D91023', '#FFFFFF', '#D91023'], PR: ['#ED0000', '#FFFFFF', '#0050F0'], DO: ['#002D62', '#FFFFFF', '#CE1126'],
+  TT: ['#CE1126', '#000000', '#CE1126'], UY: ['#0038A8', '#FFFFFF', '#FCD116'], VE: ['#FFCC00', '#00247D', '#CF142B'],
+  CN: ['#EE1C25', '#FFDE00', '#EE1C25'], KR: ['#CD2E3A', '#FFFFFF', '#0047A0'], PH: ['#0038A8', '#FFFFFF', '#CE1126'], HK: ['#DE2910', '#FFFFFF', '#DE2910'],
+  ID: ['#CE1126', '#FFFFFF', '#CE1126'], IL: ['#0038B8', '#FFFFFF', '#0038B8'], JP: ['#BC002D', '#FFFFFF', '#BC002D'], JO: ['#000000', '#FFFFFF', '#007A3D'],
+  MO: ['#00785E', '#FFFFFF', '#00785E'], MY: ['#CC0001', '#FFFFFF', '#010066'], MN: ['#C4272F', '#015197', '#C4272F'], SG: ['#EF3340', '#FFFFFF', '#EF3340'],
+  TW: ['#FE0000', '#000095', '#FFFFFF'], TH: ['#A51931', '#F4F5F8', '#2D2A4A'], UZ: ['#0099B5', '#FFFFFF', '#1EB53A'],
+  AU: ['#012169', '#FFFFFF', '#E4002B'], NZ: ['#012169', '#FFFFFF', '#C8102E'],
+  DE: ['#000000', '#DD0000', '#FFCE00'], AT: ['#ED2939', '#FFFFFF', '#ED2939'], BE: ['#000000', '#FAE042', '#ED2939'], BG: ['#FFFFFF', '#00966E', '#D62612'],
+  HR: ['#FF0000', '#FFFFFF', '#171796'], DK: ['#C8102E', '#FFFFFF', '#C8102E'], SK: ['#FFFFFF', '#0B4EA2', '#EE1C25'], SI: ['#FFFFFF', '#005DA4', '#ED1C24'],
+  ES: ['#AA151B', '#F1BF00', '#AA151B'], EE: ['#0072CE', '#000000', '#FFFFFF'], FI: ['#002F6C', '#FFFFFF', '#002F6C'], FR: ['#0055A4', '#FFFFFF', '#EF4135'],
+  GE: ['#FF0000', '#FFFFFF', '#FF0000'], GR: ['#0D5EAF', '#FFFFFF', '#0D5EAF'], HU: ['#CD2A3E', '#FFFFFF', '#436F4D'], IE: ['#169B62', '#FFFFFF', '#FF883E'],
+  IT: ['#009246', '#FFFFFF', '#CE2B37'], LV: ['#9E3039', '#FFFFFF', '#9E3039'], LT: ['#FDB913', '#006A44', '#C1272D'], LU: ['#ED2939', '#FFFFFF', '#00A1DE'],
+  MK: ['#D20000', '#FFE600', '#D20000'], MT: ['#FFFFFF', '#CF142B', '#CF142B'], MD: ['#0046AE', '#FFD200', '#CC092F'], ME: ['#C40308', '#D4AF3A', '#C40308'],
+  NO: ['#BA0C2F', '#FFFFFF', '#00205B'], NL: ['#AE1C28', '#FFFFFF', '#21468B'], PL: ['#FFFFFF', '#DC143C', '#DC143C'], PT: ['#006600', '#FF0000', '#FF0000'],
+  GB: ['#012169', '#FFFFFF', '#C8102E'], CZ: ['#FFFFFF', '#D7141A', '#11457E'], RO: ['#002B7F', '#FCD116', '#CE1126'], RU: ['#FFFFFF', '#0039A6', '#D52B1E'],
+  RS: ['#C6363C', '#0C4076', '#FFFFFF'], SE: ['#006AA7', '#FECC00', '#006AA7'], CH: ['#DA291C', '#FFFFFF', '#DA291C'], TR: ['#E30A17', '#FFFFFF', '#E30A17'],
+  UA: ['#0057B7', '#FFD700', '#FFD700'], MG: ['#FFFFFF', '#FC3D32', '#007E3A'], MA: ['#C1272D', '#006233', '#C1272D'], MZ: ['#009A44', '#000000', '#FCE100'],
+  ZA: ['#007749', '#FFB81C', '#DE3831'], TN: ['#E70013', '#FFFFFF', '#E70013']
+};
+/* Color principal (el primero que no sea blanco) para textos y distintivos */
+export const colorPrincipal = c => { const l = COLORES_PAIS[c] || ['#1E1F24']; return l.find(x => !/^#F[0-9A-F]F[0-9A-F]F[0-9A-F]$/i.test(x)) || '#1E1F24'; };
