@@ -12,6 +12,7 @@ import { firebaseConfig } from './firebase-config.js';
 import { iniciarTiendas } from './tiendas.js';
 import { iniciarCompeticiones } from './competiciones.js';
 import { iniciarHistorias } from './historias.js';
+import { iniciarSocial } from './social.js';
 import { COLORES_PAIS, colorPrincipal, FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, comprimeImagen, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, bandera, crearEditorFoto } from './datos-kendo.js';
 window.KENDO_OK = true; // la app cargó: el aviso de «no terminó de cargar» no hace falta
 window.htmlSedes = htmlSedes;
@@ -318,7 +319,8 @@ async function iniciar() {
       id: 'yo', uid: UID, nombre: nombreBonito(d.nombre) || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '',
       grado: d.grado || '6º kyu', gradoDesde: d.gradoDesde || '', desde: d.desde || '',
       edad: Number(d.edad) || 0, pts: Number(d.pts) || 0, combates: Number(d.combates) || 0, logros: d.logros || [],
-      gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', foto: d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || ''
+      gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', foto: d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || '',
+      sigue: Array.isArray(d.sigue) ? d.sigue : []
     });
     USERS[UID] = YO;
     if (YO.foto) FOTO_AV[YO.nombre] = YO.foto; else delete FOTO_AV[YO.nombre];
@@ -367,6 +369,7 @@ async function iniciar() {
   nfModal.onclick = ev => {
     if (ev.target === nfModal) { nfModal.hidden = true; return; }
     const tor = ev.target.closest('[data-nf-torneo]'); if (tor) { nfModal.hidden = true; if (window.KB && window.KB.abreTorneo) window.KB.abreTorneo(tor.dataset.nfTorneo); return; }
+    const pf = ev.target.closest('[data-nf-perfil]'); if (pf) { nfModal.hidden = true; if (window.verPerfil) window.verPerfil(pf.dataset.nfPerfil); return; }
     const hi = ev.target.closest('[data-nf-historia]'); if (hi) { nfModal.hidden = true; if (window.KB && window.KB.abreHistoria) window.KB.abreHistoria(hi.dataset.nfHistoria); return; }
     const it = ev.target.closest('[data-nf-post]'); if (!it) return;
     nfModal.hidden = true; ir(2);
@@ -404,11 +407,13 @@ async function iniciar() {
     if (window.KB && window.KB.eventosTorneos) ev.push(...window.KB.eventosTorneos());
     /* reacciones y respuestas a mis historias (historias.js) */
     if (window.KB && window.KB.eventosHistorias) ev.push(...window.KB.eventosHistorias());
+    /* quién empezó a seguirme (social.js) */
+    if (window.KB && window.KB.eventosSociales) ev.push(...window.KB.eventosSociales());
     return ev;
   }
   const nombreDe = e => (USERS[e.uid] && USERS[e.uid].nombre) || e.autor || 'Un kendoka';
   const textoDe = e => {
-    if (e.tipo === 'torneo' || e.tipo === 'historia') return e.html;
+    if (e.tipo === 'torneo' || e.tipo === 'historia' || e.tipo === 'sigue') return e.html;
     if (e.tipo === 'com') return `<b>${h(nombreDe(e))}</b> comentó tu publicación: «${h((e.texto || '').slice(0, 80))}»`;
     const r = REAC.find(x => x.k === e.k);
     return `<b>${h(nombreDe(e))}</b> reaccionó ${r ? r.kj + ' ' + h(r.n) : ''} a tu publicación${e.resumen ? ' «' + h(e.resumen) + '»' : ''}`;
@@ -423,7 +428,7 @@ async function iniciar() {
   }
   function pintaNotif() {
     const l = [...EVENTOS].sort((a, b) => (VISTO.has(a.id) - VISTO.has(b.id)) || (b.t - a.t)).slice(0, 50);
-    e$('#nfLista').innerHTML = l.length ? l.map(e => `<button type="button" class="nf-it ${VISTO.has(e.id) ? '' : 'nuevo'}" ${e.tipo === 'torneo' ? `data-nf-torneo="${h(e.torneo)}"` : e.tipo === 'historia' ? `data-nf-historia="${h(e.historia)}"` : `data-nf-post="${h(e.post)}"`}>${av(nombreDe(e))}<span><p>${textoDe(e)}</p>${e.t ? `<span class="meta">${hace(e.t)}</span>` : ''}</span></button>`).join('')
+    e$('#nfLista').innerHTML = l.length ? l.map(e => `<button type="button" class="nf-it ${VISTO.has(e.id) ? '' : 'nuevo'}" ${e.tipo === 'torneo' ? `data-nf-torneo="${h(e.torneo)}"` : e.tipo === 'historia' ? `data-nf-historia="${h(e.historia)}"` : e.tipo === 'sigue' ? `data-nf-perfil="${h(e.perfil)}"` : `data-nf-post="${h(e.post)}"`}>${av(nombreDe(e))}<span><p>${textoDe(e)}</p>${e.t ? `<span class="meta">${hace(e.t)}</span>` : ''}</span></button>`).join('')
       : '<p class="nf-vacio">Aún no tienes notificaciones.<br>Aquí verás las reacciones y comentarios que reciban tus publicaciones.</p>';
   }
   window.actualizaNotif = actualizaNotif;
@@ -797,7 +802,7 @@ async function iniciar() {
         const j = { id: s.id, uid: s.id, nombre: nombreBonito(d.nombre) || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '', grado: d.grado || '6º kyu',
           gradoDesde: d.gradoDesde || '', desde: d.desde || '', edad: Number(d.edad) || 0, pts: Number(d.pts) || 0,
           combates: Number(d.combates) || 0, logros: d.logros || [],
-          gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', reclamado: d.reclamado !== false, foto: d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || '' };
+          gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', reclamado: d.reclamado !== false, foto: d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || '', sigue: Array.isArray(d.sigue) ? d.sigue : [] };
         USERS[s.id] = j; otros.push(j);
       });
       JUGADORES.splice(0, JUGADORES.length, ...otros, YO);
@@ -814,6 +819,7 @@ async function iniciar() {
     iniciarTiendas({ db, F, parar, uid: () => UID, aviso, h, nombreDe: nombreU, hace, msDe, fotosA });
     iniciarCompeticiones({ db, F, parar, uid: () => UID, aviso, msDe });
     iniciarHistorias({ db, F, app, CDN, parar, uid: () => UID, aviso, hace, msDe });
+    iniciarSocial({ db, F, parar, uid: () => UID, aviso, hace, msDe });
     parar.push(onSnapshot(query(collection(db, 'posts'), orderBy('creado', 'desc'), limit(100)), snap => {
       RAW_POSTS = snap.docs.map(s => ({ id: s.id, d: s.data({ serverTimestamps: 'estimate' }) }));
       armaPosts(); repinta(); actualizaNotif();
@@ -900,6 +906,7 @@ async function iniciar() {
     if (!user) {
       UID = null; USERS = {}; RAW_POSTS = []; primeraVez = true; VISTO = null; EVENTOS = []; cargandoVisto = false; DOJOS_OK = []; DOJOS_MIOS = []; MIS_SOL = []; estadoSol = null; estadoMios = null; DOJOS.splice(0, DOJOS.length); nfBotones.forEach(b => { b.querySelector('.nf-num').hidden = true; });
       POSTS.splice(0, POSTS.length); JUGADORES.splice(0, JUGADORES.length, YO);
+      if (window.KB && window.KB.salirSocial) window.KB.salirSocial();
       pantallaAcceso(); return;
     }
     UID = user.uid;
