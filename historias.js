@@ -161,8 +161,9 @@ function grupos() {
   return [...mio, ...otros];
 }
 
+const inv = () => !!(C && C.invitado && C.invitado());
 function pintaFila() {
-  const col = $q('#p0 .col'); if (!col || !yo()) return;
+  const col = $q('#p0 .col'); if (!col || (!yo() && !inv())) return;
   let f = $q('#hsFila');
   if (!f) {
     f = document.createElement('div'); f.className = 'hs-fila'; f.id = 'hsFila'; f.setAttribute('role', 'list'); f.setAttribute('aria-label', 'Historias');
@@ -170,7 +171,7 @@ function pintaFila() {
   }
   const gs = grupos(), mio = gs.find(g => g.uid === yo());
   const yoN = (typeof YO !== 'undefined' && YO.nombre) || 'Tú';
-  let html = `<div class="hs-it ${mio ? (mio.nuevo ? 'hs-nv' : 'hs-vis') : ''}" role="listitem">
+  let html = inv() ? '' : `<div class="hs-it ${mio ? (mio.nuevo ? 'hs-nv' : 'hs-vis') : ''}" role="listitem">
     <button type="button" class="hs-av" ${mio ? `data-hs-ver="${h(yo())}" aria-label="Ver tu historia"` : 'data-hs-nueva aria-label="Añadir a tu historia"'}>${avatar(yoN)}</button>
     <button type="button" class="hs-mas" data-hs-nueva aria-label="Añadir a tu historia">+</button><span>Tu historia</span></div>`;
   html += gs.filter(g => g.uid !== yo()).map(g => {
@@ -393,6 +394,9 @@ function pintaAbajo(x) {
   if (x.uid === yo()) {
     const vs = VISTAS.get(x.id) || [];
     ab.innerHTML = `<div class="hs-mia"><button type="button" class="hs-btn" data-hs-vistas>👁 ${vs.length ? 'Visto por ' + vs.length : 'Aún nadie la vio'}${vs.some(v => v.reac || v.resp) ? ' · ' + vs.filter(v => v.reac).length + ' reacciones' : ''}</button><button type="button" class="hs-btn" data-hs-borrar>Eliminar</button></div>`;
+  } else if (!yo()) {
+    /* invitado: solo mira */
+    ab.innerHTML = `<div class="hs-resp"><button type="button" class="hs-btn" data-inv-registro style="flex:1">Crea una cuenta para reaccionar o responder</button></div>`;
   } else {
     const mi = miVista(x.id) || {};
     ab.innerHTML = `<div class="hs-reacs" role="group" aria-label="Reacciones rápidas">${REACS.map(r => `<button type="button" data-hs-reac="${r}" aria-label="Reaccionar ${r}">${r}</button>`).join('')}</div>
@@ -411,6 +415,7 @@ function abreHoja(x) {
 /* ---------- escribir en Firebase ---------- */
 const refVista = (hid, uid) => C.F.doc(C.db, 'historias', hid, 'vistas', uid);
 function registraVista(x, extra) {
+  if (!yo()) return Promise.resolve();
   const yoN = (typeof YO !== 'undefined' && YO.nombre) || '';
   return C.F.setDoc(refVista(x.id, yo()), Object.assign({ uid: yo(), nombre: yoN.slice(0, 80), dueno: x.uid, en: C.F.serverTimestamp(), expiraEn: C.F.Timestamp.fromMillis(Date.now() + DIA + 36e5) }, extra), { merge: true });
 }
@@ -485,7 +490,7 @@ async function responder(x) {
 /* Lo que ya hice en una historia (corazón, respuesta) se lee de Firebase: así se mantiene al volver a entrar */
 const LEYENDO = new Map();   // id → promesa de la lectura de mi vista (para no leer dos veces)
 function cargaMiVista(x) {
-  if (!x || x.uid === yo()) return Promise.resolve();
+  if (!x || !yo() || x.uid === yo()) return Promise.resolve(false);
   if (LEYENDO.has(x.id)) return LEYENDO.get(x.id);
   if ((MIS_V.get(x.id) || {}).ok) return Promise.resolve();
   MIS_V.set(x.id, Object.assign({}, MIS_V.get(x.id) || {}, { ok: true }));
@@ -530,6 +535,7 @@ async function borrar(id, vpath, conVistas = true) {
 /* Al entrar: borra de verdad las historias vencidas (las mías y las que queden de otros).
    Además Firestore (TTL) y Storage (ciclo de vida) las borran solos aunque nadie entre. */
 async function limpia() {
+  if (!yo()) return;
   if (limpiado) return; limpiado = true;
   try {
     const s = await C.F.getDocs(C.F.query(C.F.collection(C.db, 'historias'), C.F.where('uid', '==', yo())));
@@ -763,17 +769,18 @@ export function iniciarHistorias(ctx) {
   /* Para el chat: cómo es una historia que sigue publicada (si ya venció, null) */
   window.KB.datosHistoria = hid => { const x = HIST.get(hid); return x ? { foto: x.foto || x.poster || '', video: !!x.video, texto: x.texto, color: FONDOS[x.fondo] || FONDOS.tinta } : null; };
   window.KB.colorFondo = f => FONDOS[f] || FONDOS.tinta;
+  window.KB.cierraHistoria = () => { if (V) cierra(); };
   window.KB.abreHistoria = hid => { const x = HIST.get(hid); if (!x || !abre(x.uid, hid)) { C.aviso('Esa historia ya no está disponible'); return; } if (x.uid === yo()) abreHoja(x); };
   window.KB.historiaDe = uid => grupos().some(g => g.uid === uid);
   window.KB.verHistoria = uid => abre(uid);
   if (!document.body.dataset.hsListo) {
     document.body.dataset.hsListo = '1';
     document.addEventListener('click', e => {
-      const b = e.target.closest('#hsFila [data-hs-ver],#hsFila [data-hs-nueva]'); if (!b || !C || !yo()) return;
+      const b = e.target.closest('#hsFila [data-hs-ver],#hsFila [data-hs-nueva]'); if (!b || !C || (!yo() && !inv())) return;
       if (b.dataset.hsNueva !== undefined) nueva(); else abre(b.dataset.hsVer);
     });
     /* cada minuto: las historias de más de 24 h desaparecen */
-    setInterval(() => { if (C && yo() && !V) pintaFila(); }, 60000);
+    setInterval(() => { if (C && (yo() || inv()) && !V) pintaFila(); }, 60000);
   }
   const desde = C.F.Timestamp.fromMillis(Date.now() - DIA);
   C.parar.push(C.F.onSnapshot(C.F.query(C.F.collection(C.db, 'historias'), C.F.where('creado', '>', desde)), s => {
