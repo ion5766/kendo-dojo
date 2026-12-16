@@ -5,6 +5,7 @@
    Solo los senseis del dojo (y los moderadores) publican; los miembros votan las encuestas;
    los invitados solo miran.
    Datos: dojos/{id}/muro/{pid}  y  dojos/{id}/muro/{pid}/votos/{uid}
+   Portada (banner): dojos/{id}/portada/p  ·  Historias del dojo: las maneja historias.js
    Videos: Firebase Storage en dojos/{id}/...
    ============================================================ */
 import { infoVideo, pesado, comprimeVideo, portada } from './historias.js';
@@ -22,6 +23,25 @@ const $q = s => document.querySelector(s);
 const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const NC = n => (window.nc ? window.nc(n) : n);
 const MAX_VID_S = 180;
+const BANNER = new Map();   // dojoId → foto de portada ('' si no tiene)
+const SEDE1 = new Map();    // dojoId → primera foto de las sedes (portada de reserva)
+const ICO = {
+  pin: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="9.5" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  foto: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="1.8" fill="currentColor"/><path d="M4 18l5-5 4 4 3-3 4 4" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  enc: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 20V11M12 20V5M19 20v-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+  hist: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 2.2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+};
+/* fechas de las encuestas */
+const DIA_MS = 86400000;
+const hoyISO = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+const diaDe = (iso, alFinal) => { const [y, m, d] = iso.split('-').map(Number); return alFinal ? new Date(y, m - 1, d, 23, 59, 59, 999) : new Date(y, m - 1, d, 0, 0, 0, 0); };
+const fechaTx = ms => { const f = new Date(ms), o = { day: 'numeric', month: 'long' }; if (f.getFullYear() !== new Date().getFullYear()) o.year = 'numeric'; return f.toLocaleDateString('es', o); };
+function estadoEnc(p) {
+  const ini = p.inicio ? C.msDe(p.inicio) : 0, fin = p.fin ? C.msDe(p.fin) : 0, t = Date.now();
+  if (ini && t < ini) return { e: 'antes', tx: 'Empieza el ' + fechaTx(ini) + (fin ? ' · termina el ' + fechaTx(fin) : '') };
+  if (fin && t > fin) return { e: 'cerrada', tx: 'Finalizada el ' + fechaTx(fin) };
+  return { e: 'abierta', tx: fin ? 'Termina el ' + fechaTx(fin) : '' };
+}
 
 /* ---------- estilos ---------- */
 function ponCss() {
@@ -107,6 +127,19 @@ a.dp-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--
 .dp-gal .dp-play{position:absolute;right:6px;top:6px;width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;font-size:.7rem}
 .dp-vacio{text-align:center;color:var(--suave,#5E6272);padding:34px 10px}
 .dp-vacio b{display:block;font:800 2.2rem "Shippori Mincho",serif;color:#CFCBC3;margin-bottom:6px}
+.dp-cambia{position:absolute;right:10px;top:10px;z-index:1;display:flex;gap:6px}
+.dp-cambia label,.dp-cambia button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border-radius:999px;border:0;background:rgba(20,22,28,.72);color:#fff;font:600 .8rem/1 inherit;font-family:inherit;cursor:pointer;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.dp-portada.subiendo::after{content:'Subiendo portada…';position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.45);color:#fff;font-weight:600}
+button.dp-logo{padding:0;cursor:default}
+.dp-logo.hs-r-nv,.dp-logo.hs-r-vis{cursor:pointer}
+.dp-logo.hs-r-nv{box-shadow:0 0 0 3px #9E1B1E,0 2px 10px rgba(0,0,0,.15)}
+.dp-logo.hs-r-vis{box-shadow:0 0 0 3px #B9B5AB,0 2px 10px rgba(0,0,0,.15)}
+.dp-fechas{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.dp-fechas label{flex:1;min-width:140px;font-size:.8rem;font-weight:600}
+.dp-fechas input{display:block;width:100%;margin-top:3px;border:1px solid #CFCBC3;border-radius:8px;padding:9px 10px;font:inherit;background:#fff;color:inherit;box-sizing:border-box;min-height:42px}
+.dp-fnota{font-size:.78rem;color:var(--suave,#5E6272);margin:6px 0 0}
+.dp-est{display:inline-block;padding:3px 8px;border-radius:8px;font-size:.72rem;font-weight:700;background:#EFEDE8;color:#5E6272}
+.dp-est.abierta{background:#E5EFE8;color:#2F4A3A}
 .dp-vid{position:fixed;inset:0;z-index:9998;background:rgba(10,10,12,.92);display:grid;place-items:center;padding:16px}
 .dp-vid video{max-width:100%;max-height:86vh;border-radius:8px;background:#000}
 .dp-vid button{position:absolute;top:14px;right:14px;width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.15);color:#fff;font-size:1.3rem;cursor:pointer}
@@ -148,7 +181,7 @@ function abre(d, tab) {
   let p = $q('#dpPag');
   if (!p) { p = document.createElement('section'); p.id = 'dpPag'; p.setAttribute('aria-label', 'Perfil del dojo'); ($q('.app') || document.body).appendChild(p); }
   p.hidden = false;
-  if (otro) { escuchaMuro(d.id); p.scrollTop = 0; }
+  if (otro) { escuchaMuro(d.id); p.scrollTop = 0; cargaBanner(d.id); }
   pinta();
   history.replaceState(null, '', '#dojo=' + encodeURIComponent(d.id));
 }
@@ -177,25 +210,64 @@ function pinta(soloDatos) {
   const p = $q('#dpPag'); if (!p || !D) return;
   const d = (typeof DOJOS !== 'undefined' && DOJOS.find(x => x.id === D.id)) || D; D = d;
   /* si se está escribiendo en el formulario, solo se refresca el resto */
-  if (soloDatos && p.querySelector('.dp-cab')) { pintaStats(); if (TAB !== 'info' && !(document.activeElement && document.activeElement.closest('.dp-nuevo')) && ![...p.querySelectorAll('video')].some(v => !v.paused)) pintaCuerpo(); return; }
-  const fotos = (d.fotos || []), portadaImg = fotos[0] || '';
+  if (soloDatos && p.querySelector('.dp-cab')) { pintaStats(); anillo(); if (TAB !== 'info' && !(document.activeElement && document.activeElement.closest('.dp-nuevo')) && ![...p.querySelectorAll('video')].some(v => !v.paused)) pintaCuerpo(); return; }
   const mbs = miembros(d), sede = (d.sedes || []).find(s => s.lat != null) || (d.lat != null ? { lat: d.lat, lon: d.lon } : null);
   p.innerHTML = `<div class="dp-in">
     <div class="dp-bar"><button type="button" data-dp-cerrar>‹ Volver</button><b>${h(d.nombre)}</b></div>
-    <div class="dp-portada" id="dpPortada">${portadaImg ? `<img src="${portadaImg}" alt="">` : '<span class="dp-kz" aria-hidden="true">道場</span>'}</div>
-    <div class="dp-cab"><div class="dp-logo">${d.logo ? `<img src="${d.logo}" alt="Logo de ${h(d.nombre)}">` : '道'}</div>
+    <div class="dp-portada" id="dpPortada"></div>
+    <div class="dp-cab"><button type="button" class="dp-logo" id="dpLogo" data-dp-logo>${d.logo ? `<img src="${d.logo}" alt="Logo de ${h(d.nombre)}">` : '道'}</button>
       <div class="dp-tit"><h1>${h(d.nombre)}</h1><p class="meta">${typeof bandera === 'function' ? bandera(d.pais) : ''}${h(typeof lugarDojo === 'function' ? lugarDojo(d) : (d.ubic || ''))}${d.pendiente ? ' · En revisión por los moderadores' : ''}</p></div></div>
     <div class="dp-stats" id="dpStats"></div>
     <div class="dp-acc">
-      ${sede ? `<a class="dp-pill" href="https://www.google.com/maps/dir/?api=1&destination=${sede.lat},${sede.lon}" target="_blank" rel="noopener">📍 Cómo llegar</a>` : ''}
+      ${sede ? `<a class="dp-pill" href="https://www.google.com/maps/dir/?api=1&destination=${sede.lat},${sede.lon}" target="_blank" rel="noopener">${ICO.pin}Cómo llegar</a>` : ''}
+      ${puedePublicar(d) && window.KB && window.KB.nuevaHistoriaDojo ? `<button type="button" class="btn claro" data-dp-historia style="display:inline-flex;align-items:center;gap:6px">${ICO.hist}Subir historia</button>` : ''}
       ${d.ig ? `<a class="dp-pill" href="https://www.instagram.com/${encodeURIComponent(d.ig)}/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.2" fill="currentColor"/></svg>@${h(d.ig)}</a>` : ''}
       ${window.accionesDojo ? window.accionesDojo(d) : ''}
     </div>
     <div class="dp-tabs" role="tablist">${[['muro', 'Muro'], ['info', 'Info'], ['galeria', 'Galería'], ['miembros', 'Miembros']].map(([k, n]) => `<button type="button" role="tab" data-dp-tab="${k}" aria-selected="${TAB === k}">${n}</button>`).join('')}</div>
     <div class="dp-cuerpo" id="dpCuerpo"></div></div>`;
-  pintaStats(mbs); pintaCuerpo();
-  /* la portada: la primera foto de las sedes, si no hay otra */
-  if (!portadaImg) cargaFotosDojo(C.F, C.db, d.id).then(fs => { const pt = $q('#dpPortada'); if (fs[0] && pt && D && D.id === d.id) pt.innerHTML = `<img src="${fs[0].img}" alt="">`; }).catch(() => {});
+  pintaStats(mbs); pintaCuerpo(); pintaPortada(); anillo();
+  /* portada de reserva: la primera foto de las sedes */
+  if (!SEDE1.has(d.id)) { SEDE1.set(d.id, ''); cargaFotosDojo(C.F, C.db, d.id).then(fs => { SEDE1.set(d.id, (fs[0] && fs[0].img) || ''); pintaPortada(); }).catch(() => {}); }
+}
+/* ---------- portada (banner) ---------- */
+async function cargaBanner(id) {
+  try { const s = await C.F.getDoc(C.F.doc(C.db, 'dojos', id, 'portada', 'p')); BANNER.set(id, s.exists() ? (s.data().img || '') : ''); }
+  catch (e) { console.warn('portada dojo', e); if (!BANNER.has(id)) BANNER.set(id, ''); }
+  if (D && D.id === id) pintaPortada();
+}
+function pintaPortada() {
+  const pt = $q('#dpPortada'); if (!pt || !D) return;
+  const d = D, ban = BANNER.get(d.id) || '';
+  const img = ban || (d.fotos || [])[0] || SEDE1.get(d.id) || '';
+  pt.innerHTML = (img ? `<img src="${img}" alt="Portada de ${h(d.nombre)}">` : '<span class="dp-kz" aria-hidden="true">道場</span>')
+    + (puedePublicar(d) ? `<div class="dp-cambia"><label>${ICO.foto}${ban ? 'Cambiar portada' : 'Subir portada'}<input type="file" id="dpBanF" accept="image/*" hidden></label>${ban ? '<button type="button" data-dp-sinbanner>Quitar</button>' : ''}</div>` : '');
+  const f = $q('#dpBanF'); if (f) f.onchange = () => { const a = f.files[0]; f.value = ''; if (a) subeBanner(a); };
+}
+async function subeBanner(a) {
+  const d = D, pt = $q('#dpPortada'); if (!d) return;
+  if (!/^image\//.test(a.type)) { C.aviso('Elige una foto.'); return; }
+  if (pt) pt.classList.add('subiendo');
+  try {
+    const img = await comprimeImagen(a, 1600, 0.8, 'image/jpeg', 380000);
+    if (img.length >= 400000) throw new Error('La foto pesa demasiado, prueba con otra.');
+    await C.F.setDoc(C.F.doc(C.db, 'dojos', d.id, 'portada', 'p'), { img, en: C.F.serverTimestamp() });
+    BANNER.set(d.id, img); C.aviso('Portada actualizada');
+  } catch (e) { C.aviso('No se pudo subir la portada: ' + (e.code || e.message)); }
+  const p2 = $q('#dpPortada'); if (p2) p2.classList.remove('subiendo');
+  if (D && D.id === d.id) pintaPortada();
+}
+async function quitaBanner() {
+  const d = D; if (!d || !confirm('¿Quitar la foto de portada?')) return;
+  try { await C.F.deleteDoc(C.F.doc(C.db, 'dojos', d.id, 'portada', 'p')); BANNER.set(d.id, ''); pintaPortada(); C.aviso('Portada quitada'); }
+  catch (e) { C.aviso('No se pudo quitar: ' + (e.code || e.message)); }
+}
+/* ---------- historia del dojo: anillo alrededor del logo ---------- */
+function anillo() {
+  const l = $q('#dpLogo'); if (!l || !D) return;
+  const st = window.KB && window.KB.historiaDojo ? window.KB.historiaDojo(D.id) : '';
+  l.classList.toggle('hs-r-nv', st === 'nueva'); l.classList.toggle('hs-r-vis', st === 'vista');
+  l.setAttribute('aria-label', st ? 'Ver la historia de ' + D.nombre : 'Logo de ' + D.nombre);
 }
 function pintaStats(mbs) {
   const s = $q('#dpStats'); if (!s || !D) return;
@@ -248,28 +320,32 @@ function htmlPost(p) {
   if (p.tipo === 'encuesta') {
     const vs = VOTOS.get(p.id) || new Map(), tot = vs.size, mio = yo() ? vs.get(yo()) : undefined;
     const cnt = (p.opciones || []).map((_, i) => [...vs.values()].filter(v => v === i).length);
-    const ver = mio !== undefined || !yo() || puedePublicar(D);
+    const es = estadoEnc(p), abierta = es.e === 'abierta';
+    const ver = es.e === 'cerrada' || mio !== undefined || !yo() || puedePublicar(D);
     enc = `<div class="dp-enc">${(p.opciones || []).map((o, i) => { const pc = tot ? Math.round(cnt[i] / tot * 100) : 0;
-      return `<button type="button" class="dp-op ${mio === i ? 'mio' : ''}" data-dp-voto="${h(p.id)}|${i}">${ver ? `<i class="dp-bar2" style="width:${pc}%"></i>` : ''}<span>${h(o)}</span>${ver ? `<em>${pc}%</em>` : ''}</button>`; }).join('')}
-      <p class="dp-encp">${tot} ${tot === 1 ? 'voto' : 'votos'}${mio !== undefined ? ' · Toca otra opción para cambiar tu voto' : yo() ? ' · Solo votan los miembros del dojo' : ''}</p></div>`;
+      return `<button type="button" class="dp-op ${mio === i ? 'mio' : ''}" data-dp-voto="${h(p.id)}|${i}" ${abierta ? '' : 'disabled'}>${ver ? `<i class="dp-bar2" style="width:${pc}%"></i>` : ''}<span>${h(o)}</span>${ver ? `<em>${pc}%</em>` : ''}</button>`; }).join('')}
+      <p class="dp-encp">${es.tx ? `<span class="dp-est ${es.e}">${h(es.tx)}</span> ` : ''}${tot} ${tot === 1 ? 'voto' : 'votos'}${!abierta ? '' : mio !== undefined ? ' · Toca otra opción para cambiar tu voto' : yo() ? ' · Solo votan los miembros del dojo' : ''}</p></div>`;
   }
-  return `<article class="dp-card dp-post"><div class="dp-pcab">${avatar(nom)}<div><b>${h(NC(nom))}</b><small>${p.tipo === 'encuesta' ? 'Encuesta · ' : ''}${h(C.hace(p.t))}</small></div>
+  return `<article class="dp-card dp-post"><div class="dp-pcab">${avatar(nom)}<div><b>${h(NC(nom))}</b><small>${p.tipo === 'encuesta' ? (estadoEnc(p).e === 'cerrada' ? 'Encuesta finalizada · ' : 'Encuesta · ') : ''}${h(C.hace(p.t))}</small></div>
     ${puedePublicar(D) ? `<button type="button" class="dp-x" data-dp-borrar="${h(p.id)}">Eliminar</button>` : ''}</div>
     ${p.texto ? `<p class="dp-tx">${h(p.texto)}</p>` : ''}${mh}${enc}</article>`;
 }
 
 /* ---------- publicar (solo senseis y moderadores) ---------- */
-let NUEVO = { modo: 'aviso', media: [], ops: ['', ''] };
+let NUEVO = { modo: 'aviso', media: [], ops: ['', ''], ini: '', fin: '' };
 function formNuevo() {
   const enc = NUEVO.modo === 'encuesta';
   return `<div class="dp-card dp-nuevo" id="dpNuevo">
     <textarea id="dpTx" maxlength="2000" placeholder="${enc ? 'Pregunta de la encuesta (ej.: ¿Qué día prefieren el keiko extra?)' : 'Escribe un aviso para tu comunidad…'}" aria-label="Texto">${h(NUEVO.texto || '')}</textarea>
     ${enc ? `<div class="dp-ops">${NUEVO.ops.map((o, i) => `<label for="dpOp${i}">Opción ${i + 1}</label><input type="text" id="dpOp${i}" data-dp-op="${i}" maxlength="80" value="${h(o)}">`).join('')}
-      ${NUEVO.ops.length < 6 ? '<button type="button" class="dp-x" data-dp-masop style="margin-top:8px">+ Añadir opción</button>' : ''}</div>` : ''}
+      ${NUEVO.ops.length < 6 ? '<button type="button" class="dp-x" data-dp-masop style="margin-top:8px">+ Añadir opción</button>' : ''}</div>
+      <div class="dp-fechas"><label>Empieza el<input type="date" id="dpIni" data-dp-fecha="ini" min="${hoyISO()}" value="${h(NUEVO.ini)}"></label>
+        <label>Termina el<input type="date" id="dpFin" data-dp-fecha="fin" min="${h(NUEVO.ini || hoyISO())}" value="${h(NUEVO.fin)}"></label></div>
+      <p class="dp-fnota">Las fechas son opcionales. Sin fecha de inicio se puede votar desde ya; sin fecha de fin queda abierta.</p>` : ''}
     ${!enc && NUEVO.media.length ? `<div class="dp-prev">${NUEVO.media.map((m, i) => `<div>${m.t === 'video' ? `<video src="${m.url}" muted playsinline></video>` : `<img src="${m.u}" alt="">`}<button type="button" data-dp-quita="${i}" aria-label="Quitar">×</button></div>`).join('')}</div>` : ''}
     <div class="dp-fila">
-      ${enc ? '' : `<label class="btn claro" style="cursor:pointer">📷 Fotos o video<input type="file" id="dpArch" accept="image/*,video/*" multiple hidden></label>`}
-      <button type="button" class="btn claro" data-dp-modo>${enc ? 'Volver a aviso' : '📊 Encuesta'}</button>
+      ${enc ? '' : `<label class="btn claro" style="cursor:pointer">${ICO.foto}Fotos o video<input type="file" id="dpArch" accept="image/*,video/*" multiple hidden></label>`}
+      <button type="button" class="btn claro" data-dp-modo>${enc ? 'Volver a aviso' : ICO.enc + 'Encuesta'}</button>
       <span class="dp-esp"></span>
       <button type="button" class="btn rojo" id="dpPub">Publicar</button></div>
     <p class="dp-err" id="dpErr" role="alert"></p></div>`;
@@ -277,6 +353,10 @@ function formNuevo() {
 function montaNuevo() {
   const tx = $q('#dpTx'); if (tx) tx.oninput = () => { NUEVO.texto = tx.value; };
   document.querySelectorAll('[data-dp-op]').forEach(i => { i.oninput = () => { NUEVO.ops[+i.dataset.dpOp] = i.value; }; });
+  document.querySelectorAll('[data-dp-fecha]').forEach(i => { i.onchange = i.oninput = () => {
+    NUEVO[i.dataset.dpFecha] = i.value;
+    const fn = $q('#dpFin'); if (i.id === 'dpIni' && fn) fn.min = i.value || hoyISO();
+  }; });
   const f = $q('#dpArch'); if (f) f.onchange = async () => {
     const err = $q('#dpErr');
     for (const a of [...f.files]) {
@@ -300,6 +380,12 @@ async function publicar(ev) {
   const ops = NUEVO.ops.map(o => String(o || '').trim()).filter(Boolean);
   if (enc && !texto) return err('Escribe la pregunta de la encuesta.');
   if (enc && ops.length < 2) return err('La encuesta necesita al menos 2 opciones.');
+  const fIni = enc && NUEVO.ini ? diaDe(NUEVO.ini) : null, fFin = enc && NUEVO.fin ? diaDe(NUEVO.fin, true) : null;
+  if (fIni && isNaN(fIni)) return err('La fecha de inicio no es válida.');
+  if (fFin && isNaN(fFin)) return err('La fecha de fin no es válida.');
+  if (fFin && fFin.getTime() < Date.now()) return err('La fecha de fin ya pasó.');
+  if (fIni && fFin && fFin <= fIni) return err('La fecha de fin debe ser igual o posterior a la de inicio.');
+  if (fIni && fIni.getTime() > Date.now() + 366 * DIA_MS) return err('La encuesta debe empezar dentro del próximo año.');
   if (!enc && !texto && !NUEVO.media.length) return err('Escribe algo o agrega fotos o un video.');
   const fotos = NUEVO.media.filter(m => m.t === 'foto');
   if (fotos.reduce((n, m) => n + m.u.length, 0) > 850000) return err('Las fotos pesan demasiado: prueba con menos.');
@@ -326,10 +412,12 @@ async function publicar(ev) {
     }
     await C.F.addDoc(C.F.collection(C.db, 'dojos', d.id, 'muro'), {
       uid: yo(), autor: ((typeof YO !== 'undefined' && YO.nombre) || '').slice(0, 80), tipo: enc ? 'encuesta' : 'aviso', texto, media,
-      ...(enc ? { opciones: ops.slice(0, 6).map(o => o.slice(0, 80)) } : {}), creado: C.F.serverTimestamp()
+      ...(enc ? { opciones: ops.slice(0, 6).map(o => o.slice(0, 80)) } : {}),
+      ...(fIni ? { inicio: C.F.Timestamp.fromDate(fIni) } : {}), ...(fFin ? { fin: C.F.Timestamp.fromDate(fFin) } : {}),
+      creado: C.F.serverTimestamp()
     });
     NUEVO.media.forEach(m => m.url && URL.revokeObjectURL(m.url));
-    NUEVO = { modo: 'aviso', media: [], ops: ['', ''] };
+    NUEVO = { modo: 'aviso', media: [], ops: ['', ''], ini: '', fin: '' };
     C.aviso(enc ? 'Encuesta publicada' : 'Publicado en el muro del dojo'); pintaCuerpo();
   } catch (e) { b.disabled = false; b.textContent = 'Publicar'; err('No se pudo publicar: ' + (e.code || e.message)); }
 }
@@ -344,6 +432,8 @@ async function borrar(pid) {
 async function votar(pid, op) {
   if (!yo()) return;
   const d = D, soy = (typeof YO !== 'undefined' && String(YO.dojoId || '') === String(d.id)) || esSensei(d);
+  const p = MURO.find(x => x.id === pid), es = p ? estadoEnc(p) : { e: 'abierta' };
+  if (es.e !== 'abierta') { C.aviso(es.e === 'antes' ? 'La encuesta aún no empieza. ' + es.tx + '.' : 'Esta encuesta ya terminó.'); return; }
   if (!soy) { C.aviso('Solo los miembros de este dojo pueden votar. Si entrenas aquí, elige este dojo en «Editar perfil».'); return; }
   const vs = VOTOS.get(pid) || new Map(); vs.set(yo(), op); VOTOS.set(pid, vs); pintaCuerpo();
   try { await C.F.setDoc(C.F.doc(C.db, 'dojos', d.id, 'muro', pid, 'votos', yo()), { op, en: C.F.serverTimestamp() }); }
@@ -365,6 +455,9 @@ function clic(e) {
   const t = e.target.closest('button,a'); if (!t) return;
   const k = t.dataset;
   if (k.dpCerrar !== undefined) { cierra(); return; }
+  if (k.dpLogo !== undefined) { if (window.KB && window.KB.historiaDojo && window.KB.historiaDojo(D.id)) window.KB.verHistoriaDojo(D.id); return; }
+  if (k.dpHistoria !== undefined) { window.KB.nuevaHistoriaDojo(D); return; }
+  if (k.dpSinbanner !== undefined) { quitaBanner(); return; }
   if (k.dpTab) { TAB = k.dpTab; p.querySelectorAll('[data-dp-tab]').forEach(b => b.setAttribute('aria-selected', b === t)); pintaCuerpo(); return; }
   if (k.dpPerfil || k.sen) { const id = k.dpPerfil || k.sen; cierra(); if (window.verPerfil) window.verPerfil(id); return; }
   if (k.cpVer !== undefined || k.djEditar || k.djReclamar) { setTimeout(cierra, 0); return; }
@@ -390,6 +483,7 @@ export function iniciarDojoPerfil(ctx) {
   window.KB.abrePerfilDojo = abre;
   window.KB.cierraPerfilDojo = cierra;
   window.KB.refrescaPerfilDojo = () => { if (D) pinta(true); };
+  window.KB.anilloDojo = anillo;
   /* enlace directo: …/#dojo=PE_aelu */
   const m = /#dojo=([^&]+)/.exec(location.hash);
   if (m) { const id = decodeURIComponent(m[1]); const t = setInterval(() => { const d = typeof DOJOS !== 'undefined' && DOJOS.find(x => x.id === id); if (d) { clearInterval(t); abre(d); } }, 400); setTimeout(() => clearInterval(t), 15000); }
