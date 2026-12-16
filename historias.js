@@ -798,3 +798,6 @@ export function iniciarHistorias(ctx) {
   pintaFila();
   limpia();
 }
+
+/* lo usa el perfil del dojo para sus videos */
+export { infoVideo, pesado, comprimeVideo, portada };
