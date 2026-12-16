@@ -140,7 +140,7 @@ header a:hover,header button:hover{background:var(--hover)}
 <noscript><div style="padding:20px;font:18px/1.5 Arial,sans-serif;background:#fff;color:#000">Suburi necesita JavaScript. Act&iacute;valo en tu navegador o abre la p&aacute;gina en Chrome, Safari o Firefox.</div></noscript>
 <script type="module">
 import { firebaseConfig } from './firebase-config.js';
-import { NOMBRES_PAIS, bandera, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, datosFusionados, crearEditorFoto, ajustarFoto } from './datos-kendo.js';
+import { NOMBRES_PAIS, bandera, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, datosFusionados, crearEditorFoto, ajustarFoto, FEDS, FED_LISTA } from './datos-kendo.js';
 window.KENDO_OK = true;
 activaVisor();
 const CDN = 'https://www.gstatic.com/firebasejs/11.10.0/';
@@ -215,13 +215,14 @@ if (window.KENDO_VIEJO) {
     return `<article class="dj sol">
       <div>${d.tipo === 'perfil'
         ? (d.docFoto ? `<a href="#" data-verdoc="${h(id)}"><img src="${d.docFoto}" alt="Documento de identidad" style="width:150px;height:110px;object-fit:cover;border-radius:6px"></a><p class="meta">Toca para ampliar</p>` : '<span class="sinfoto">身分</span><p class="meta">Foto borrada</p>')
-        : '<span class="sinfoto" aria-hidden="true">道場</span>'}</div>
-      <div><h3>${d.tipo === 'perfil' ? 'Reclamar perfil: ' : 'Administrar dojo: '}${h(d.objetivoNombre || d.objetivo)}</h3>
+        : `<span class="sinfoto" aria-hidden="true">${d.tipo === 'fed' ? '連盟' : '道場'}</span>`}</div>
+      <div><h3>${d.tipo === 'perfil' ? 'Reclamar perfil: ' : d.tipo === 'fed' ? 'Rol de federación: ' : d.tipo === 'nuevodojo' ? 'Registrar dojo nuevo: ' : 'Rol de sensei: '}${h(d.objetivoNombre || d.objetivo)}</h3>
         <p class="meta">Cuenta que lo pide: ${h(d.cuentaNombre || '')}${fecha(d.creado) ? ' · ' + fecha(d.creado) : ''}</p>
         <p style="margin-top:8px"><b>${h(d.nombreCompleto)}</b></p>
         <p class="meta">📱 <a href="tel:${h(d.celular)}" style="color:#9E1B1E">${h(d.celular)}</a> · <a href="${wa}" target="_blank" rel="noopener" style="color:#9E1B1E">WhatsApp</a> · ✉️ <a href="mailto:${h(d.correo)}" style="color:#9E1B1E">${h(d.correo)}</a></p>
         ${d.mensaje ? `<p class="desc">${h(d.mensaje)}</p>` : ''}
-        <div class="acc"><button type="button" class="btn rojo" data-solok="${h(id)}">${d.tipo === 'perfil' ? 'Aprobar y darle el perfil' : 'Aprobar: darle permisos del dojo'}</button>
+        ${d.tipo === 'nuevodojo' ? `<p class="nota" style="margin-top:8px">${[...DATOS.pendiente, ...DATOS.aprobado].some(x => x.id === d.objetivo) ? '✓ El dojo ya está creado. Al aprobar, esta persona queda como su sensei.' : 'Primero crea el dojo en «Crear dojo» con este mismo nombre y país; luego vuelve aquí y aprueba.'}</p>` : ''}
+        <div class="acc"><button type="button" class="btn rojo" data-solok="${h(id)}">${d.tipo === 'perfil' ? 'Aprobar y darle el perfil' : d.tipo === 'fed' ? 'Aprobar: darle el rol de la federación' : d.tipo === 'nuevodojo' ? 'Ya lo creé: hacerlo sensei del dojo' : 'Aprobar: hacerlo sensei del dojo'}</button>
           <button type="button" class="btn" data-solno="${h(id)}">Rechazar</button>
           ${d.docFoto ? `<button type="button" class="btn" data-solborrafoto="${h(id)}">Borrar foto del documento</button>` : ''}</div>
         <p class="meta" style="margin-top:6px">Al aprobar o rechazar, la foto del documento se borra automáticamente.</p>
@@ -273,14 +274,42 @@ if (window.KENDO_VIEJO) {
         <div class="acc"><label class="btn">${d.foto ? 'Cambiar foto' : 'Poner foto'}<input type="file" accept="image/*" hidden data-fotoperfil="${h(id)}"></label>${d.foto ? `<button type="button" class="btn" data-quitafoto="${h(id)}">Quitar foto</button>` : ''}<button type="button" class="btn" data-borraperfil="${h(id)}">Eliminar perfil</button></div></div></article>`; }).join('') : '<p class="vacio">No hay perfiles sin reclamar.</p>'}</div>`;
   }
 
+  /* ---------- Roles: sensei (administra un dojo) y miembro de federación ---------- */
+  let RQ = '';
+  const fedNom = c => { const f = FED_LISTA.find(x => x[0] === c); return f ? f[2] : c; };
+  function vistaRoles() {
+    return `<div class="caja" style="margin:0 0 16px;max-width:none">
+      <h2>Roles</h2><p class="nota"><b>Sensei:</b> edita todo su dojo y es el único que puede organizar torneos a nombre del dojo. <b>Federación:</b> puede crear torneos de su federación (nacionales, etc.). Las personas también pueden pedirlo desde Mi perfil (llega a Solicitudes).</p>
+      <label for="rBus">Buscar una cuenta por nombre</label><input id="rBus" value="${h(RQ)}" placeholder="Escribe al menos 2 letras; vacío muestra a quienes ya tienen rol" autocomplete="off"></div>
+      <div id="rLista"><p class="nota">Cargando cuentas…</p></div>`;
+  }
+  function pintaRoles() {
+    const box = $('#rLista'); if (!box) return;
+    const sin = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const sensei = uid => DATOS.aprobado.filter(x => (x.d.admins || []).includes(uid));
+    const q = sin(RQ.trim());
+    const l = (CUENTAS || []).filter(c => q.length >= 2 ? sin(c.d.nombre).includes(q) : (c.d.rolFed || sensei(c.id).length)).slice(0, 40);
+    const dojOp = DATOS.aprobado.slice().sort((a, b) => a.d.nombre.localeCompare(b.d.nombre, 'es')).map(x => `<option value="${h(x.id)}">${h(x.d.nombre)} (${h(pais(x.d.pais))})</option>`).join('');
+    const fedOp = sel => FEDS.map(([zona, ls]) => `<optgroup label="${h(zona)}">${ls.map(([c, p, n]) => `<option value="${h(c)}" ${c === sel ? 'selected' : ''}>${h(p)} · ${h(n)}</option>`).join('')}</optgroup>`).join('');
+    box.innerHTML = !CUENTAS || !CUENTAS.length ? '<p class="nota">Cargando cuentas…</p>' : l.length ? l.map(({ id, d }) => { const sd = sensei(id);
+      return `<article class="dj" style="grid-template-columns:1fr"><div>
+        <h3>${h(nombreBonito(d.nombre))}</h3><p class="meta">${bandera(d.pais)}${h(pais(d.pais))} · ${h(d.grado || '')}${d.dojo ? ' · ' + h(d.dojo) : ''}</p>
+        <p style="margin-top:8px"><b>Sensei de:</b> ${sd.length ? sd.map(x => `${h(x.d.nombre)} <button type="button" class="btn" style="min-height:30px;padding:0 10px;font-size:.8rem" data-quitasensei="${h(id)}|${h(x.id)}">Quitar</button>`).join(' ') : '<span class="meta">ningún dojo</span>'}</p>
+        <div class="acc"><select id="rd_${h(id)}" style="${SEL};width:auto;max-width:100%">${dojOp || '<option value="">No hay dojos aprobados</option>'}</select><button type="button" class="btn" data-hazsensei="${h(id)}">Hacer sensei de este dojo</button></div>
+        <p style="margin-top:10px"><b>Federación:</b> ${d.rolFed ? `${h(fedNom(d.rolFed))} <button type="button" class="btn" style="min-height:30px;padding:0 10px;font-size:.8rem" data-quitafed="${h(id)}">Quitar</button>` : '<span class="meta">sin rol</span>'}</p>
+        <div class="acc"><select id="rf_${h(id)}" style="${SEL};width:auto;max-width:100%">${fedOp(d.rolFed || d.pais)}</select><button type="button" class="btn" data-dafed="${h(id)}">${d.rolFed ? 'Cambiar federación' : 'Dar rol de federación'}</button></div>
+      </div></article>`; }).join('') : `<p class="vacio">${q.length >= 2 ? 'No hay cuentas con ese nombre.' : 'Nadie tiene roles todavía. Busca una cuenta por su nombre.'}</p>`;
+  }
+
   function pinta() {
     const tabs = [['pendiente', 'Dojos por aprobar', DATOS.pendiente.length], ['aprobado', 'Dojos aprobados', DATOS.aprobado.length],
-      ['solicitudes', 'Solicitudes', DATOS.solicitudes.length], ['crear', 'Crear dojo', null], ['perfiles', 'Perfiles', DATOS.perfiles.length]];
+      ['solicitudes', 'Solicitudes', DATOS.solicitudes.length], ['crear', 'Crear dojo', null], ['perfiles', 'Perfiles', DATOS.perfiles.length], ['roles', 'Roles', null]];
     let cuerpo;
     if (TAB === 'pendiente' || TAB === 'aprobado') cuerpo = DATOS[TAB].length ? DATOS[TAB].map(tarjetaDojo).join('') : `<p class="vacio">${TAB === 'pendiente' ? 'No hay dojos esperando aprobación.' : 'Aún no hay dojos aprobados.'}</p>`;
     else if (TAB === 'solicitudes') cuerpo = DATOS.solicitudes.length ? DATOS.solicitudes.map(tarjetaSol).join('') : '<p class="vacio">No hay solicitudes pendientes.</p>';
     else if (TAB === 'crear') cuerpo = vistaCrearDojo();
     else if (TAB === 'editar') cuerpo = vistaCrearDojo(EDIT);
+    else if (TAB === 'roles') cuerpo = vistaRoles();
     else cuerpo = vistaPerfiles();
     main.innerHTML = `<div class="tabs" role="tablist">${tabs.map(([k, n, c]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${TAB === k}">${n}${c != null ? `<b>${c}</b>` : ''}</button>`).join('')}</div><div class="lista">${cuerpo}</div>`;
     if (TAB === 'crear') { edLogo = crearEditorLogo($('#cLogo'), ''); $('#cSedes').innerHTML = ''; edCrear = crearEditorSedes($('#cSedes'), null); $('#cOk').onclick = crearDojo; }
@@ -290,6 +319,10 @@ if (window.KENDO_VIEJO) {
       $('#cOk').onclick = guardarEdicion; $('#cNo').onclick = () => { TAB = VOLVER; pinta(); };
     }
     if (TAB === 'pendiente' || TAB === 'aprobado') main.querySelectorAll('[data-dojo]').forEach(a => cargaFotos(a.dataset.dojo).then(f => pintaFotosSedes(a, f)).catch(() => {}));
+    if (TAB === 'roles') {
+      if (CUENTAS === null) { CUENTAS = []; cargaCuentas(); }
+      const q = $('#rBus'); q.oninput = () => { RQ = q.value; pintaRoles(); }; pintaRoles();
+    }
     if (TAB === 'perfiles') {
       if (CUENTAS === null) { CUENTAS = []; cargaCuentas(); }
       edFotoU = crearEditorFoto($('#uFoto'), '');
@@ -302,7 +335,7 @@ if (window.KENDO_VIEJO) {
     }
   }
   /* No repintar formularios mientras se escribe */
-  const refresca = () => { if (TAB !== 'crear' && TAB !== 'editar' && !(TAB === 'perfiles' && document.activeElement && document.activeElement.closest('.caja'))) pinta(); else { const b = document.querySelector('[data-tab="perfiles"] b'); if (b) b.textContent = DATOS.perfiles.length; } };
+  const refresca = () => { if (TAB === 'roles' && $('#rLista')) { pintaRoles(); return; } if (TAB !== 'crear' && TAB !== 'editar' && !(TAB === 'perfiles' && document.activeElement && document.activeElement.closest('.caja'))) pinta(); else { const b = document.querySelector('[data-tab="perfiles"] b'); if (b) b.textContent = DATOS.perfiles.length; } };
 
   async function crearDojo() {
     const err = t => { $('#cErr').textContent = t; };
@@ -366,7 +399,7 @@ if (window.KENDO_VIEJO) {
   async function cargaCuentas() {
     try { const s = await getDocs(collection(db, 'usuarios')); CUENTAS = s.docs.filter(x => x.data().reclamado !== false).map(x => ({ id: x.id, d: x.data() })); }
     catch (e) { CUENTAS = []; }
-    if (TAB === 'perfiles') refresca();
+    if (TAB === 'perfiles' || TAB === 'roles') refresca();
   }
   /* Une el perfil sin dueño con una cuenta: la cuenta recibe lo que le falta y el perfil se borra */
   async function fusionar(perfilId, cuentaId) {
@@ -380,10 +413,13 @@ if (window.KENDO_VIEJO) {
   async function resolverSolicitud(id, aprobar) {
     const s = DATOS.solicitudes.find(x => x.id === id); if (!s) return;
     const d = s.d, b = writeBatch(db);
-    if (aprobar && d.tipo === 'dojo') {
+    if (aprobar && (d.tipo === 'dojo' || d.tipo === 'nuevodojo')) {
       const dj = await getDoc(doc(db, 'dojos', d.objetivo));
-      if (!dj.exists()) throw new Error('Ese dojo ya no existe.');
+      if (!dj.exists()) throw new Error(d.tipo === 'nuevodojo' ? 'Primero crea el dojo en «Crear dojo» con el mismo nombre y país.' : 'Ese dojo ya no existe.');
       b.update(doc(db, 'dojos', d.objetivo), { admins: [...new Set([...(dj.data().admins || []), d.uid])] });
+    }
+    if (aprobar && d.tipo === 'fed') {
+      b.update(doc(db, 'usuarios', d.uid), { rolFed: d.objetivo });
     }
     if (aprobar && d.tipo === 'perfil') {
       const [pf, cu] = await Promise.all([getDoc(doc(db, 'usuarios', d.objetivo)), getDoc(doc(db, 'usuarios', d.uid))]);
@@ -403,14 +439,17 @@ if (window.KENDO_VIEJO) {
     catch (err) { aviso('No se pudo: ' + (err.code || err.message)); }
   });
   main.addEventListener('click', async e => {
-    const t = e.target.closest('[data-tab]'); if (t) { TAB = t.dataset.tab; if (TAB === 'perfiles') CUENTAS = null; pinta(); return; }
+    const t = e.target.closest('[data-tab]'); if (t) { TAB = t.dataset.tab; if (TAB === 'perfiles' || TAB === 'roles') CUENTAS = null; pinta(); return; }
     const v = e.target.closest('[data-verdoc]');
     if (v) { e.preventDefault(); const s = DATOS.solicitudes.find(x => x.id === v.dataset.verdoc);
       const w = window.open('', '_blank'); if (w && s) w.document.write(`<title>Documento</title><body style="margin:0;background:#111"><img src="${s.d.docFoto}" style="max-width:100%;display:block;margin:auto">`); return; }
-    const b = e.target.closest('[data-ok],[data-no],[data-editar],[data-ocultar],[data-sinadmin],[data-solok],[data-solno],[data-solborrafoto],[data-borraperfil],[data-fusion],[data-quitafoto]'); if (!b) return;
+    const b = e.target.closest('[data-ok],[data-no],[data-editar],[data-ocultar],[data-sinadmin],[data-solok],[data-solno],[data-solborrafoto],[data-borraperfil],[data-fusion],[data-quitafoto],[data-hazsensei],[data-quitasensei],[data-dafed],[data-quitafed]'); if (!b) return;
     const k = b.dataset; b.disabled = true;
     try {
-      if (k.ok) { await updateDoc(doc(db, 'dojos', k.ok), { estado: 'aprobado', revisadoPor: UID, revisado: serverTimestamp() }); aviso('Dojo aprobado: ya aparece en el mapa'); }
+      if (k.ok) { const o = DATOS.pendiente.find(x => x.id === k.ok), c = { estado: 'aprobado', revisadoPor: UID, revisado: serverTimestamp() };
+        /* si lo registró un sensei, queda como sensei (administrador) de este dojo también */
+        if (o && o.d.senseiDe && o.d.uid && !o.d.creadoPorMod) c.admins = [...new Set([...(o.d.admins || []), o.d.uid])];
+        await updateDoc(doc(db, 'dojos', k.ok), c); aviso('Dojo aprobado: ya aparece en el mapa'); }
       else if (k.ocultar) { await updateDoc(doc(db, 'dojos', k.ocultar), { estado: 'pendiente', revisadoPor: UID, revisado: serverTimestamp() }); aviso('Dojo quitado del mapa (vuelve a «Por aprobar»)'); }
       else if (k.sinadmin) { if (confirm('¿Quitar los permisos a todos los administradores de este dojo?')) { await updateDoc(doc(db, 'dojos', k.sinadmin), { admins: [] }); aviso('Administradores quitados'); } else b.disabled = false; }
       else if (k.no) { if (confirm('¿Seguro? El dojo se borrará.')) { await borraDojo(k.no); aviso('Dojo eliminado'); } else b.disabled = false; }
@@ -421,6 +460,12 @@ if (window.KENDO_VIEJO) {
       else if (k.fusion) { const [pid, cid] = k.fusion.split('|');
         if (confirm('¿Unir este perfil con esa cuenta? La cuenta conserva sus datos, recibe los puntos, combates y logros del perfil, y el perfil sin dueño se borra.')) {
           await (await fusionar(pid, cid)).commit(); CUENTAS = null; aviso('Perfil unido con la cuenta'); pinta(); } else b.disabled = false; }
+      else if (k.hazsensei) { const dj = $('#rd_' + k.hazsensei).value, o = DATOS.aprobado.find(x => x.id === dj); if (!o) { b.disabled = false; return aviso('Elige un dojo'); }
+        await updateDoc(doc(db, 'dojos', dj), { admins: [...new Set([...(o.d.admins || []), k.hazsensei])] }); aviso('Ahora es sensei de ' + o.d.nombre); }
+      else if (k.quitasensei) { const [uid, dj] = k.quitasensei.split('|'), o = DATOS.aprobado.find(x => x.id === dj);
+        if (o && confirm('¿Quitarle el rol de sensei de ' + o.d.nombre + '?')) { await updateDoc(doc(db, 'dojos', dj), { admins: (o.d.admins || []).filter(x => x !== uid) }); aviso('Rol de sensei quitado'); } else b.disabled = false; }
+      else if (k.dafed) { const c = $('#rf_' + k.dafed).value; await updateDoc(doc(db, 'usuarios', k.dafed), { rolFed: c }); const cu = (CUENTAS || []).find(x => x.id === k.dafed); if (cu) cu.d.rolFed = c; aviso('Rol de federación asignado'); pintaRoles(); }
+      else if (k.quitafed) { if (confirm('¿Quitarle el rol de federación?')) { await updateDoc(doc(db, 'usuarios', k.quitafed), { rolFed: deleteField() }); const cu = (CUENTAS || []).find(x => x.id === k.quitafed); if (cu) delete cu.d.rolFed; aviso('Rol de federación quitado'); pintaRoles(); } else b.disabled = false; }
       else if (k.quitafoto) { await updateDoc(doc(db, 'usuarios', k.quitafoto), { foto: deleteField() }); aviso('Foto quitada'); }
       else if (k.borraperfil) { if (confirm('¿Eliminar este perfil sin reclamar?')) { await deleteDoc(doc(db, 'usuarios', k.borraperfil)); aviso('Perfil eliminado'); } else b.disabled = false; }
     } catch (err) { b.disabled = false; aviso('No se pudo: ' + (err.code || err.message)); }
