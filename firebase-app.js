@@ -9,7 +9,8 @@
    demostración y este archivo no hace nada.
    ============================================================ */
 import { firebaseConfig } from './firebase-config.js';
-import { FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, bandera, crearEditorFoto } from './datos-kendo.js';
+import { iniciarTiendas } from './tiendas.js';
+import { FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, comprimeImagen, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, bandera, crearEditorFoto } from './datos-kendo.js';
 window.KENDO_OK = true; // la app cargó: el aviso de «no terminó de cargar» no hace falta
 window.htmlSedes = htmlSedes;
 activaVisor();
@@ -119,7 +120,7 @@ async function iniciar() {
   const app = initializeApp(firebaseConfig);
   const auth = A.getAuth(app);
   const db = F.getFirestore(app);
-  const { doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, orderBy, limit, onSnapshot, getDocs, serverTimestamp, arrayUnion, deleteField } = F;
+  const { doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, orderBy, limit, onSnapshot, getDocs, deleteDoc, serverTimestamp, arrayUnion, deleteField } = F;
 
   /* Quita los datos de ejemplo del inicio y del ranking (foro, mercado y dojos se quedan) */
   POSTS.splice(0, POSTS.length);
@@ -590,6 +591,60 @@ async function iniciar() {
     if (t.dataset.djEditar) formEditarDojo(d); else formSolicitud('dojo', d.id, d.nombre + ' (' + (PAISES[d.pais] || d.pais) + ')');
   }, true);
 
+  /* ---------- Foro y Mercado: ahora se guardan en Firebase ---------- */
+  let RAW_TEMAS = [], RAW_ARTS = [];
+  const nombreU = (uid, n) => (USERS[uid] && USERS[uid].nombre) || n || 'Kendoka';
+  const msDe = t => t && t.toMillis ? t.toMillis() : 0;
+  const fotosA = async (urls, max, lado = 1000, bytes = 180000) => {
+    const out = [];
+    for (const u of (urls || []).slice(0, max)) out.push(await comprimeImagen(u, lado, 0.78, 'image/jpeg', bytes));
+    return out;
+  };
+  function armaTemas() {
+    TEMAS.splice(0, TEMAS.length, ...RAW_TEMAS.map(({ id, d }) => ({
+      id, uid: d.uid, titulo: d.titulo || '', cat: d.cat || 'General', autor: nombreU(d.uid, d.autor), pais: d.pais || 'PE',
+      tiempo: hace(msDe(d.creado)), texto: d.texto || '', media: (d.media || []).map(u => ({ t: 'foto', u })),
+      coms: (d.coms || []).map(c => ({ uid: c.uid, autor: nombreU(c.uid, c.autor), pais: c.pais || 'PE', texto: c.texto, tiempo: hace(c.t) }))
+    })));
+    if (typeof pintaChipsForo === 'function') pintaChipsForo();
+    if (typeof pintaTemas === 'function') pintaTemas();
+    if (typeof abierto !== 'undefined' && abierto != null && typeof pintaDetalle === 'function' && !(document.activeElement && document.activeElement.id === 'fctxt')) pintaDetalle();
+    if (window.KB && window.KB.refrescar) window.KB.refrescar();
+  }
+  function armaArts() {
+    ART.splice(0, ART.length, ...RAW_ARTS.map(({ id, d }) => ({
+      id, uid: d.uid, titulo: d.titulo || '', cat: d.cat || 'Otra', tipo: d.tipo || 'Venta', estado: d.estado || '', talla: d.talla || '',
+      precio: Number(d.precio) || 0, mon: d.mon || '', ciudad: d.ciudad || '', pais: d.pais || 'PE', autor: nombreU(d.uid, d.autor),
+      tel: d.tel || '', est: d.est || 'Disponible', fotos: d.fotos || []
+    })));
+    if (typeof pintaMercado === 'function') pintaMercado();
+    if (window.KB && window.KB.refrescar) window.KB.refrescar();
+  }
+  function escuchaForoMercado() {
+    parar.push(onSnapshot(query(collection(db, 'temas'), orderBy('creado', 'desc'), limit(300)), s => {
+      RAW_TEMAS = s.docs.map(x => ({ id: x.id, d: x.data({ serverTimestamps: 'estimate' }) })); armaTemas();
+    }, e => console.warn('temas', e)));
+    parar.push(onSnapshot(query(collection(db, 'articulos'), orderBy('creado', 'desc'), limit(300)), s => {
+      RAW_ARTS = s.docs.map(x => ({ id: x.id, d: x.data({ serverTimestamps: 'estimate' }) })); armaArts();
+    }, e => console.warn('articulos', e)));
+  }
+  window.KB = Object.assign(window.KB || {}, {
+    async publicarTema(t, urls) {
+      const media = await fotosA(urls, 4);
+      await addDoc(collection(db, 'temas'), { uid: UID, autor: YO.nombre, pais: YO.pais, titulo: t.titulo.slice(0, 90), cat: t.cat.slice(0, 30),
+        texto: t.texto.slice(0, 3000), media, coms: [], creado: serverTimestamp() });
+    },
+    comentarTema(id, tx) {
+      return updateDoc(doc(db, 'temas', String(id)), { coms: arrayUnion({ uid: UID, autor: YO.nombre, pais: YO.pais, texto: tx.slice(0, 1000), t: Date.now() }) });
+    },
+    async publicarArt(a, urls) {
+      const fotos = await fotosA(urls, 4, 1000, 170000);
+      await addDoc(collection(db, 'articulos'), { ...a, titulo: a.titulo.slice(0, 90), uid: UID, autor: YO.nombre, pais: YO.pais, est: 'Disponible', fotos, creado: serverTimestamp() });
+    },
+    estadoArt(id, est) { return updateDoc(doc(db, 'articulos', String(id)), { est }); },
+    borrarArt(id) { return deleteDoc(doc(db, 'articulos', String(id))); }
+  });
+
   /* ---------- escuchar cambios en tiempo real ---------- */
   function entrar() {
     capaCierra();
@@ -608,14 +663,15 @@ async function iniciar() {
       JUGADORES.splice(0, JUGADORES.length, ...otros, YO);
       Object.keys(FOTO_AV).forEach(k => delete FOTO_AV[k]);
       [...otros, YO].forEach(j => { if (j.foto) FOTO_AV[j.nombre] = j.foto; });
-      armaPosts(); armaDojos(); repinta();
+      armaPosts(); armaDojos(); armaTemas(); armaArts(); repinta();
       if (primeraVez) {
         primeraVez = false;
         const m = /#perfil=([^&]+)/.exec(location.hash);
         if (m && m[1] !== UID) setTimeout(() => window.verPerfil(decodeURIComponent(m[1])), 150);
       }
     }, e => aviso(msg(e))));
-    escuchaDojos(); escuchaSolicitudes();
+    escuchaDojos(); escuchaSolicitudes(); escuchaForoMercado();
+    iniciarTiendas({ db, F, parar, uid: () => UID, aviso, h, nombreDe: nombreU, hace, msDe, fotosA });
     parar.push(onSnapshot(query(collection(db, 'posts'), orderBy('creado', 'desc'), limit(100)), snap => {
       RAW_POSTS = snap.docs.map(s => ({ id: s.id, d: s.data({ serverTimestamps: 'estimate' }) }));
       armaPosts(); repinta(); actualizaNotif();
