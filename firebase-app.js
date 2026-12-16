@@ -13,7 +13,7 @@ import { iniciarTiendas } from './tiendas.js';
 import { iniciarCompeticiones } from './competiciones.js';
 import { iniciarHistorias } from './historias.js';
 import { iniciarSocial } from './social.js';
-import { COLORES_PAIS, colorPrincipal, FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, comprimeImagen, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, bandera, crearEditorFoto } from './datos-kendo.js';
+import { COLORES_PAIS, colorPrincipal, FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, comprimeImagen, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, bandera, crearEditorFoto, limpiaIg } from './datos-kendo.js';
 const NC = n => (typeof window.nc === 'function' ? window.nc(n) : n); /* nombre corto: primer nombre + primer apellido */
 window.KENDO_OK = true; // la app cargó: el aviso de «no terminó de cargar» no hace falta
 window.htmlSedes = htmlSedes;
@@ -481,7 +481,7 @@ async function iniciar() {
   function armaDojos() {
     const m = new Map();
     const conv = (id, d) => ({ id, nombre: d.nombre, desc: d.desc || '', ubic: d.ubic || '', pais: d.pais || '', lon: d.lon, lat: d.lat,
-      direccion: d.direccion || '', sedes: d.sedes || [], logo: d.logo || '', autor: (USERS[d.uid] && USERS[d.uid].nombre) || d.autor || '', uid: d.uid, creadoPorMod: !!d.creadoPorMod, fotos: d.fotos || [], pendiente: d.estado !== 'aprobado', admins: d.admins || [],
+      direccion: d.direccion || '', sedes: d.sedes || [], logo: d.logo || '', ig: d.ig || '', autor: (USERS[d.uid] && USERS[d.uid].nombre) || d.autor || '', uid: d.uid, creadoPorMod: !!d.creadoPorMod, fotos: d.fotos || [], pendiente: d.estado !== 'aprobado', admins: d.admins || [],
       t: d.creado && d.creado.toMillis ? d.creado.toMillis() : 0 });
     DOJOS_OK.forEach(({ id, d }) => m.set(id, conv(id, d)));
     DOJOS_MIOS.forEach(({ id, d }) => m.set(id, conv(id, d)));
@@ -561,6 +561,7 @@ async function iniciar() {
   let edReg = null, edLogo = null;
   e$('#dGuardar').onclick = async () => {
     const nombre = e$('#dNom').value.trim().replace(/\s+/g, ' '), desc = e$('#dDesc').value.trim(), ciudad = e$('#dCiu').value.trim(), pais = e$('#dPais').value;
+    const ig = limpiaIg(e$('#dIg') ? e$('#dIg').value : ''); if (ig === null) { aviso('Revisa el Instagram: escribe @usuario o pega el enlace del perfil'); return; }
     if (!nombre || !desc || !ciudad || !pais) { aviso('Escribe el nombre, la descripción, el país y la ciudad'); return; }
     const r = edReg ? edReg.leer() : { error: 'Vuelve a abrir el formulario' };
     if (r.error) { aviso(r.error); return; }
@@ -579,7 +580,7 @@ async function iniciar() {
       for (const u of adjD) fotos.push(await comprime(u, 800, 0.7));
       if (fotos.reduce((n, f) => n + f.length, 0) > 850000) { aviso('Las fotos pesan demasiado; prueba con menos fotos'); return; }
       await setDoc(doc(db, 'dojos', id), {
-        ...(logo ? { logo } : {}),
+        ...(logo ? { logo } : {}), ...(ig ? { ig } : {}),
         nombre, clave, pais, ubic: ciudad, direccion: sedes[0].direccion, sedes, desc: desc.slice(0, 600), lon: sedes[0].lon, lat: sedes[0].lat, fotos,
         uid: UID, autor: YO.nombre, estado: 'pendiente', creado: serverTimestamp(),
         senseiDe: (dojosSensei(UID)[0] || {}).id || ''   /* solo un sensei puede registrar dojos: se indica de qué dojo es sensei */
@@ -853,6 +854,7 @@ async function iniciar() {
       <label for="eCiu">Ciudad</label><input id="eCiu" maxlength="60" value="${h(d.ubic)}">
       <div class="fb-nota" style="margin-top:12px"><b>Logo del dojo</b></div><div id="eLogo"></div>
       <div class="fb-nota" style="margin-top:12px"><b>Sedes, fotos y horarios</b></div><div id="eSedes"><p class="fb-nota">Cargando…</p></div>
+      <label for="eIg">Instagram del dojo (opcional)</label><input id="eIg" maxlength="120" value="${d.ig ? '@' + h(d.ig) : ''}" placeholder="@tudojo o el enlace de su perfil" autocapitalize="off">
       <label for="eDesc">Descripción (horarios, sensei, nivel…)</label><textarea id="eDesc" maxlength="600" style="width:100%;min-height:120px;border:1px solid #BDBBB1;border-radius:6px;padding:10px;font:inherit">${h(d.desc)}</textarea>
       <button type="button" class="btn rojo" id="eOk">Guardar cambios</button><button type="button" class="btn claro" id="eNo">Cancelar</button>
       <p class="fb-err" id="eErr" role="alert"></p>`);
@@ -872,6 +874,8 @@ async function iniciar() {
       const r = ed.leer(); if (r.error) { e$('#eErr').textContent = r.error; return; }
       const s0 = r.sedes[0], cambios = { ubic, desc, sedes: r.sedes, direccion: s0.direccion };
       if (s0.lat != null) { cambios.lat = s0.lat; cambios.lon = s0.lon; }
+      const ig = limpiaIg(e$('#eIg').value); if (ig === null) { e$('#eErr').textContent = 'Revisa el Instagram: escribe @usuario o pega el enlace del perfil.'; return; }
+      if (ig !== (d.ig || '')) cambios.ig = ig;
       e$('#eOk').disabled = true;
       try {
         const logo = await edL.leer(); if (logo !== undefined) cambios.logo = logo;
