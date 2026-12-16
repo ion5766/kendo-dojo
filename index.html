@@ -1127,7 +1127,21 @@ img,video,canvas,iframe{max-width:100%}
     if(!c){ clearInterval(t); return; }
     if(window.KENDO_OK||window.KENDO_VIEJO){ clearInterval(t); c.parentNode.removeChild(c); }
   },150);
-  setTimeout(function(){ var a=document.getElementById('arrAyuda'); if(a&&!window.KENDO_OK) a.hidden=false; },12000);
+  /* Quita el ?r= que deja el reintento automático, para que la dirección quede limpia */
+  try{ if(/[?&]r=\d+/.test(location.search)) history.replaceState(null,'',location.pathname+location.search.replace(/([?&])r=\d+&?/,'$1').replace(/[?&]$/,'')+location.hash); }catch(e){}
+  /* Si a los 9 s la app no cargó, reintenta sola UNA vez (con una dirección nueva para no reusar lo atascado).
+     Si vuelve a atascarse, muestra el botón «Reintentar». */
+  setTimeout(function(){
+    if(window.KENDO_OK||window.KENDO_ERR||!document.getElementById('arranque')) return;
+    var ya=0; try{ ya=+sessionStorage.getItem('suburiReint')||0; }catch(e){}
+    if(Date.now()-ya>120000){
+      try{ sessionStorage.setItem('suburiReint',String(Date.now())); }catch(e){}
+      var t=document.getElementById('arrTxt'); if(t) t.innerHTML='Reintentando&hellip;';
+      location.replace(location.pathname+(location.search?location.search+'&':'?')+'r='+Date.now()+location.hash);
+      return;
+    }
+    var a=document.getElementById('arrAyuda'); if(a) a.hidden=false;
+  },9000);
 })();
 </script>
 <div class="app">
