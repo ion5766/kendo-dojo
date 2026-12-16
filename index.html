@@ -523,6 +523,7 @@ nav::before{width:16.6667%}
 .hoja.dj .igs,.hoja.dj .tile{aspect-ratio:16/10}
 .hoja.dj .tile .kz2{font-size:6rem;top:10%}
 .ddesc{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0}
+.dj-sen{margin:0 0 8px}.dj-senb{background:none;border:0;padding:0;font:inherit;color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .ubi{font-weight:700;margin:2px 0 10px}
 .mapbox{margin:14px 0 0}
 .mapbox iframe{display:block;width:100%;height:270px;border:0;border-radius:10px;background:#E8E6E1}
@@ -1067,6 +1068,9 @@ img,video,canvas,iframe{max-width:100%}
 .foto-gr button{position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.14);color:#fff;font-size:1.6rem;line-height:1;cursor:pointer}
 .foto-gr button:hover{background:rgba(255,255,255,.25)}
 @keyframes fgIn{from{opacity:0}to{opacity:1}}
+/* Instagram del dojo en su ficha */
+.dj-ig{display:inline-flex;align-items:center;gap:6px;margin:6px 0 4px;padding:6px 12px;border:1px solid var(--linea);border-radius:999px;color:var(--sumi);text-decoration:none;font-weight:600;font-size:.88rem;background:#fff}
+.dj-ig:hover{border-color:#C13584;color:#C13584}
 /* Sin encabezados grandes en las secciones (título + subtítulo + línea): la barra de navegación ya dice dónde estás.
    El título queda solo para lectores de pantalla. */
 .banda{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important;border:0!important}
@@ -1268,6 +1272,8 @@ img,video,canvas,iframe{max-width:100%}
       <input id="dNom" maxlength="60">
       <label for="dDesc">Descripción</label>
       <textarea id="dDesc" maxlength="600" placeholder="Cuéntenos sobre el dojo: horarios, sensei, nivel…"></textarea>
+      <label for="dIg">Instagram del dojo (opcional)</label>
+      <input id="dIg" maxlength="120" placeholder="@tudojo o el enlace de su perfil" autocomplete="off" autocapitalize="off">
       <label for="dCiu">Ciudad y país</label>
       <input id="dCiu" maxlength="60" placeholder="Ej.: Lima, Perú">
       <div class="lb">Ubicación en el globo</div>
@@ -1528,7 +1534,7 @@ function filas(l,mundial){
     const n=parseInt(g),ty=tipo(g),t=ty==='dan'?(n>=6?'ta':n>=3?'tb':'tc'):'tk';
     const sep=ty!==prev?`<div class="sep">${ty==='dan'?'Grados dan':ty==='kyu'?'Grados kyu':'Shoshinsha'}<small>${ty==='dan'?'Nivel avanzado':ty==='kyu'?'En formación':'Sin grado · por tiempo practicando'}</small></div>`:'';prev=ty;
     return sep+`<div class="grupo rv ${t}" data-g="${g}"><div class="gh"><div class="gt"><b>${g}</b><span>${m.length} ${m.length===1?'kendoka':'kendokas'}</span></div><div class="gk">${kanjiGrado(g)}</div></div>
-    <div class="miembros lista">${m.map((j,k)=>`<div class="item ${j.id==='yo'?'yo':''}${rolK(j).c}" data-jid="${esc(String(j.id))}" style="--j:${k};${rolK(j).s}">${av(j.nombre)}<div class="info"><b>${esc(nc(j.nombre))}${j.id==='yo'?'<i class="tu"> (Tú)</i>':''}</b>${rolK(j).t}<span class="tg">${tiempoGrado(j)}</span><span class="meta">${j.edad} años${mundial?' · '+PAISES[j.pais]:''}</span></div><span class="kj" aria-hidden="true">${kanjiGrado(j.grado)}</span></div>`).join('')}</div></div>`}).join('');
+    <div class="miembros lista">${m.map((j,k)=>`<div class="item ${j.id==='yo'?'yo':''}${rolK(j).c}" data-jid="${esc(String(j.id))}" style="--j:${k};${rolK(j).s}">${av(j.nombre)}<div class="info"><b>${esc(nc(j.nombre))}${j.id==='yo'?'<i class="tu"> (Tú)</i>':''}</b>${rolK(j).t}<span class="tg">${tiempoGrado(j)}</span><span class="meta">${[j.edad>0?j.edad+' años':'',mundial?PAISES[j.pais]:''].filter(Boolean).join(' · ')}</span></div><span class="kj" aria-hidden="true">${kanjiGrado(j.grado)}</span></div>`).join('')}</div></div>`}).join('');
 }
 function hero(){
   const b=base(),mundo=modo==='mundo',pa=$('#pais').value,yo=b.find(j=>j.id==='yo');
@@ -1972,14 +1978,17 @@ function pintaDojos(){
   $('#dList').innerHTML=l.length?l.map(d=>`<button type="button" class="dj-i" data-dj="${d.id}"><span class="dth">${d.logo?`<img src="${d.logo}" alt="" class="dlogo">`:d.fotos.length?`<img src="${d.fotos[0]}" alt="">`:'道場'}</span><span class="dtx"><b class="dn">${esc(d.nombre)}${d.pendiente?'<span class="dj-rev">En revisión</span>':''}</b><span class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}</span><span class="dd">${esc(d.desc)}</span></span></button>`).join(''):(DOJOS.length?'<div class="card">No se encontraron dojos.</div>':'<div class="card"><b>Aún no hay dojos registrados.</b><br>Registra el tuyo para que aparezca en el mapa.</div>');
 }
 $('#dBus').oninput=pintaDojos;
+$('#dFicha').addEventListener('click',e=>{const b=e.target.closest('[data-sen]');if(b&&window.verPerfil){$('#dCerrar').click();verPerfil(b.dataset.sen)}});
 $('#dList').onclick=e=>{const b=e.target.closest('[data-dj]');if(b)abreDojo(DOJOS.find(d=>d.id==b.dataset.dj))};
 function abreDojo(d){
   G.sel=d.id;
   const gr=grDe(d.autor);
+  const sens=(d.admins||[]).map(u=>JUGADORES.find(j=>j.uid===u||String(j.id)===u)).filter(Boolean);
+  const senH=sens.length?`<p class="meta dj-sen"><b>${sens.length>1?'Senseis':'Sensei'}:</b> ${sens.map(j=>`<button type="button" class="dj-senb" data-sen="${esc(String(j.id))}">${esc(nc(j.nombre))}${j.grado?' · '+esc(j.grado):''}</button>`).join(', ')}</p>`:'';
   const ph=d.fotos.length?`<div class="igw"><div class="igm">${d.fotos.map(u=>`<div class="igs"><img src="${u}" alt=""></div>`).join('')}</div>${d.fotos.length>1?`<span class="cnt">1/${d.fotos.length}</span>`:''}</div>`
     :d.logo?''
     :`<div class="igw tile ph"><span class="kz2" aria-hidden="true">道場</span><span class="lab">${esc(d.nombre)}</span></div>`;
-  $('#dFicha').innerHTML=`${ph}${d.logo?`<div class="dj-cab"><img class="dj-mini" src="${d.logo}" alt="Logo de ${esc(d.nombre)}"><h3>${esc(d.nombre)}</h3></div>`:`<h3>${esc(d.nombre)}</h3>`}<p class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}${d.pendiente?' · En revisión por los moderadores':''}</p>${window.htmlSedes?window.htmlSedes(d):(d.direccion?`<p class="meta dj-dir">📍 ${esc(d.direccion)} · <a href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Cómo llegar</a></p>`:'')}<p class="ddesc">${esc(d.desc)}</p><p class="meta">${d.creadoPorMod?'Creado por los moderadores':`Registrado por ${esc(nc(d.autor))}${gr?' · '+gr:''}`}</p>${window.KB&&window.KB.torneosDojo?window.KB.torneosDojo(d):''}${window.accionesDojo?window.accionesDojo(d):''}`;
+  $('#dFicha').innerHTML=`${ph}${d.logo?`<div class="dj-cab"><img class="dj-mini" src="${d.logo}" alt="Logo de ${esc(d.nombre)}"><h3>${esc(d.nombre)}</h3></div>`:`<h3>${esc(d.nombre)}</h3>`}<p class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}${d.pendiente?' · En revisión por los moderadores':''}</p>${d.ig?`<a class="dj-ig" href="https://www.instagram.com/${encodeURIComponent(d.ig)}/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.2" fill="currentColor"/></svg><span>@${esc(d.ig)}</span></a>`:''}${window.htmlSedes?window.htmlSedes(d):(d.direccion?`<p class="meta dj-dir">📍 ${esc(d.direccion)} · <a href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Cómo llegar</a></p>`:'')}<p class="ddesc">${esc(d.desc)}</p>${senH}<p class="meta">${d.creadoPorMod?'Creado por los moderadores':`Registrado por ${esc(nc(d.autor))}${gr?' · '+gr:''}`}</p>${window.KB&&window.KB.torneosDojo?window.KB.torneosDojo(d):''}${window.accionesDojo?window.accionesDojo(d):''}`;
   G.mapa={lat:d.lat,lon:d.lon};cierraMapa();
   $('#mDojo').hidden=false;if(G.pais){dibuja(performance.now());marcasMapa()}else fly(d.lon,d.lat,1.5);
 }
@@ -2002,7 +2011,7 @@ const pintaUbi=()=>{$('#dUbi').textContent=G.pin?'Marcado: '+G.pin[1].toFixed(2)
 const pintaPrevD=()=>{$('#dPrev').innerHTML=adjD.map((u,i)=>`<div class="pv"><img src="${u}" alt=""><button type="button" data-q="${i}" aria-label="Quitar foto">×</button></div>`).join('')};
 function abreReg(){pintaUbi();$('#mDReg').hidden=false;setTimeout(()=>$('#dNom').focus(),60)}
 function cierraReg(limpia){$('#mDReg').hidden=true;
-  if(limpia){adjD.forEach(u=>URL.revokeObjectURL(u));adjD=[];G.pin=null;['dNom','dDesc','dCiu'].forEach(i=>$('#'+i).value='');pintaPrevD();pintaUbi()}}
+  if(limpia){adjD.forEach(u=>URL.revokeObjectURL(u));adjD=[];G.pin=null;['dNom','dDesc','dCiu','dIg'].forEach(i=>{const e=$('#'+i);if(e)e.value=''});pintaPrevD();pintaUbi()}}
 $('#dReg').onclick=abreReg;
 $('#dCancel').onclick=()=>cierraReg(true);
 $('#mDReg').onclick=e=>{if(e.target.id==='mDReg')cierraReg(false)};
