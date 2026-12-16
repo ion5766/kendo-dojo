@@ -33,6 +33,30 @@ body{font-family:"Noto Sans","Segoe UI",system-ui,sans-serif;background:#ECEBE6;
 button,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--bambu);outline-offset:2px}
 [hidden]{display:none!important}
+/* Visor de publicación (al tocar una foto de la cuadrícula del perfil, como en Instagram) */
+.vp-modal{position:fixed;z-index:60;align-items:center;background:rgba(5,5,6,.82)}
+.hoja.vp{max-width:960px;padding:0;border-radius:12px;display:flex;flex-direction:column;max-height:94vh;overflow:hidden}
+.vp-top{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--linea)}
+.vp-top .av{width:36px;height:36px;font-size:.8rem}.vp-top .meta{font-size:.78rem}
+.vp-x{margin-left:auto;border:0;background:none;font-size:1.8rem;line-height:1;cursor:pointer;color:var(--sumi);padding:0 6px}
+.vp-in{display:flex;flex-direction:column;min-height:0;overflow:auto}
+.vp-media{position:relative;background:#000;flex:none}
+.vp-tira{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.vp-tira::-webkit-scrollbar{display:none}
+.vp-tira>*{flex:0 0 100%;width:100%;max-height:72vh;object-fit:contain;scroll-snap-align:center;display:block;background:#000}
+.vp-n{position:absolute;top:10px;right:10px;background:rgba(11,11,13,.75);color:#fff;border-radius:999px;padding:3px 12px;font-size:.78rem;font-weight:700}
+.vp-txt{padding:40px 24px;font-family:"Shippori Mincho",serif;font-weight:800;font-size:1.3rem;line-height:1.5;color:#fff;background:linear-gradient(135deg,#0B0B0D 50%,#8E0E18);white-space:pre-wrap}
+.vp-body{padding:12px 14px}
+.vp-body>p{margin:0 0 10px;white-space:pre-wrap}
+.vp-reac{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
+.vp-r{display:flex;align-items:center;gap:6px;border:1px solid var(--linea);background:#fff;border-radius:999px;padding:4px 12px;cursor:pointer;font:inherit;color:var(--sumi)}
+.vp-r i{font-style:normal;font-family:"Shippori Mincho",serif;font-weight:800;font-size:1.1rem}
+.vp-r span{font-weight:700;font-size:.85rem}
+.vp-r.on{background:var(--rojo);border-color:var(--rojo);color:#fff}
+.vp-coms .cl{margin:4px 0}
+.vp .cnew{display:flex;gap:8px;margin-top:10px;border-top:1px solid var(--linea);padding-top:10px}
+.vp .cnew input{flex:1;min-height:40px;border:1px solid #BDBBB1;border-radius:8px;padding:0 10px;font:inherit}
+@media(min-width:900px){.vp-in{flex-direction:row;overflow:hidden}.vp-media{flex:1.4;display:flex;align-items:center}.vp-tira{width:100%}.vp-body{flex:1;overflow:auto;max-height:80vh;min-width:300px}}
 .app{height:100%;max-width:960px;margin:0 auto;display:flex;flex-direction:column;background:var(--papel);border-inline:1px solid var(--linea);position:relative}
 @media(min-width:1040px){.app{height:calc(100% - 32px);margin-top:16px;border:1px solid var(--linea);border-radius:10px;overflow:hidden}}
 
@@ -54,7 +78,7 @@ h2{font-family:"Shippori Mincho",serif;font-size:1.7rem;font-weight:800;color:va
 .card{background:#fff;border:1px solid var(--linea);border-radius:8px;padding:16px;margin-bottom:14px}
 .fila{display:flex;align-items:center;gap:12px}
 .av{flex:none;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:1.05rem;letter-spacing:.5px}
-.av.av-f{overflow:hidden;background:#DAD8D0;padding:0}
+.av.av-f{overflow:hidden;background:#DAD8D0;padding:0;border:0!important}
 .av.av-f img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
 .nombre{font-weight:700}
 .meta{color:var(--suave);font-size:.84rem}
@@ -828,6 +852,7 @@ nav::before{width:16.6667%}
       <input id="ntTitulo" maxlength="90" placeholder="Escriba el título del tema">
       <label for="ntCat">Categoría</label>
       <select id="ntCat"></select>
+      <div id="ntOtraW" hidden><label for="ntOtra">Nombre de la categoría</label><input id="ntOtra" maxlength="30" placeholder="Ej.: Iaido, Kata, Viajes"></div>
       <label for="ntTexto">Mensaje</label>
       <textarea id="ntTexto" placeholder="Describa el tema para la comunidad"></textarea>
       <label class="btn claro" for="ntArch">Agregar fotos o videos</label>
@@ -836,6 +861,7 @@ nav::before{width:16.6667%}
       <div class="acc2"><button class="btn claro" id="ntCancelar">Cancelar</button><button class="btn rojo" id="ntPublicar">Publicar tema</button></div>
     </div>
   </div>
+  <div class="modal vp-modal" id="mPost" hidden role="dialog" aria-modal="true" aria-label="Publicación"><div class="hoja vp" id="mPostC"></div></div>
   <div class="modal" id="mArt" hidden role="dialog" aria-modal="true" aria-label="Publicar artículo">
     <div class="hoja">
       <h3>Publicar artículo</h3>
@@ -1022,6 +1048,7 @@ async function pintaFeed(){
       </div>
       ${cnt}${cap}${cmHtml(p)}
     </article>`}).join('');
+  if(typeof VISOR!=='undefined'&&VISOR!=null)pintaVisor();
 }
 /* Reacciones: toque = Respeto; mantener presionado = todas (como Facebook) */
 function reacciona(id,k){const p=fid(id);if(p.mia)p.r[p.mia]--;if(p.mia===k){p.mia=null}else{p.mia=k;p.r[k]=(p.r[k]||0)+1}
@@ -1179,7 +1206,9 @@ $('#fchips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;catF=b.d
 /* Nuevo tema (fotos y videos) */
 const M=$('#mTema');
 function pintaPrev(){$('#ntPrev').innerHTML=adj.map((a,i)=>`<div class="pv">${a.t==='video'?`<video src="${a.u}" muted playsinline></video>`:`<img src="${a.u}" alt="">`}<button type="button" data-q="${i}" aria-label="Quitar archivo">×</button></div>`).join('')}
-function abreModal(){$('#ntCat').innerHTML=CATS.map(c=>`<option>${c}</option>`).join('');M.hidden=false;setTimeout(()=>$('#ntTitulo').focus(),60)}
+const catsForo=()=>[...new Set([...CATS,...TEMAS.map(t=>t.cat).filter(Boolean)])];
+function pintaChipsForo(){$('#fchips').innerHTML=['Todos',...catsForo()].map(c=>`<button class="chip ${c===catF?'on':''}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}
+function abreModal(){$('#ntCat').innerHTML=catsForo().map(c=>`<option>${esc(c)}</option>`).join('')+'<option value="__otra">Otra (escribir)…</option>';$('#ntOtraW').hidden=true;$('#ntCat').onchange=()=>{$('#ntOtraW').hidden=$('#ntCat').value!=='__otra';if(!$('#ntOtraW').hidden)$('#ntOtra').focus()};M.hidden=false;setTimeout(()=>$('#ntTitulo').focus(),60)}
 function cierraModal(limpia){M.hidden=true;if(limpia){adj.forEach(a=>URL.revokeObjectURL(a.u));adj=[];$('#ntTitulo').value='';$('#ntTexto').value='';pintaPrev()}}
 $('#nuevoTema').onclick=abreModal;
 $('#ntCancelar').onclick=()=>cierraModal(true);
@@ -1193,14 +1222,15 @@ $('#ntPrev').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;const
 $('#ntPublicar').onclick=()=>{
   const ti=$('#ntTitulo').value.trim(),tx=$('#ntTexto').value.trim();
   if(!ti||!tx){aviso('Escriba un título y un mensaje');return}
-  TEMAS.unshift({id:Date.now(),titulo:ti,cat:$('#ntCat').value,autor:YO.nombre,pais:YO.pais,tiempo:'Ahora',texto:tx,media:adj.map(({t,u})=>({t,u})),coms:[]});
+  const catN=$('#ntCat').value==='__otra'?$('#ntOtra').value.trim().replace(/\s+/g,' '):$('#ntCat').value;if(!catN){aviso('Escriba el nombre de la categoría');$('#ntOtra').focus();return}
+  TEMAS.unshift({id:Date.now(),titulo:ti,cat:catN.charAt(0).toUpperCase()+catN.slice(1),autor:YO.nombre,pais:YO.pais,tiempo:'Ahora',texto:tx,media:adj.map(({t,u})=>({t,u})),coms:[]});
   adj=[];cierraModal(true);catF='Todos';
-  document.querySelectorAll('#fchips .chip').forEach(x=>x.classList.toggle('on',x.dataset.c==='Todos'));
+  catF='Todos';pintaChipsForo();
   $('#fbuscar').value='';pintaTemas();aviso('Tema publicado');
 };
 /* ===== Mercado del dojo ===== */
-const MCAT=['Shinai','Bogu','Hakama','Keikogi','Accesorios'];
-const MKJ={Shinai:'竹刀',Bogu:'防具',Hakama:'袴',Keikogi:'稽古着',Accesorios:'小物'};
+const MCAT=['Shinai','Bogu','Hakama','Keikogi','Accesorios','Otra'];
+const MKJ={Shinai:'竹刀',Bogu:'防具',Hakama:'袴',Keikogi:'稽古着',Accesorios:'小物',Otra:'他'};
 const MON={PE:'S/',JP:'¥',BR:'R$',US:'US$',FR:'€',AR:'AR$'};
 const ESTS=['Disponible','Reservado','Vendido'];
 let ART=[];
@@ -1251,6 +1281,31 @@ pintaMercado();
 /* ===== Inicio: comentarios y fotos ===== */
 const abC=new Set();let adjP=[];
 const fid=x=>POSTS.find(p=>p.id==x);
+/* ===== Visor de publicación ===== */
+let VISOR=null;
+function pintaVisor(){
+  const p=VISOR!=null&&fid(VISOR);if(!p){cierraVisor();return}
+  const md=p.media||[],foco=document.activeElement&&document.activeElement.matches('[data-vp-d]');
+  const sc=$('#mPostC .vp-tira')?$('#mPostC .vp-tira').scrollLeft:0;
+  $('#mPostC').innerHTML=`<div class="vp-top"><span class="ring">${av(p.autor)}</span><div><b>${esc(p.autor)}</b><div class="meta">${PAISES[p.pais]||''}${p.tiempo?' · '+p.tiempo:''}</div></div><button type="button" class="vp-x" data-vp-x aria-label="Cerrar">×</button></div>
+  <div class="vp-in">${md.length?`<div class="vp-media"><div class="vp-tira">${md.map(m=>m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img src="${m.u}" alt="">`).join('')}</div>${md.length>1?`<span class="vp-n">1/${md.length}</span>`:''}</div>`:`<div class="vp-txt">${esc(p.foto||p.texto||'')}</div>`}
+  <div class="vp-body">${md.length&&p.texto?`<p><b>${esc(p.autor)}</b> ${esc(p.texto)}</p>`:''}
+    <div class="vp-reac">${REAC.map(r=>`<button type="button" class="vp-r ${p.mia===r.k?'on':''}" data-vp-r="${r.k}" aria-pressed="${p.mia===r.k}" title="${r.n}"><i>${r.kj}</i><span>${(p.r&&p.r[r.k])||0}</span></button>`).join('')}</div>
+    <div class="vp-coms">${(p.c||[]).length?p.c.map(cLine).join(''):'<p class="meta">Aún no hay comentarios.</p>'}</div>
+    <div class="cnew"><input data-vp-d value="${esc(p.draft||'')}" placeholder="Agrega un comentario…" aria-label="Agrega un comentario" maxlength="500" autocomplete="off"><button type="button" class="pbtn" data-vp-send>Publicar</button></div></div></div>`;
+  const t=$('#mPostC .vp-tira');if(t){t.scrollLeft=sc;t.onscroll=()=>{const n=$('#mPostC .vp-n');if(n)n.textContent=(Math.round(t.scrollLeft/t.clientWidth)+1)+'/'+t.children.length}}
+  if(foco){const i=$('#mPostC [data-vp-d]');i.focus();i.setSelectionRange(i.value.length,i.value.length)}
+}
+function abreVisor(id){VISOR=id;$('#mPost').hidden=false;pintaVisor()}
+function cierraVisor(){VISOR=null;$('#mPost').hidden=true;$('#mPostC').innerHTML=''}
+$('#mPost').addEventListener('click',e=>{
+  if(e.target.id==='mPost'||e.target.closest('[data-vp-x]')){cierraVisor();return}
+  const r=e.target.closest('[data-vp-r]');if(r){window.reacciona(VISOR,r.dataset.vpR);return}
+  if(e.target.closest('[data-vp-send]')){const p=fid(VISOR),i=$('#mPostC [data-vp-d]');if(p&&i){p.draft=i.value;window.enviaCom(VISOR)}}
+});
+$('#mPost').addEventListener('input',e=>{if(e.target.matches('[data-vp-d]')){const p=fid(VISOR);if(p)p.draft=e.target.value}});
+$('#mPost').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-vp-d]')){e.preventDefault();const p=fid(VISOR);if(p){p.draft=e.target.value;window.enviaCom(VISOR)}}});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&VISOR!=null)cierraVisor()});
 const cLine=c=>`<p class="cl"><b>${esc(c.autor)}</b> ${esc(c.texto)}</p>`;
 function cmHtml(p){const c=p.c||[],ab=abC.has(p.id),n=c.length;
   const lnk=n?`<button type="button" class="vc" data-cm="${p.id}" aria-expanded="${ab}">${ab?'Ocultar comentarios':(n===1?'Ver el comentario':'Ver los '+n+' comentarios')}</button>`:'';
@@ -1703,9 +1758,6 @@ function pintaRail(){
   const djs=DOJOS.slice(0,3);
   const kds=JUGADORES.filter(j=>j.pais===y.pais&&j!==y).sort((a,b)=>gv(b.grado)-gv(a.grado)||porTiempo(a,b)).slice(0,3);
   rail.innerHTML=`
-  <section class="rc rme"><div class="rmh">${av(y.nombre)}<div><b>${esc(y.nombre)}</b><span class="meta">${esc(y.dojo)}</span></div></div>
-    <div class="rst"><div><b>${esc(y.grado)}</b><span>Grado</span></div><div><b>${y.combates}</b><span>Combates</span></div><div><b>${esc(fechaDesde(y.desde))}</b><span>Practica desde</span></div></div>
-    <button type="button" class="btn claro sm" data-go="4">Ver mi perfil</button></section>
   <section class="rc"><h3>Temas activos</h3>${temas.length?'':'<p class="meta">Aún no hay temas.</p>'}${temas.map(t=>`<button type="button" class="rli" data-tema="${t.id}"><span class="cat">${t.cat}</span><b>${esc(t.titulo)}</b><span class="meta">${coms(t.coms.length)}</span></button>`).join('')}<button type="button" class="rmas" data-go="1">Ver el foro</button></section>
   <section class="rc"><h3>Kendokas de tu país</h3>${kds.length?'':'<p class="meta">Aún no hay otros kendokas de tu país.</p>'}${kds.map(j=>`<button type="button" class="rli rkd" data-kd="${j.id}">${av(j.nombre)}<span><b>${esc(j.nombre)}</b><span class="meta">${PAISES[j.pais]}</span></span><span class="gr ${tipo(j.grado)}">${j.grado}</span></button>`).join('')}<button type="button" class="rmas" data-go="3">Ver todos</button></section>
   <section class="rc"><h3>Dojos registrados</h3>${djs.length?'':'<p class="meta">Aún no hay dojos registrados.</p>'}${djs.map(d=>`<button type="button" class="rli rdj" data-dojo="${d.id}"><span class="rk" aria-hidden="true">${d.logo?`<img src="${d.logo}" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:inherit;background:#fff">`:'道'}</span><span><b>${esc(d.nombre)}</b><span class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}</span></span></button>`).join('')}<button type="button" class="rmas" data-go="5">Ver el mapa</button></section>
@@ -1836,7 +1888,7 @@ $('#p3').addEventListener('click',e=>{
     return}
   const d=e.target.closest('[data-pf-dojo]');if(d){const o=DOJOS.find(x=>x.id==d.dataset.pfDojo);ir(5);if(o)setTimeout(()=>abreDojo(o),80);return}
   const t=e.target.closest('[data-pf-tema]');if(t){ir(1);abrirTema(+t.dataset.pfTema);return}
-  const p=e.target.closest('[data-pf-post]');if(p){ir(2);setTimeout(()=>{const el=document.querySelector(`#feed [data-pm="${p.dataset.pfPost}"]`);if(el)el.closest('.ig').scrollIntoView({block:'start'})},80)}
+  const p=e.target.closest('[data-pf-post]');if(p){abreVisor(p.dataset.pfPost)}
 });
 /* Volver al propio perfil al pulsar "Mi perfil" */
 document.querySelectorAll('nav [data-i="4"],#sbMe').forEach(b=>b.addEventListener('click',()=>{if(PERFIL!=='yo'){PERFIL='yo';PTAB='posts';pintaPerfil()}}));
