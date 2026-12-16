@@ -66,15 +66,17 @@ function ponCss() {
 .msj-atras,.msj-x{background:none;border:0;font-size:1.5rem;line-height:1;cursor:pointer;color:inherit;padding:2px 6px}
 .msj-atras{display:none}
 .msj-ms{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:4px;min-height:0;background:#FBFAF8}
-.msj-hist{display:block;border:0;background:none;padding:0 0 4px;margin:0;font:inherit;font-size:.75rem;font-weight:600;opacity:.75;color:inherit;cursor:pointer;text-align:left}
-.msj-b.msj-reac{font-size:1.9rem;line-height:1.2}
+.msj-ctx{display:flex;flex-direction:column;align-items:flex-start;max-width:75%;align-self:flex-start;margin-top:8px;padding-left:10px;border-left:3px solid #DAD6CE}
+.msj-ctx.mio{align-self:flex-end;align-items:flex-end;padding-left:0;padding-right:10px;border-left:0;border-right:3px solid #DAD6CE}
+.msj-hist{display:block;border:0;background:none;padding:0 0 5px;margin:0;font:inherit;font-size:.72rem;font-weight:400;color:#8A877F;cursor:pointer;text-align:inherit}
+.msj-b.msj-reac{font-size:2.2rem;line-height:1.15;background:none!important;color:inherit!important;padding:0 4px}.msj-b.mio.msj-reac{color:#1E1F24!important}.msj-b.msj-reac small{color:#8A877F;opacity:1}.msj-b.mio.msj-reac .msj-tk{color:#8A877F}.msj-b.mio.msj-reac .msj-tk.visto{color:#53BDEB}
 .msj-b.msj-reac .msj-hist{font-size:.75rem}
-.msj-hp{display:block;position:relative;width:90px;height:160px;border:0;padding:0;margin:2px 0 6px;border-radius:10px;overflow:hidden;background:#000;cursor:pointer}
+.msj-hp{display:block;position:relative;width:84px;height:150px;border:0;padding:0;margin:0 0 2px;border-radius:12px;overflow:hidden;background:#D9D6CF;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.15)}
 .msj-hp img{width:100%;height:100%;object-fit:cover;display:block}
 .msj-hp-t{display:flex;align-items:center;justify-content:center;width:100%;height:100%;padding:8px;color:#fff;font-size:.72rem;font-weight:700;line-height:1.25;text-align:center;overflow:hidden;white-space:normal}
 .msj-hp-v{display:grid;place-items:center;width:100%;height:100%;color:#fff;font-size:1.6rem;background:#2A2B30}
 .msj-hp i{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);color:#fff;font-style:normal;font-size:.62rem;padding:3px 4px;text-align:center}
-.msj-hp-no{display:block;font-size:.72rem;font-style:italic;opacity:.7;margin:2px 0 6px}
+.msj-hp-no{display:block;font-size:.72rem;font-style:italic;color:#8A877F;margin:0 0 2px}
 .msj-b.msj-reac .msj-hp{font-size:1rem}
 .msj-b{max-width:75%;padding:8px 12px;border-radius:16px;background:#EDEBE6;color:#1E1F24;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.93rem;line-height:1.35}
 .msj-b.mio{align-self:flex-end;background:#1E1F24;color:#fff}
@@ -304,7 +306,9 @@ function pintaMsjs() {
     if (d !== dia) { dia = d; html += `<p class="msj-dia">${h(d)}</p>`; }
     const mio = x.uid === yo(), hr = h(new Date(x.t).toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' }));
     if (x.borrado) { html += `<div class="msj-b borrado${mio ? ' mio' : ''}">🚫 ${mio ? 'Eliminaste este mensaje' : 'Se eliminó este mensaje'}<small>${hr}</small></div>`; return; }
-    const hs = x.hist ? `<button type="button" class="msj-hist" data-ms-hist="${h(x.hist.id)}">${x.hist.tipo === 'reac' ? (mio ? 'Reaccionaste a su historia' : 'Reaccionó a tu historia') : (mio ? 'Respondiste a su historia' : 'Respondió a tu historia')} ›</button>${previa(x.hist)}` : '';
+    /* Como en Instagram: textito gris + miniatura de la historia sola (sin burbuja), y debajo la burbuja normal */
+    if (x.hist) html += `<div class="msj-ctx${mio ? ' mio' : ''}"><button type="button" class="msj-hist" data-ms-hist="${h(x.hist.id)}">${x.hist.tipo === 'reac' ? (mio ? 'Reaccionaste a su historia' : 'Reaccionó a tu historia') : (mio ? 'Respondiste a su historia' : 'Respondió a tu historia')}</button>${previa(x.hist)}</div>`;
+    const hs = '';
     html += `<div class="msj-b${mio ? ' mio' : ''}${x.hist && x.hist.tipo === 'reac' ? ' msj-reac' : ''}" data-ms-id="${h(x.id)}">${x.id.startsWith('tmp') ? '' : `<button type="button" class="msj-op" data-ms-op="${h(x.id)}" aria-label="Opciones del mensaje">⌄</button>`}${hs}${h(x.texto)}<small>${x.editado ? '<span class="ed">editado</span>' : ''}${hr}${mio ? palomitas(c, x.t, x.pend || x.id.startsWith('tmp')) : ''}</small></div>`;
   });
   const abajo = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
