@@ -211,7 +211,7 @@ function visor() {
       quitaDeVisor(x.id); return;
     }
     if (b.dataset.hsCor !== undefined) { const mia = miVista(x.id); await reaccionar(x, mia && mia.reac ? '' : '❤️'); return; }
-    if (b.dataset.hsReac) { await reaccionar(x, b.dataset.hsReac); const i = $q('#hsResp'); if (i) i.blur(); return; }
+    if (b.dataset.hsReac) { await reaccionar(x, b.dataset.hsReac, true); const i = $q('#hsResp'); if (i) i.blur(); return; }
     if (b.dataset.hsEnviar !== undefined) { await responder(x); return; }
   });
   m.addEventListener('focusin', e => { if (e.target.id === 'hsResp') { m.classList.add('escribe'); pausa('escribe', true); } });
@@ -424,12 +424,13 @@ async function alChat(x, texto, tipo) {
   return S.enviarA(x.uid, texto, { id: x.id, tipo, ty: x.video ? 'video' : x.foto ? 'foto' : 'texto', mini, txt: (x.texto || '').slice(0, 60), fondo: x.fondo || '' })
     .catch(e => console.warn('historia → chat', e));
 }
-async function reaccionar(x, r) {
+/* Cada emoji rápido se envía también al chat (como en Instagram). El corazón solo se envía una vez por historia. */
+async function reaccionar(x, r, rapido) {
   const antes = MIS_V.get(x.id) || {};
   MIS_V.set(x.id, Object.assign({}, antes, { reac: r, ok: true })); pintaAbajo(x);
   try {
     await registraVista(x, { reac: r });
-    if (r) { C.aviso('Reaccionaste ' + r); if (!antes.reacChat) { MIS_V.get(x.id).reacChat = true; alChat(x, r, 'reac'); } }
+    if (r) { C.aviso('Reaccionaste ' + r); if (rapido || !antes.reacChat) { MIS_V.get(x.id).reacChat = true; alChat(x, r, 'reac'); } }
   } catch (e) { MIS_V.set(x.id, antes); pintaAbajo(x); err(e); }
 }
 async function responder(x) {
