@@ -1,10 +1,11 @@
 /* ============================================================
    Historias (como en Instagram), arriba del Inicio.
-   - historias/{id}: una foto (o solo texto sobre un color) con un texto opcional.
-     Duran 24 horas; después ya no se muestran y se borran solas al entrar su autor.
+   - historias/{id}: una foto, un video o solo texto sobre un color, con un texto opcional.
+     Duran 24 horas. El campo expiraEn hace que Firestore las borre solo (política TTL).
+   - Los videos van a Firebase Storage (historias/{uid}/archivo); el bucket los borra a 1 día
+     con una regla de ciclo de vida. Las fotos van dentro del documento (como las publicaciones).
    - historias/{id}/vistas/{uid}: cada persona registra que la vio, su reacción y su respuesta.
      Solo el autor de la historia (y quien la vio) puede leerlas.
-   Fotos dentro del documento (como las publicaciones): no hace falta Firebase Storage.
    Usa funciones de la app (index.html): av, esc, JUGADORES, YO, FOTO_AV…
    ============================================================ */
 import { comprimeImagen } from './datos-kendo.js';
@@ -15,7 +16,13 @@ const VISTAS = new Map();            // id de MI historia → [vistas]
 const paraV = new Map();             // id de MI historia → dejar de escuchar sus vistas
 let VISTO = new Set();               // ids de historias que ya vi (en este dispositivo)
 let limpiado = false;
-const DIA = 864e5, DUR = 6000;
+const DIA = 864e5, DUR = 6000, VID_MAX_S = 60, VID_MAX_MB = 100;
+let ST = null, MUDO = false;   // Firebase Storage (se carga al usarlo) y sonido de los videos
+async function storage() {
+  if (!ST) { const S = await import(C.CDN + 'firebase-storage.js'); ST = { S, st: S.getStorage(C.app) }; }
+  return ST;
+}
+const expira = () => C.F.Timestamp.fromMillis(Date.now() + DIA);
 const FONDOS = { tinta: '#1E1F24', rojo: '#7E1A1C', verde: '#2F4A3A', azul: '#22344F', arena: '#7A6A4C' };
 const REACS = ['❤️', '👏', '🔥', '🙇', '😮', '😂'];
 
@@ -50,6 +57,9 @@ function ponCss() {
 .hs-esc{position:relative;width:min(100vw,calc(100dvh * 9 / 16));height:min(100dvh,calc(100vw * 16 / 9));max-height:100%;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center}
 @media(max-width:699px){.hs-esc{width:100vw;height:100vh;height:100dvh}}
 @media(min-width:700px){.hs-esc{height:min(92vh,860px);width:calc(min(92vh,860px) * 9 / 16);border-radius:10px}}
+.hs-esc video.hs-foto{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;background:#000}
+.hs-prev video{width:100%;height:100%;object-fit:contain;pointer-events:none}
+.hs-son{font-size:1.15rem}
 .hs-esc img.hs-foto{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
 .hs-tx{position:absolute;left:8%;right:8%;transform:translateY(-50%);text-align:center;color:#fff;font:600 1.2rem/1.35 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none}
 .hs-tx.con-foto span{background:rgba(0,0,0,.55);padding:3px 8px;border-radius:4px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
@@ -91,7 +101,7 @@ function ponCss() {
 .hs-cols{display:flex;gap:8px;margin:6px 0 10px;flex-wrap:wrap;align-items:center}
 .hs-cols button{width:28px;height:28px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #CFCBC2;cursor:pointer}
 .hs-cols button.on{box-shadow:0 0 0 2px #9E1B1E}
-.hs-bts{display:flex;gap:8px;justify-content:center;margin:0 0 6px}.hs-bts .btn{flex:0 1 auto}
+.hs-bts{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:0 0 6px}.hs-bts .btn{flex:0 1 auto;padding-inline:12px}
 .hs-ed textarea{width:100%;min-height:48px;resize:vertical}
 .hs-ed .acc2{position:sticky;bottom:-18px;background:var(--papel,#F6F5F2);padding:10px 0 18px;margin-bottom:-18px;z-index:1}
 .hs-ayuda{font-size:.8rem;color:#6B6E78;margin:4px 0 0}
@@ -148,7 +158,7 @@ function visor() {
   /* tocar a la izquierda / derecha, mantener pulsado para pausar, deslizar abajo para cerrar o de lado para cambiar de persona */
   let ini = null;
   esc.addEventListener('pointerdown', e => {
-    if (e.target.closest('button,input,.hs-hoja,.hs-abajo')) return;
+    if (e.target.closest('button,input,.hs-hoja,.hs-abajo,.hs-arriba')) return;
     ini = { x: e.clientX, y: e.clientY, t: Date.now() };
     pausa('mano', true);
   });
@@ -167,9 +177,10 @@ function visor() {
   esc.addEventListener('pointerup', suelta); esc.addEventListener('pointercancel', suelta);
   esc.addEventListener('contextmenu', e => e.preventDefault());
   m.addEventListener('click', async e => {
-    const b = e.target.closest('[data-hs-x],[data-hs-borrar],[data-hs-vistas],[data-hs-hojax],[data-hs-reac],[data-hs-cor],[data-hs-enviar],[data-hs-perfil]');
+    const b = e.target.closest('[data-hs-son],[data-hs-x],[data-hs-borrar],[data-hs-vistas],[data-hs-hojax],[data-hs-reac],[data-hs-cor],[data-hs-enviar],[data-hs-perfil]');
     if (!b || !V) return;
     const x = actual(); if (!x) return;
+    if (b.dataset.hsSon !== undefined) { MUDO = !MUDO; if (V.vid) { V.vid.muted = MUDO; sonando(); } pintaSon(); return; }
     if (b.dataset.hsX !== undefined) { cierra(); return; }
     if (b.dataset.hsVistas !== undefined) { abreHoja(x); return; }
     if (b.dataset.hsHojax !== undefined) { $q('#hsHoja').hidden = true; pausa('hoja', false); return; }
@@ -177,7 +188,7 @@ function visor() {
     if (b.dataset.hsBorrar !== undefined) {
       pausa('borrar', true);
       if (!confirm('¿Eliminar esta historia?')) { pausa('borrar', false); return; }
-      try { await borrar(x.id); C.aviso('Historia eliminada'); } catch (er) { err(er); }
+      try { await borrar(x.id, x.vpath); C.aviso('Historia eliminada'); } catch (er) { err(er); }
       pausa('borrar', false);
       quitaDeVisor(x.id); return;
     }
@@ -213,17 +224,27 @@ function abre(uid, hid) {
 }
 function cierra() {
   const m = $q('#hsVer'); if (m) m.hidden = true;
+  const vd = $q('#hsCont video'); if (vd) { vd.pause(); vd.removeAttribute('src'); vd.load(); }
   if (V) cancelAnimationFrame(V.raf); V = null;
   const hj = $q('#hsHoja'); if (hj) hj.hidden = true;
   pintaFila();
 }
-function pausa(motivo, si) { if (!V) return; si ? V.pausas.add(motivo) : V.pausas.delete(motivo); }
+function pausa(motivo, si) { if (!V) return; si ? V.pausas.add(motivo) : V.pausas.delete(motivo); sonando(); }
+/* el video se pausa y sigue junto con la historia */
+function sonando() {
+  const vd = V && V.vid; if (!vd) return;
+  if (V.pausas.size) { if (!vd.paused) vd.pause(); }
+  else if (V.cargada && vd.paused && !vd.ended) vd.play().catch(() => { vd.muted = true; MUDO = true; pintaSon(); vd.play().catch(() => {}); });
+}
+function pintaSon() { const b = $q('[data-hs-son]'); if (b) { b.textContent = MUDO ? '🔇' : '🔊'; b.setAttribute('aria-label', MUDO ? 'Activar sonido' : 'Silenciar'); } }
 function tic(t) {
   if (!V) return;
   const dt = V.ult ? Math.min(100, t - V.ult) : 0; V.ult = t;
-  if (V.cargada && !V.pausas.size) V.el += dt;
-  const b = $q('#hsBarras b.on'); if (b) b.style.width = Math.min(100, V.el / DUR * 100) + '%';
-  if (V.el >= DUR) { siguiente(); }
+  const dur = V.dur || DUR;
+  if (V.vid) V.el = V.vid.currentTime * 1000;
+  else if (V.cargada && !V.pausas.size) V.el += dt;
+  const b = $q('#hsBarras b.on'); if (b) b.style.width = Math.min(100, V.el / dur * 100) + '%';
+  if (V.el >= dur) { siguiente(); }
   if (V) V.raf = requestAnimationFrame(tic);
 }
 function siguiente() { if (!V) return; const g = V.gs[V.gi]; if (V.i < g.hs.length - 1) { V.i++; muestra(); } else cambiaPersona(1); }
@@ -246,13 +267,23 @@ const textoHtml = (x, foto) => x.texto ? `<div class="hs-tx ${foto ? 'con-foto' 
 function muestra() {
   const x = actual(); if (!x) { cierra(); return; }
   const g = V.gs[V.gi], mia = x.uid === yo();
-  V.el = 0; V.cargada = false;
+  const viejo = $q('#hsCont video'); if (viejo) viejo.pause();
+  V.el = 0; V.cargada = false; V.vid = null; V.dur = DUR;
   $q('#hsHoja').hidden = true; pausa('hoja', false);
   $q('#hsBarras').innerHTML = g.hs.map((y, k) => `<i><b class="${k === V.i ? 'on' : ''}" style="width:${k < V.i ? 100 : 0}%"></b></i>`).join('');
   const n = nombreDe(x.uid, x.autor);
-  $q('#hsQuien').innerHTML = `<button type="button" class="hs-btn" data-hs-perfil style="display:flex;align-items:center;gap:8px;padding:0">${avatar(n)}<b>${h(mia ? 'Tu historia' : n)}</b></button><span class="meta">${h(C.hace(x.t))}</span><span class="esp"></span><button type="button" class="hs-btn hs-x" data-hs-x aria-label="Cerrar">×</button>`;
+  $q('#hsQuien').innerHTML = `<button type="button" class="hs-btn" data-hs-perfil style="display:flex;align-items:center;gap:8px;padding:0">${avatar(n)}<b>${h(mia ? 'Tu historia' : n)}</b></button><span class="meta">${h(C.hace(x.t))}</span><span class="esp"></span>${x.video ? `<button type="button" class="hs-btn hs-son" data-hs-son></button>` : ''}<button type="button" class="hs-btn hs-x" data-hs-x aria-label="Cerrar">×</button>`;
   const cont = $q('#hsCont');
-  if (x.foto) {
+  if (x.video) {
+    cont.style.background = '';
+    cont.innerHTML = `<video class="hs-foto" playsinline preload="auto"></video>${textoHtml(x, true)}`;
+    const vd = cont.querySelector('video'); V.vid = vd; vd.muted = MUDO;
+    vd.onloadedmetadata = () => { if (V && V.vid === vd && isFinite(vd.duration) && vd.duration > 0) V.dur = Math.min(VID_MAX_S + 1, vd.duration) * 1000; };
+    vd.oncanplay = () => { if (V && V.vid === vd && !V.cargada) { V.cargada = true; sonando(); } };
+    vd.onended = () => { if (V && V.vid === vd) siguiente(); };
+    vd.onerror = () => { if (V && V.vid === vd) { V.vid = null; V.cargada = true; } };
+    vd.src = x.video; pintaSon();
+  } else if (x.foto) {
     cont.innerHTML = `<img class="hs-foto" alt="${h(x.texto || 'Historia de ' + n)}">${textoHtml(x, true)}`;
     const img = cont.querySelector('img');
     img.onload = img.onerror = () => { if (actual() === x) V.cargada = true; };
@@ -262,7 +293,7 @@ function muestra() {
     cont.style.background = FONDOS[x.fondo] || FONDOS.tinta;
     cont.innerHTML = textoHtml(x, false); V.cargada = true;
   }
-  if (x.foto) cont.style.background = '';
+  if (x.foto || x.video) cont.style.background = '';
   pintaAbajo(x);
   /* la marco como vista */
   if (!VISTO.has(x.id)) { VISTO.add(x.id); guardaVisto(); if (!mia) registraVista(x, {}); }
@@ -294,7 +325,7 @@ function abreHoja(x) {
 const refVista = (hid, uid) => C.F.doc(C.db, 'historias', hid, 'vistas', uid);
 function registraVista(x, extra) {
   const yoN = (typeof YO !== 'undefined' && YO.nombre) || '';
-  return C.F.setDoc(refVista(x.id, yo()), Object.assign({ uid: yo(), nombre: yoN.slice(0, 80), dueno: x.uid, en: C.F.serverTimestamp() }, extra), { merge: true });
+  return C.F.setDoc(refVista(x.id, yo()), Object.assign({ uid: yo(), nombre: yoN.slice(0, 80), dueno: x.uid, en: C.F.serverTimestamp(), expiraEn: C.F.Timestamp.fromMillis(Date.now() + DIA + 36e5) }, extra), { merge: true });
 }
 async function reaccionar(x, r) {
   const antes = MIS_V.get(x.id) || {};
@@ -310,52 +341,84 @@ async function responder(x) {
     i.value = ''; i.blur(); C.aviso('Respuesta enviada');
   } catch (e) { err(e); }
 }
-async function borrar(id) {
+async function borraVideo(vpath) {
+  if (!vpath) return;
+  try { const { S, st } = await storage(); await S.deleteObject(S.ref(st, vpath)); }
+  catch (e) { if (!e || e.code !== 'storage/object-not-found') console.warn('video', e); }
+}
+async function borrar(id, vpath, conVistas = true) {
   /* primero las vistas (después ya no se podría comprobar quién es el autor) */
-  try { const s = await C.F.getDocs(C.F.collection(C.db, 'historias', id, 'vistas')); for (const d of s.docs) await C.F.deleteDoc(refVista(id, d.id)); } catch (e) { console.warn('vistas', e); }
+  if (conVistas) { try { const s = await C.F.getDocs(C.F.collection(C.db, 'historias', id, 'vistas')); for (const d of s.docs) await C.F.deleteDoc(refVista(id, d.id)); } catch (e) { console.warn('vistas', e); } }
+  await borraVideo(vpath);
   await C.F.deleteDoc(C.F.doc(C.db, 'historias', id));
 }
-/* Al entrar: borra mis historias de hace más de 24 h */
+/* Al entrar: borra de verdad las historias vencidas (las mías y las que queden de otros).
+   Además Firestore (TTL) y Storage (ciclo de vida) las borran solos aunque nadie entre. */
 async function limpia() {
   if (limpiado) return; limpiado = true;
   try {
     const s = await C.F.getDocs(C.F.query(C.F.collection(C.db, 'historias'), C.F.where('uid', '==', yo())));
-    for (const d of s.docs) { const t = C.msDe(d.data().creado); if (t && t < Date.now() - DIA) await borrar(d.id); }
+    for (const d of s.docs) { const v = d.data(), t = C.msDe(v.creado); if (t && t < Date.now() - DIA) await borrar(d.id, v.vpath); }
+  } catch (e) { console.warn('limpieza historias', e); }
+  try {
+    const s = await C.F.getDocs(C.F.query(C.F.collection(C.db, 'historias'), C.F.where('expiraEn', '<', C.F.Timestamp.now()), C.F.limit(20)));
+    for (const d of s.docs) { const v = d.data(); if (v.uid === yo()) continue; await borrar(d.id, v.vpath, false); }
   } catch (e) { console.warn('limpieza historias', e); }
 }
 
 /* ============================================================
-   NUEVA HISTORIA: foto (o solo texto sobre un color) + texto que se puede mover
+   NUEVA HISTORIA: tomar foto o grabar video al momento, o elegirlos de la galería.
+   También solo texto sobre un color. El texto se puede mover.
    ============================================================ */
+const duracion = url => new Promise(ok => {
+  const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true;
+  v.onloadedmetadata = () => ok(v.duration); v.onerror = () => ok(NaN); v.src = url;
+});
 function nueva() {
   let m = $q('#mHist');
   if (!m) {
     m = document.createElement('div'); m.className = 'modal hs-ed'; m.id = 'mHist'; m.hidden = true;
     m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Nueva historia');
     document.body.appendChild(m);
-    m.addEventListener('click', e => { if (e.target === m) m.hidden = true; });
+    m.addEventListener('click', e => { if (e.target === m && !m.dataset.subiendo) cerrarEd(m); });
   }
-  const S = { foto: '', archivo: null, texto: '', ty: .5, fondo: 'tinta' };
+  const S = { foto: '', video: null, vurl: '', texto: '', ty: .5, fondo: 'tinta' };
+  m._S = S;
   m.innerHTML = `<div class="hoja"><h3>Nueva historia</h3>
     <div class="hs-prev" id="hsPrev"></div>
-    <div class="hs-bts"><label class="btn claro" for="hsArch">Elegir foto</label><input type="file" id="hsArch" accept="image/*" hidden><button type="button" class="btn claro" id="hsSinFoto" hidden>Quitar foto</button></div>
+    <div class="hs-bts">
+      <label class="btn claro" for="hsFotoCam">📷 Foto</label><input type="file" id="hsFotoCam" accept="image/*" capture="environment" hidden>
+      <label class="btn claro" for="hsVidCam">🎥 Video</label><input type="file" id="hsVidCam" accept="video/*" capture="environment" hidden>
+      <label class="btn claro" for="hsArch">Galería</label><input type="file" id="hsArch" accept="image/*,video/*" hidden>
+      <button type="button" class="btn claro" id="hsSinFoto" hidden>Quitar</button></div>
     <div class="hs-cols" id="hsCols"><span class="meta">Fondo:</span>${Object.entries(FONDOS).map(([k, c]) => `<button type="button" data-f="${k}" style="background:${c}" aria-label="Fondo ${k}" class="${k === S.fondo ? 'on' : ''}"></button>`).join('')}</div>
     <label for="hsTexto">Texto (opcional)</label><textarea id="hsTexto" maxlength="200" placeholder="Escribe algo…"></textarea>
-    <p class="hs-ayuda">Arrastra el texto sobre la imagen para moverlo. La historia se ve durante 24 horas.</p>
+    <p class="hs-ayuda">«Foto» y «Video» abren la cámara del celular (puedes cambiar a la cámara frontal). Videos de hasta ${VID_MAX_S} segundos. Arrastra el texto para moverlo. La historia dura 24 horas y luego se borra.</p>
     <p class="fb-err" id="hsErr" role="alert"></p>
-    <div class="acc2"><button type="button" class="btn claro" id="hsCancel">Cancelar</button><button type="button" class="btn rojo" id="hsOk">Compartir en tu historia</button></div></div>`;
-  const prev = m.querySelector('#hsPrev');
+    <div class="acc2"><button type="button" class="btn claro" id="hsCancel">Cancelar</button><button type="button" class="btn rojo" id="hsOk">Compartir</button></div></div>`;
+  const prev = m.querySelector('#hsPrev'), er$ = t => { m.querySelector('#hsErr').textContent = t; };
+  const quitaVideo = () => { if (S.vurl) URL.revokeObjectURL(S.vurl); S.video = null; S.vurl = ''; };
   const pinta = () => {
-    prev.style.background = S.foto ? '#000' : FONDOS[S.fondo];
-    prev.innerHTML = (S.foto ? `<img src="${S.foto}" alt="">` : '') + (S.texto ? textoHtml(S, !!S.foto) : (S.foto ? '' : '<span class="meta" style="color:rgba(255,255,255,.7)">Elige una foto o escribe un texto</span>'));
-    m.querySelector('#hsCols').hidden = !!S.foto; m.querySelector('#hsSinFoto').hidden = !S.foto;
+    const hay = S.foto || S.vurl;
+    prev.style.background = hay ? '#000' : FONDOS[S.fondo];
+    prev.innerHTML = (S.vurl ? `<video src="${S.vurl}" muted autoplay loop playsinline></video>` : S.foto ? `<img src="${S.foto}" alt="">` : '')
+      + (S.texto ? textoHtml(S, !!hay) : (hay ? '' : '<span class="meta" style="color:rgba(255,255,255,.7);padding:0 14px;text-align:center">Toma una foto, graba un video o escribe un texto</span>'));
+    m.querySelector('#hsCols').hidden = !!hay; m.querySelector('#hsSinFoto').hidden = !hay;
   };
-  m.querySelector('#hsArch').onchange = async e => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    try { S.foto = await comprimeImagen(f, 1080, 0.8, 'image/jpeg', 600000); pinta(); }
-    catch (er) { m.querySelector('#hsErr').textContent = 'No se pudo leer la imagen. Prueba con otra foto (JPG o PNG).'; }
+  const recibe = async f => {
+    er$('');
+    if (!f) return;
+    if (/^video\//.test(f.type) || /\.(mp4|mov|webm|m4v|3gp)$/i.test(f.name || '')) {
+      if (f.size > VID_MAX_MB * 1048576) { er$(`El video pesa ${Math.round(f.size / 1048576)} MB. El máximo es ${VID_MAX_MB} MB: graba uno más corto.`); return; }
+      const url = URL.createObjectURL(f), d = await duracion(url);
+      if (d > VID_MAX_S + 0.5) { URL.revokeObjectURL(url); er$(`El video dura ${Math.round(d)} segundos. El máximo es ${VID_MAX_S}: recórtalo o graba uno más corto.`); return; }
+      quitaVideo(); S.foto = ''; S.video = f; S.vurl = url; pinta(); return;
+    }
+    try { const foto = await comprimeImagen(f, 1080, 0.8, 'image/jpeg', 600000); quitaVideo(); S.foto = foto; pinta(); }
+    catch (x) { er$('No se pudo leer el archivo. Prueba con otra foto (JPG o PNG) o un video MP4.'); }
   };
-  m.querySelector('#hsSinFoto').onclick = () => { S.foto = ''; pinta(); };
+  ['#hsFotoCam', '#hsVidCam', '#hsArch'].forEach(id => { m.querySelector(id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; recibe(f); }; });
+  m.querySelector('#hsSinFoto').onclick = () => { quitaVideo(); S.foto = ''; pinta(); };
   m.querySelector('#hsCols').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; S.fondo = b.dataset.f; m.querySelectorAll('#hsCols button').forEach(x => x.classList.toggle('on', x === b)); pinta(); };
   m.querySelector('#hsTexto').oninput = e => { S.texto = e.target.value; pinta(); };
   /* mover el texto */
@@ -363,23 +426,42 @@ function nueva() {
   prev.addEventListener('pointerdown', e => { if (!e.target.closest('.hs-tx')) return; arr = true; prev.setPointerCapture(e.pointerId); e.preventDefault(); });
   prev.addEventListener('pointermove', e => { if (!arr) return; const r = prev.getBoundingClientRect(); S.ty = Math.max(.08, Math.min(.92, (e.clientY - r.top) / r.height)); const t = prev.querySelector('.hs-tx'); if (t) t.style.top = (S.ty * 100) + '%'; });
   const fin = () => { arr = false; }; prev.addEventListener('pointerup', fin); prev.addEventListener('pointercancel', fin);
-  m.querySelector('#hsCancel').onclick = () => { m.hidden = true; };
+  m.querySelector('#hsCancel').onclick = () => { if (!m.dataset.subiendo) cerrarEd(m); };
   m.querySelector('#hsOk').onclick = async e => {
-    const b = e.target, er = m.querySelector('#hsErr'); er.textContent = '';
+    const b = e.target; er$('');
     const texto = S.texto.trim().slice(0, 200);
-    if (!S.foto && !texto) { er.textContent = 'Elige una foto o escribe un texto.'; return; }
-    b.disabled = true; b.textContent = 'Compartiendo…';
+    if (!S.foto && !S.video && !texto) { er$('Toma una foto, graba un video o escribe un texto.'); return; }
+    b.disabled = true; b.textContent = 'Compartiendo…'; m.dataset.subiendo = '1';
+    let vpath = '', video = '';
     try {
+      if (S.video) {
+        const { S: SS, st } = await storage();
+        const tipo = S.video.type || 'video/mp4', ext = (/(mp4|quicktime|webm|3gpp|x-m4v)/.exec(tipo) || ['mp4'])[0].replace('quicktime', 'mov').replace('3gpp', '3gp').replace('x-m4v', 'm4v');
+        vpath = `historias/${yo()}/${Date.now()}.${ext}`;
+        const r = SS.ref(st, vpath);
+        await new Promise((ok, mal) => {
+          const t = SS.uploadBytesResumable(r, S.video, { contentType: tipo });
+          t.on('state_changed', p => { b.textContent = 'Subiendo video ' + Math.round(p.bytesTransferred / Math.max(1, p.totalBytes) * 100) + '%'; }, mal, ok);
+        });
+        video = await SS.getDownloadURL(r);
+      }
       await C.F.addDoc(C.F.collection(C.db, 'historias'), {
-        uid: yo(), autor: ((typeof YO !== 'undefined' && YO.nombre) || '').slice(0, 80), foto: S.foto, texto,
-        ty: Math.round(S.ty * 100) / 100, fondo: S.foto ? '' : S.fondo, creado: C.F.serverTimestamp()
+        uid: yo(), autor: ((typeof YO !== 'undefined' && YO.nombre) || '').slice(0, 80), foto: S.video ? '' : S.foto, video, vpath, texto,
+        ty: Math.round(S.ty * 100) / 100, fondo: (S.foto || S.video) ? '' : S.fondo, creado: C.F.serverTimestamp(), expiraEn: expira()
       });
-      m.hidden = true; C.aviso('Historia compartida');
-    } catch (x) { er.textContent = 'No se pudo compartir: ' + (x && (x.code || x.message) || 'error'); }
-    b.disabled = false; b.textContent = 'Compartir en tu historia';
+      delete m.dataset.subiendo; cerrarEd(m); C.aviso('Historia compartida');
+    } catch (x) {
+      if (vpath) borraVideo(vpath);
+      const c = x && x.code;
+      er$(c === 'storage/unauthorized' ? 'Firebase Storage rechazó el video. Revisa que publicaste las reglas de Storage.'
+        : c === 'storage/unknown' || c === 'storage/retry-limit-exceeded' ? 'No se pudo subir el video. Revisa tu conexión y que Storage esté activado.'
+        : 'No se pudo compartir: ' + (c || (x && x.message) || 'error'));
+    }
+    delete m.dataset.subiendo; b.disabled = false; b.textContent = 'Compartir';
   };
   pinta(); m.hidden = false;
 }
+function cerrarEd(m) { const S = m._S; if (S && S.vurl) { URL.revokeObjectURL(S.vurl); S.vurl = ''; } m.hidden = true; m.innerHTML = ''; }
 
 /* ---------- vistas de mis historias (para «Visto por» y notificaciones) ---------- */
 function escuchaVistas() {
@@ -434,7 +516,7 @@ export function iniciarHistorias(ctx) {
     HIST.clear();
     s.docs.forEach(d => {
       const v = d.data({ serverTimestamps: 'estimate' });
-      HIST.set(d.id, { id: d.id, uid: v.uid, autor: v.autor || '', foto: v.foto || '', texto: v.texto || '', ty: typeof v.ty === 'number' ? v.ty : .5, fondo: v.fondo || '', t: C.msDe(v.creado) || Date.now() });
+      HIST.set(d.id, { id: d.id, uid: v.uid, autor: v.autor || '', foto: v.foto || '', video: v.video || '', vpath: v.vpath || '', texto: v.texto || '', ty: typeof v.ty === 'number' ? v.ty : .5, fondo: v.fondo || '', t: C.msDe(v.creado) || Date.now() });
     });
     escuchaVistas();
     if (!V) pintaFila();
