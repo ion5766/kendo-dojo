@@ -11,6 +11,7 @@
 import { firebaseConfig } from './firebase-config.js';
 import { iniciarTiendas } from './tiendas.js';
 import { iniciarCompeticiones } from './competiciones.js';
+import { iniciarHistorias } from './historias.js';
 import { COLORES_PAIS, colorPrincipal, FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, comprimeImagen, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, bandera, crearEditorFoto } from './datos-kendo.js';
 window.KENDO_OK = true; // la app cargó: el aviso de «no terminó de cargar» no hace falta
 window.htmlSedes = htmlSedes;
@@ -353,6 +354,7 @@ async function iniciar() {
   nfModal.onclick = ev => {
     if (ev.target === nfModal) { nfModal.hidden = true; return; }
     const tor = ev.target.closest('[data-nf-torneo]'); if (tor) { nfModal.hidden = true; if (window.KB && window.KB.abreTorneo) window.KB.abreTorneo(tor.dataset.nfTorneo); return; }
+    const hi = ev.target.closest('[data-nf-historia]'); if (hi) { nfModal.hidden = true; if (window.KB && window.KB.abreHistoria) window.KB.abreHistoria(hi.dataset.nfHistoria); return; }
     const it = ev.target.closest('[data-nf-post]'); if (!it) return;
     nfModal.hidden = true; ir(2);
     setTimeout(() => { const el = document.querySelector(`#feed [data-pm="${it.dataset.nfPost}"]`); if (el) el.closest('.ig').scrollIntoView({ block: 'start' }); }, 120);
@@ -387,11 +389,13 @@ async function iniciar() {
     });
     /* invitaciones y staff de torneos (competiciones.js) */
     if (window.KB && window.KB.eventosTorneos) ev.push(...window.KB.eventosTorneos());
+    /* reacciones y respuestas a mis historias (historias.js) */
+    if (window.KB && window.KB.eventosHistorias) ev.push(...window.KB.eventosHistorias());
     return ev;
   }
   const nombreDe = e => (USERS[e.uid] && USERS[e.uid].nombre) || e.autor || 'Un kendoka';
   const textoDe = e => {
-    if (e.tipo === 'torneo') return e.html;
+    if (e.tipo === 'torneo' || e.tipo === 'historia') return e.html;
     if (e.tipo === 'com') return `<b>${h(nombreDe(e))}</b> comentó tu publicación: «${h((e.texto || '').slice(0, 80))}»`;
     const r = REAC.find(x => x.k === e.k);
     return `<b>${h(nombreDe(e))}</b> reaccionó ${r ? r.kj + ' ' + h(r.n) : ''} a tu publicación${e.resumen ? ' «' + h(e.resumen) + '»' : ''}`;
@@ -406,7 +410,7 @@ async function iniciar() {
   }
   function pintaNotif() {
     const l = [...EVENTOS].sort((a, b) => (VISTO.has(a.id) - VISTO.has(b.id)) || (b.t - a.t)).slice(0, 50);
-    e$('#nfLista').innerHTML = l.length ? l.map(e => `<button type="button" class="nf-it ${VISTO.has(e.id) ? '' : 'nuevo'}" ${e.tipo === 'torneo' ? `data-nf-torneo="${h(e.torneo)}"` : `data-nf-post="${h(e.post)}"`}>${av(nombreDe(e))}<span><p>${textoDe(e)}</p>${e.t ? `<span class="meta">${hace(e.t)}</span>` : ''}</span></button>`).join('')
+    e$('#nfLista').innerHTML = l.length ? l.map(e => `<button type="button" class="nf-it ${VISTO.has(e.id) ? '' : 'nuevo'}" ${e.tipo === 'torneo' ? `data-nf-torneo="${h(e.torneo)}"` : e.tipo === 'historia' ? `data-nf-historia="${h(e.historia)}"` : `data-nf-post="${h(e.post)}"`}>${av(nombreDe(e))}<span><p>${textoDe(e)}</p>${e.t ? `<span class="meta">${hace(e.t)}</span>` : ''}</span></button>`).join('')
       : '<p class="nf-vacio">Aún no tienes notificaciones.<br>Aquí verás las reacciones y comentarios que reciban tus publicaciones.</p>';
   }
   window.actualizaNotif = actualizaNotif;
@@ -796,6 +800,7 @@ async function iniciar() {
     escuchaDojos(); escuchaSolicitudes(); escuchaForoMercado();
     iniciarTiendas({ db, F, parar, uid: () => UID, aviso, h, nombreDe: nombreU, hace, msDe, fotosA });
     iniciarCompeticiones({ db, F, parar, uid: () => UID, aviso, msDe });
+    iniciarHistorias({ db, F, parar, uid: () => UID, aviso, hace, msDe });
     parar.push(onSnapshot(query(collection(db, 'posts'), orderBy('creado', 'desc'), limit(100)), snap => {
       RAW_POSTS = snap.docs.map(s => ({ id: s.id, d: s.data({ serverTimestamps: 'estimate' }) }));
       armaPosts(); repinta(); actualizaNotif();
