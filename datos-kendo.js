@@ -317,7 +317,7 @@ export function crearEditorSedes(el, iniciales, opciones = {}) {
       <label>Dirección exacta</label><input type="text" data-s="direccion:${si}" maxlength="150" value="${esc(s.direccion)}" placeholder="Ej.: Av. Arequipa 1234, Miraflores (2.º piso)">
       <label>Ubicación en el mapa${opciones.coordsOpcional && opciones.coordsOpcional(si) ? ' (opcional)' : ''}</label><input type="text" data-s="coord:${si}" value="${esc(s.coord)}" placeholder="Pega aquí el enlace de Google Maps o las coordenadas">
       <p class="sd-ayuda">${opciones.ayudaCoord ? opciones.ayudaCoord(si) : 'En Google Maps haz clic derecho sobre la sede y pulsa las coordenadas para copiarlas (o copia el enlace de la barra del navegador).'}</p>
-      <button type="button" class="sd-pinb" data-pin-sede="${si}">📍 ${s.coord ? 'Ajustar el punto en el mapa' : 'Marcar en el mapa'}</button><div class="sd-mapa" data-mapa-sede="${si}" hidden></div>
+      <button type="button" class="sd-pinb" data-pin-sede="${si}">${s.coord ? 'Ajustar el punto en el mapa' : 'Marcar en el mapa'}</button><div class="sd-mapa" data-mapa-sede="${si}" hidden></div>
       <div class="sd-hor"><b style="font-size:.85rem">Fotos de la sede (máx. 3)</b>
         <div class="sd-fotos">${s.fotos.map((f, fi) => `<div class="sd-f"><img src="${f.img || f.url}" alt=""><button type="button" data-quita-foto="${si}:${fi}" aria-label="Quitar foto">✕</button></div>`).join('')}</div>
         ${s.fotos.length < 3 ? `<label class="sd-mas" style="display:block;text-align:center">+ Añadir fotos<input type="file" accept="image/*" multiple hidden data-fotos-sede="${si}"></label>` : ''}</div>
@@ -355,7 +355,7 @@ export function crearEditorSedes(el, iniciales, opciones = {}) {
         const v = `${ll.lat.toFixed(6)}, ${ll.lng.toFixed(6)}`; inp.value = v; sedes[si].coord = v;
         if (!mk) { mk = L.marker(ll, { draggable: true, icon: icono, autoPan: true }).addTo(map); mk.on('dragend', () => pon(mk.getLatLng())); }
         else mk.setLatLng(ll);
-        const b = el.querySelector(`[data-pin-sede="${si}"]`); if (b) b.textContent = '📍 Listo · ocultar mapa';
+        const b = el.querySelector(`[data-pin-sede="${si}"]`); if (b) b.textContent = 'Listo · ocultar mapa';
       };
       if (c) { mk = L.marker(cen, { draggable: true, icon: icono, autoPan: true }).addTo(map); mk.on('dragend', () => pon(mk.getLatLng())); }
       map.on('click', e => pon(e.latlng));
@@ -368,7 +368,7 @@ export function crearEditorSedes(el, iniciales, opciones = {}) {
   el.addEventListener('click', e => {
     const pb = e.target.closest('[data-pin-sede]');
     if (pb) { e.preventDefault(); guarda(); const si = +pb.dataset.pinSede, box = el.querySelector(`[data-mapa-sede="${si}"]`);
-      if (box && !box.hidden) { box.hidden = true; box.innerHTML = ''; const n = el.querySelector(`[data-nota-mapa="${si}"]`); if (n) n.remove(); pb.textContent = '📍 Ajustar el punto en el mapa'; return; }
+      if (box && !box.hidden) { box.hidden = true; box.innerHTML = ''; const n = el.querySelector(`[data-nota-mapa="${si}"]`); if (n) n.remove(); pb.textContent = 'Ajustar el punto en el mapa'; return; }
       abreMapa(si); return; }
     const t = e.target.closest('[data-dia],[data-mas-hor],[data-quita-hor],[data-mas-sede],[data-quita-sede],[data-quita-foto]'); if (!t) return;
     e.preventDefault(); guarda();
@@ -417,7 +417,7 @@ export function htmlSedes(d) {
     const dest = s.lat != null ? `${s.lat},${s.lon}` : encodeURIComponent(s.direccion);
     return `<div class="dj-sede"><b>${esc(s.nombre)}</b>
       ${s.id ? `<div class="dj-fotos" data-sede-fotos="${esc(s.id)}" hidden></div>` : ''}
-      ${s.direccion ? `<p class="meta">📍 ${esc(s.direccion)} · <a href="https://www.google.com/maps/dir/?api=1&destination=${dest}" target="_blank" rel="noopener">Cómo llegar</a></p>` : ''}
+      ${s.direccion ? `<p class="meta">${esc(s.direccion)} · <a href="https://www.google.com/maps/dir/?api=1&destination=${dest}" target="_blank" rel="noopener">Cómo llegar</a></p>` : ''}
       ${(s.horarios || []).length ? `<ul class="dj-hor">${s.horarios.map(h => `<li><span>${esc(textoDias(h.dias))}</span> <b>${esc(h.desde)}–${esc(h.hasta)}</b>${h.tipo ? ` · ${esc(h.tipo)}` : ''}</li>`).join('')}</ul>` : '<p class="meta">Horarios: consultar con el dojo</p>'}
     </div>`;
   }).join('')}</div>`;
