@@ -23,6 +23,7 @@ const LOC = () => document.documentElement.lang || 'es';
 const gente = () => (typeof JUGADORES !== 'undefined' ? JUGADORES : []);
 const uidDe = j => (j && (j.id === 'yo' ? yo() : (j.uid || j.id))) || '';
 const persona = uid => gente().find(j => uidDe(j) === uid) || null;
+const NC = n => (typeof window.nc === 'function' ? window.nc(n) : n); /* nombre corto: primer nombre + primer apellido */
 const nombreDe = uid => { const p = persona(uid); return p ? p.nombre : 'Kendoka'; };
 const avatar = n => (typeof av === 'function' ? av(n) : `<div class="av">${h((n || '?')[0])}</div>`);
 const sigueDe = uid => { const p = persona(uid); return (p && p.sigue) || []; };
@@ -153,8 +154,8 @@ function lista(y, tipo) {
     });
   }
   m.setAttribute('aria-label', tipo === 'seguidores' ? 'Seguidores' : 'Seguidos');
-  m.innerHTML = `<div class="hoja"><h3>${tipo === 'seguidores' ? 'Seguidores' : 'Seguidos'} · ${h(y.nombre)}</h3>
-    <div class="sc-lista">${l.length ? l.map(j => `<button type="button" class="sc-p" data-sc-p="${h(uidDe(j))}">${avatar(j.nombre)}<span><b>${h(j.nombre)}</b><small>${h([j.grado, j.dojo].filter(Boolean).join(' · '))}</small></span></button>`).join('')
+  m.innerHTML = `<div class="hoja"><h3>${tipo === 'seguidores' ? 'Seguidores' : 'Seguidos'} · ${h(NC(y.nombre))}</h3>
+    <div class="sc-lista">${l.length ? l.map(j => `<button type="button" class="sc-p" data-sc-p="${h(uidDe(j))}">${avatar(j.nombre)}<span><b>${h(NC(j.nombre))}</b><small>${h([j.grado, j.dojo].filter(Boolean).join(' · '))}</small></span></button>`).join('')
       : `<p class="sc-vacio">${tipo === 'seguidores' ? 'Aún no tiene seguidores.' : 'Aún no sigue a nadie.'}</p>`}</div>
     <div class="acc2"><button type="button" class="btn rojo" data-sc-cerrar>Cerrar</button></div></div>`;
   m.hidden = false;
@@ -163,7 +164,7 @@ function lista(y, tipo) {
 function eventos() {
   const me = yo(); if (!me) return [];
   return gente().filter(j => uidDe(j) !== me && (j.sigue || []).includes(me))
-    .map(j => ({ id: 'sg:' + uidDe(j), tipo: 'sigue', perfil: uidDe(j), uid: uidDe(j), t: 0, html: `<b>${h(j.nombre)}</b> empezó a seguirte` }));
+    .map(j => ({ id: 'sg:' + uidDe(j), tipo: 'sigue', perfil: uidDe(j), uid: uidDe(j), t: 0, html: `<b>${h(NC(j.nombre))}</b> empezó a seguirte` }));
 }
 
 /* ============================================================
@@ -245,12 +246,12 @@ function pintaLista() {
   let html = chats.map(c => {
     const u = otroDe(c), n = nombreDe(u), nuevo = sinLeer(c);
     const mio = c.ult && c.ult.uid === yo(), prev = c.ult ? (mio ? 'Tú: ' : '') + c.ult.texto : '';
-    return `<button type="button" class="msj-it${nuevo ? ' nuevo' : ''}${c.id === ABIERTO ? ' on' : ''}" data-ms-con="${h(u)}">${avatar(n)}<span><b>${h(n)}</b><small>${mio ? palomitas(c, c.ult.t) : ''}${h(prev)}${c.ult && c.ult.t ? ' · ' + h(C.hace(c.ult.t)) : ''}</small></span>${nuevo ? '<i aria-label="sin leer"></i>' : ''}</button>`;
+    return `<button type="button" class="msj-it${nuevo ? ' nuevo' : ''}${c.id === ABIERTO ? ' on' : ''}" data-ms-con="${h(u)}">${avatar(n)}<span><b>${h(NC(n))}</b><small>${mio ? palomitas(c, c.ult.t) : ''}${h(prev)}${c.ult && c.ult.t ? ' · ' + h(C.hace(c.ult.t)) : ''}</small></span>${nuevo ? '<i aria-label="sin leer"></i>' : ''}</button>`;
   }).join('');
   if (q) {
     const ya = new Set(chats.map(otroDe));
     const otros = gente().filter(j => uidDe(j) !== yo() && j.reclamado !== false && !ya.has(uidDe(j)) && sinTildes(j.nombre).includes(q)).slice(0, 20);
-    if (otros.length) html += '<p class="msj-tit">Kendokas</p>' + otros.map(j => `<button type="button" class="msj-it" data-ms-con="${h(uidDe(j))}">${avatar(j.nombre)}<span><b>${h(j.nombre)}</b><small>${h([j.grado, j.dojo].filter(Boolean).join(' · '))}</small></span></button>`).join('');
+    if (otros.length) html += '<p class="msj-tit">Kendokas</p>' + otros.map(j => `<button type="button" class="msj-it" data-ms-con="${h(uidDe(j))}">${avatar(j.nombre)}<span><b>${h(NC(j.nombre))}</b><small>${h([j.grado, j.dojo].filter(Boolean).join(' · '))}</small></span></button>`).join('');
   }
   L.innerHTML = html || `<p class="sc-vacio">${q ? 'No hay nadie con ese nombre.' : 'Aún no tienes mensajes.<br>Busca a un kendoka arriba o entra en su perfil y pulsa «Mensaje».'}</p>`;
 }
@@ -262,7 +263,7 @@ function abreChat(uid) {
   if (ABIERTO !== id) { cierraChat(); ABIERTO = id; OTRO = uid; }
   const n = nombreDe(uid);
   $q('#msChat').innerHTML = `<header><button type="button" class="msj-atras" data-ms-atras aria-label="Volver a los chats">‹</button>
-    <button type="button" class="quien" data-ms-perfil="${h(uid)}">${avatar(n)}<span>${h(n)}</span></button>
+    <button type="button" class="quien" data-ms-perfil="${h(uid)}">${avatar(n)}<span>${h(NC(n))}</span></button>
     <button type="button" class="msj-x" data-ms-cerrar aria-label="Cerrar">×</button></header>
     <div class="msj-ms" id="msMs" aria-live="polite"></div>
     <div class="msj-f"><textarea id="msTxt" maxlength="1000" rows="1" placeholder="Escribe un mensaje…" aria-label="Mensaje" enterkeyhint="send"></textarea><button type="button" class="btn rojo" data-ms-enviar>Enviar</button></div>`;
@@ -295,7 +296,7 @@ function previa(hs) {
 }
 function pintaMsjs() {
   const box = $q('#msMs'); if (!box) return;
-  if (!MSJS.length) { box.innerHTML = `<p class="msj-nada">Escríbele el primer mensaje a ${h(nombreDe(OTRO))}.</p>`; return; }
+  if (!MSJS.length) { box.innerHTML = `<p class="msj-nada">Escríbele el primer mensaje a ${h(NC(nombreDe(OTRO)))}.</p>`; return; }
   const c = CHATS.get(ABIERTO);
   let dia = '', html = '';
   MSJS.forEach(x => {
