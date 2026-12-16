@@ -997,6 +997,8 @@ img,video,canvas,iframe{max-width:100%}
 .gl .gz{z-index:3;bottom:28px}
 .gm-et{background:rgba(255,255,255,.94);border:0;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,.2);color:#1E1F24;font:600 12px/1.2 "Noto Sans",system-ui,sans-serif;padding:3px 7px}
 .gm-et::before{display:none}
+.gm-cl{box-sizing:border-box;border-radius:50%;background:#9E1B1E;border:3px solid #fff;box-shadow:0 0 0 5px rgba(158,27,30,.28),0 2px 6px rgba(0,0,0,.3);color:#fff;font:700 14px/1 "Noto Sans",system-ui,sans-serif;cursor:pointer}
+.gm-cl span{display:flex;width:100%;height:100%;align-items:center;justify-content:center}
 .leaflet-container{font-family:inherit}
 .gpais{position:absolute;z-index:4;left:12px;right:12px;top:12px;display:flex;align-items:center;gap:10px;pointer-events:none}
 .gpais>*{pointer-events:auto}
@@ -1706,7 +1708,7 @@ function mapaReal(c){
       /* Calles de OpenStreetMap: gratis y sin clave (pide mostrar su atribución) */
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
         attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(LM);
-      LM.on('zoomend moveend',separaMarcas);
+      LM.on('zoomend',separaMarcas);
       LM.on('click',e=>{if(!G.col)return;G.pin=[e.latlng.lng,e.latlng.lat];G.col=false;$('#colb').hidden=true;$('#mDReg').hidden=false;pintaUbi();marcasMapa();aviso('Ubicación marcada')});
     }
     LM.invalidateSize();
@@ -1724,26 +1726,29 @@ function mapaReal(c){
 function marcasMapa(){
   if(!LM||!LF)return;const L=LF;
   if(LMcapa)LM.removeLayer(LMcapa);LMcapa=L.layerGroup().addTo(LM);
-  const pts=G.pais?DOJOS.filter(d=>d.pais===G.pais).flatMap(puntosDe):[];
-  LMcapa._m=pts.map(p=>{
-    const nm=p.sede&&puntosDe(p.d).length>1?p.d.nombre+' · '+p.sede:p.d.nombre;
-    const m=L.circleMarker([p.lat,p.lon],{radius:p.d.id===G.sel?10:8,color:'#fff',weight:2,fillColor:'#9E1B1E',fillOpacity:1}).addTo(LMcapa);
-    m.bindTooltip(nm,{permanent:true,direction:'right',offset:[8,0],className:'gm-et'});
-    m.on('click',()=>abreDojo(p.d));m._base=L.latLng(p.lat,p.lon);return m});
-  LMcapa._l=[];
+  LMcapa._p=G.pais?DOJOS.filter(d=>d.pais===G.pais).flatMap(puntosDe):[];
+  LMcapa._g=L.layerGroup().addTo(LMcapa);
   if(G.pin)L.circleMarker([G.pin[1],G.pin[0]],{radius:8,color:'#9E1B1E',weight:2,fillColor:'#fff',fillOpacity:1}).addTo(LMcapa);
   separaMarcas();
 }
-/* Los dojos que se tocan en pantalla se separan en círculo (con una rayita) hasta que acercas el mapa */
+/* De lejos, los dojos cercanos se juntan en una bolita con número («Lima · 4»); al tocarla el mapa se acerca.
+   De cerca (o cuando ya no se tocan) cada dojo va en su punto exacto, sin moverlo. */
 function separaMarcas(){
-  if(!LMcapa||!LMcapa._m)return;const L=LF,ms=LMcapa._m;
-  (LMcapa._l||[]).forEach(l=>LMcapa.removeLayer(l));LMcapa._l=[];
-  const gr=[];ms.forEach(m=>{const pt=LM.latLngToContainerPoint(m._base);const g=gr.find(g=>g.p.distanceTo(pt)<22);if(g)g.l.push(m);else gr.push({p:pt,l:[m]})});
-  gr.forEach(g=>{const n=g.l.length,R=n>1?18+n*3:0;g.l.forEach((m,i)=>{
-    if(n===1){m.setLatLng(m._base);return}
-    const a=-Math.PI/2+i*2*Math.PI/n,ll=LM.containerPointToLatLng(L.point(g.p.x+R*Math.cos(a),g.p.y+R*Math.sin(a)));
-    m.setLatLng(ll);LMcapa._l.push(L.polyline([LM.containerPointToLatLng(g.p),ll],{color:'#9E1B1E',weight:1.5,opacity:.6,interactive:false}).addTo(LMcapa));
-    m.getTooltip().options.direction=Math.cos(a)<-.3?'left':'right';m.getTooltip().options.offset=Math.cos(a)<-.3?[-8,0]:[8,0];m.closeTooltip();m.openTooltip()})});
+  if(!LMcapa||!LMcapa._p)return;const L=LF,ps=LMcapa._p,capa=LMcapa._g;capa.clearLayers();
+  const z=LM.getZoom(),D=z>=16?0:46,gr=[];
+  ps.forEach(p=>{const pt=LM.project([p.lat,p.lon],z);const g=D&&gr.find(g=>g.c.distanceTo(pt)<D);
+    if(g){g.l.push(p);g.c=g.c.multiplyBy(g.l.length-1).add(pt).divideBy(g.l.length)}else gr.push({c:pt,l:[p]})});
+  gr.forEach(g=>{
+    if(g.l.length===1){const p=g.l[0],nm=p.sede&&puntosDe(p.d).length>1?p.d.nombre+' · '+p.sede:p.d.nombre;
+      const m=L.circleMarker([p.lat,p.lon],{radius:p.d.id===G.sel?10:8,color:'#fff',weight:2,fillColor:'#9E1B1E',fillOpacity:1}).addTo(capa);
+      m.bindTooltip(esc(nm),{permanent:true,direction:'right',offset:[8,0],className:'gm-et'});m.on('click',()=>abreDojo(p.d));return}
+    const n=g.l.length,cnt={};g.l.forEach(p=>{const c=String(p.d.ubic||'').split(',')[0].trim();if(c)cnt[c]=(cnt[c]||0)+1});
+    const ciu=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0],et=(ciu?ciu+' · ':'')+n+' dojos',tam=n>9?40:34;
+    const m=L.marker(LM.unproject(g.c,z),{icon:L.divIcon({className:'gm-cl',html:'<span>'+n+'</span>',iconSize:[tam,tam]}),title:et,keyboard:true}).addTo(capa);
+    m.bindTooltip(esc(et),{permanent:true,direction:'right',offset:[tam/2,0],className:'gm-et'});
+    m.on('click',()=>{const b=L.latLngBounds(g.l.map(p=>[p.lat,p.lon]));
+      LM.flyToBounds(b,{padding:[70,70],maxZoom:Math.max(16,z+1),duration:.6})});
+  });
 }
 function dibujaPais(t){
   const W=gc.width,dpr=G.dpr,pts=DOJOS.filter(d=>d.pais===G.pais).flatMap(puntosDe);
