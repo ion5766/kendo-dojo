@@ -239,7 +239,9 @@ if (window.KENDO_VIEJO) {
   function vistaCrearDojo(e) {
     const d = e ? e.d : null;
     return `<div class="caja" style="margin:0;max-width:600px">
-      ${d ? `<h2>Editar ${h(d.nombre)}</h2><p class="nota">${bandera(d.pais)}${h(pais(d.pais))}. El nombre y el país no se pueden cambiar.</p>`
+      ${d ? `<h2>Editar ${h(d.nombre)}</h2><p class="nota">Como moderador puedes corregir el nombre y el país. Los senseis no pueden cambiarlos.</p>
+      <label for="cNom">Nombre del dojo</label><input id="cNom" maxlength="60" value="${h(d.nombre)}">
+      <label for="cPais">País</label><select id="cPais" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${paisesOpc(d.pais)}</select>`
         : `<h2>Crear dojo</h2><p class="nota">Se publica en el mapa al instante. Luego un sensei puede pedir administrarlo.</p>
       <label for="cNom">Nombre del dojo</label><input id="cNom" maxlength="60">
       <label for="cPais">País</label><select id="cPais" style="width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff">${paisesOpc('PE')}</select>`}
@@ -371,6 +373,15 @@ if (window.KENDO_VIEJO) {
     const s0 = r.sedes[0], cambios = { ubic, desc, sedes: r.sedes, direccion: s0.direccion }, cm = $('#cMod');
     if (cm && cm.checked !== !!EDIT.d.creadoPorMod) cambios.creadoPorMod = cm.checked;
     if (s0.lat != null) { cambios.lat = s0.lat; cambios.lon = s0.lon; }
+    /* nombre y país: solo los moderadores (el documento conserva su id) */
+    const nom = ($('#cNom') ? $('#cNom').value : EDIT.d.nombre).trim().replace(/\s+/g, ' '), p = $('#cPais') ? $('#cPais').value : EDIT.d.pais;
+    if (nom.length < 2) return err('Escribe el nombre del dojo.');
+    if (nom !== EDIT.d.nombre || p !== EDIT.d.pais) {
+      const clave = claveDojo(nom);
+      if (!clave) return err('Escribe un nombre válido.');
+      if ([...DATOS.pendiente, ...DATOS.aprobado].some(x => x.id !== id && x.d.pais === p && (x.d.clave || claveDojo(x.d.nombre || '')) === clave)) return err(`Ya existe un dojo llamado «${nom}» en ${pais(p)}.`);
+      Object.assign(cambios, { nombre: nom, clave, pais: p });
+    }
     $('#cOk').disabled = true;
     try {
       const logo = await edLogo.leer(); if (logo !== undefined) cambios.logo = logo;
