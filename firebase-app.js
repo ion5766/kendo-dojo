@@ -1085,9 +1085,14 @@ async function iniciar() {
   const frena = ev => {
     if (!INVITADO) return;
     const t = ev.target && ev.target.closest && ev.target.closest(BLOQ); if (!t || t.closest('.fb-cap')) return;
+    /* Al tocar solo se corta la propagación (para que no salte la reacción con pulsación larga).
+       Sin preventDefault: en el celular eso anularía el «click» y el botón parecería muerto. */
+    if (ev.type === 'pointerdown' || ev.type === 'mousedown' || ev.type === 'touchstart') { ev.stopPropagation(); return; }
     ev.stopPropagation(); ev.preventDefault();
     if (ev.type === 'focusin' && t.blur) t.blur();
-    if (ev.type === 'click' || ev.type === 'focusin') { if (window.KB && window.KB.cierraHistoria) window.KB.cierraHistoria(); pideCuenta(); }
+    if (ev.type !== 'click' && ev.type !== 'focusin') return;
+    if (window.KB && window.KB.cierraHistoria) window.KB.cierraHistoria();
+    if (t.matches('[data-inv-registro]')) salirInvitado(); else pideCuenta();
   };
   ['click', 'pointerdown', 'mousedown', 'touchstart', 'focusin', 'keydown'].forEach(t => document.addEventListener(t, frena, { capture: true, passive: false }));
   window.KB = Object.assign(window.KB || {}, {
