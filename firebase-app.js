@@ -174,7 +174,7 @@ async function iniciar() {
   /* El inicio de sesión se sirve desde nuestra propia web (vercel.json reenvía /__/auth a Firebase).
      Así Brave, Safari y otros navegadores que bloquean cookies de terceros dejan entrar con Google.
      Si algún día usas otro dominio, añádelo a esta lista y a Google Cloud (ver GUIA.md). */
-  const DOMINIOS_PROPIOS = ['kendo-dojo-six.vercel.app'];
+  const DOMINIOS_PROPIOS = ['suburi-app.vercel.app', 'kendo-dojo-six.vercel.app'];
   const cfg = Object.assign({}, firebaseConfig);
   if (DOMINIOS_PROPIOS.includes(location.host)) cfg.authDomain = location.host;
   const app = initializeApp(cfg);
