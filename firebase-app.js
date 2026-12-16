@@ -103,9 +103,12 @@ css.textContent = `
 .ex-card .ex-tx{flex:1;min-width:0;line-height:1.35}
 .ex-card .ex-tx b{display:block;font-size:.95rem}
 .ex-card .ex-tx small{color:var(--suave);font-size:.8rem}
-.ex-card .ex-bt{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-.ex-card .ex-bt button{border:1px solid #9E1B1E;background:#fff;color:#9E1B1E;border-radius:6px;padding:5px 10px;font-family:inherit;font-weight:600;font-size:.8rem;line-height:1.2;cursor:pointer}
-.ex-card .ex-bt button.rj{background:#9E1B1E;color:#fff}
+.ex-card .ex-bt{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ex-card .ex-bt button{flex:none;width:auto;height:auto;min-height:34px;white-space:nowrap;border:1px solid #9E1B1E;background:#fff;color:#9E1B1E;border-radius:8px;padding:7px 14px;font-family:inherit;font-weight:600;font-size:.85rem;line-height:1.2;cursor:pointer;box-shadow:none}
+.ex-card .ex-bt button:hover{background:#FBE9E7}.ex-card .ex-bt button.ex-pri:hover{background:#7F1518}
+.ex-card .ex-tx small{display:block}
+@media (max-width:420px){.ex-card .ex-bt button{white-space:normal;flex:1 1 auto}}
+.ex-card .ex-bt button.ex-pri{background:#9E1B1E;color:#fff}
 .igp.ex-on .igp-av .av{animation:exAro 2.4s ease-in-out infinite}
 @keyframes exAro{0%,100%{box-shadow:0 0 0 3px var(--papel),0 0 0 6px #9E1B1E}50%{box-shadow:0 0 0 3px var(--papel),0 0 0 10px rgba(158,27,30,.45)}}
 @media (prefers-reduced-motion:reduce){.igp.ex-on .igp-av .av{animation:none;box-shadow:0 0 0 3px var(--papel),0 0 0 6px #9E1B1E}}
@@ -669,10 +672,10 @@ async function iniciar() {
     if (!propio && (e.estado === 'rechazado' || (!e.estado && n < -30))) return '';
     let t, sub, bt = '';
     if (e.estado === 'revision') { t = propio ? `Aprobaste el examen de ${g}` : `Dio examen de ${g}`; sub = propio ? 'Tu certificado está en revisión por los moderadores.' : 'Resultado en revisión por los moderadores'; }
-    else if (e.estado === 'rechazado' && propio) { t = `Examen de ${g}`; sub = 'No se pudo validar tu certificado. Envía una foto clara y completa.'; bt = '<button type="button" class="rj" data-ex-resultado>Enviar otra vez</button><button type="button" data-ex-editar>Cambiar</button>'; }
+    else if (e.estado === 'rechazado' && propio) { t = `Examen de ${g}`; sub = 'No se pudo validar tu certificado. Envía una foto clara y completa.'; bt = '<button type="button" class="ex-pri" data-ex-resultado>Enviar otra vez</button><button type="button" data-ex-editar>Cambiar</button>'; }
     else if (n > 0) { t = `${propio ? 'Darás' : 'Dará'} examen de ${g}`; sub = `${f} · ${n === 1 ? 'mañana' : 'faltan ' + n + ' días'}${propio ? '' : ' · ¡Ánimo!'}`; if (propio) bt = '<button type="button" data-ex-editar>Cambiar</button>'; }
-    else if (n === 0) { t = `¡Hoy ${propio ? 'das' : 'da'} examen de ${g}!`; sub = propio ? 'Mucha suerte. Cuando sepas el resultado, cuéntanos.' : '¡Mucha suerte!'; if (propio) bt = '<button type="button" class="rj" data-ex-resultado>Ya tengo el resultado</button>'; }
-    else { t = `${propio ? 'Diste' : 'Dio'} examen de ${g}`; sub = `${f} · ${propio ? '¿Cómo te fue?' : 'esperando el resultado'}`; if (propio) bt = '<button type="button" class="rj" data-ex-resultado>Contar el resultado</button><button type="button" data-ex-editar>Cambió la fecha</button>'; }
+    else if (n === 0) { t = `¡Hoy ${propio ? 'das' : 'da'} examen de ${g}!`; sub = propio ? 'Mucha suerte. Cuando sepas el resultado, cuéntanos.' : '¡Mucha suerte!'; if (propio) bt = '<button type="button" class="ex-pri" data-ex-resultado>Ya tengo el resultado</button>'; }
+    else { t = `${propio ? 'Diste' : 'Dio'} examen de ${g}`; sub = `${f} · ${propio ? '¿Cómo te fue?' : 'esperando el resultado'}`; if (propio) bt = '<button type="button" class="ex-pri" data-ex-resultado>Contar el resultado</button><button type="button" data-ex-editar>Cambió la fecha</button>'; }
     return `<div class="ex-card"><span class="ex-k" aria-hidden="true">試</span><div class="ex-tx"><b>${t}</b><small>${sub}</small>${bt ? `<div class="ex-bt">${bt}</div>` : ''}</div></div>`;
   }
   /* Envía el certificado a los moderadores (sirve para un examen recién dado o uno de hace meses/años). */
