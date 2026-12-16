@@ -221,15 +221,17 @@ if (window.KENDO_VIEJO) {
       <div>${d.tipo === 'perfil' || d.tipo === 'grado'
         ? (d.docFoto ? `<a href="#" data-verdoc="${h(id)}"><img src="${d.docFoto}" alt="${d.tipo === 'grado' ? 'Certificado' : 'Documento de identidad'}" style="width:150px;height:110px;object-fit:cover;border-radius:6px"></a><p class="meta">Toca para ampliar</p>` : '<span class="sinfoto">身分</span><p class="meta">Foto borrada</p>')
         : `<span class="sinfoto" aria-hidden="true">${d.tipo === 'fed' ? '連盟' : '道場'}</span>`}</div>
-      <div><h3>${d.tipo === 'grado' ? 'Examen de grado: ' : d.tipo === 'perfil' ? 'Reclamar perfil: ' : d.tipo === 'fed' ? 'Rol de federación: ' : d.tipo === 'nuevodojo' ? 'Registrar dojo nuevo: ' : 'Rol de sensei: '}${h(d.objetivoNombre || d.objetivo)}</h3>
+      <div><h3>${d.tipo === 'grado' ? (d.alta ? 'Validar grado de cuenta nueva: ' : 'Examen de grado: ') : d.tipo === 'perfil' ? 'Reclamar perfil: ' : d.tipo === 'fed' ? 'Rol de federación: ' : d.tipo === 'nuevodojo' ? 'Registrar dojo nuevo: ' : 'Rol de sensei: '}${h(d.objetivoNombre || d.objetivo)}</h3>
         <p class="meta">Cuenta que lo pide: ${h(d.cuentaNombre || '')}${fecha(d.creado) ? ' · ' + fecha(d.creado) : ''}</p>
-        ${d.tipo === 'grado' ? `<p style="margin-top:8px"><b>${h(d.nombreCompleto)}</b> dice que aprobó: <b>${h(d.gradoAntes || '?')} → ${h(d.objetivo)}</b></p>
-        <p class="nota" style="margin-top:6px">Comprueba en la foto que el certificado es de esta persona (nombre), del grado ${h(d.objetivo)} y con fecha cercana al examen. Al aprobar, su perfil pasa a ${h(d.objetivo)}.</p>
+        ${d.tipo === 'grado' ? `${d.alta ? `<p style="margin-top:8px"><b>${h(d.nombreCompleto)}</b> creó su cuenta con el grado <b>${h(d.objetivo)}</b>${d.fecha ? ' (desde ' + h(d.fecha.slice(0, 7)) + ')' : ''}.</p>
+        <p class="nota" style="margin-top:6px">Comprueba en la foto que el certificado es de esta persona (nombre) y del grado ${h(d.objetivo)}. Al aprobar, aparece en Kendokas. Si el grado no coincide, corrígelo en «Roles y grados» (eso también lo valida). Si rechazas, se le pide otra foto.</p>`
+        : `<p style="margin-top:8px"><b>${h(d.nombreCompleto)}</b> dice que aprobó: <b>${h(d.gradoAntes || '?')} → ${h(d.objetivo)}</b></p>
+        <p class="nota" style="margin-top:6px">Comprueba en la foto que el certificado es de esta persona (nombre), del grado ${h(d.objetivo)} y con fecha cercana al examen. Al aprobar, su perfil pasa a ${h(d.objetivo)}.</p>`}
         ${d.correo ? `<p class="meta">✉️ <a href="mailto:${h(d.correo)}" style="color:#9E1B1E">${h(d.correo)}</a></p>` : ''}` : `<p style="margin-top:8px"><b>${h(d.nombreCompleto)}</b></p>
         <p class="meta">📱 <a href="tel:${h(d.celular)}" style="color:#9E1B1E">${h(d.celular)}</a> · <a href="${wa}" target="_blank" rel="noopener" style="color:#9E1B1E">WhatsApp</a> · ✉️ <a href="mailto:${h(d.correo)}" style="color:#9E1B1E">${h(d.correo)}</a></p>`}
         ${d.mensaje ? `<p class="desc">${h(d.mensaje)}</p>` : ''}
         ${d.tipo === 'nuevodojo' ? `<p class="nota" style="margin-top:8px">${[...DATOS.pendiente, ...DATOS.aprobado].some(x => x.id === d.objetivo) ? '✓ El dojo ya está creado. Al aprobar, esta persona queda como su sensei.' : 'Primero crea el dojo en «Crear dojo» con este mismo nombre y país; luego vuelve aquí y aprueba.'}</p>` : ''}
-        <div class="acc"><button type="button" class="btn rojo" data-solok="${h(id)}">${d.tipo === 'grado' ? 'Certificado válido: subirle a ' + h(d.objetivo) : d.tipo === 'perfil' ? 'Aprobar y darle el perfil' : d.tipo === 'fed' ? 'Aprobar: darle el rol de la federación' : d.tipo === 'nuevodojo' ? 'Ya lo creé: hacerlo sensei del dojo' : 'Aprobar: hacerlo sensei del dojo'}</button>
+        <div class="acc"><button type="button" class="btn rojo" data-solok="${h(id)}">${d.tipo === 'grado' ? (d.alta ? 'Certificado válido: validar ' + h(d.objetivo) : 'Certificado válido: subirle a ' + h(d.objetivo)) : d.tipo === 'perfil' ? 'Aprobar y darle el perfil' : d.tipo === 'fed' ? 'Aprobar: darle el rol de la federación' : d.tipo === 'nuevodojo' ? 'Ya lo creé: hacerlo sensei del dojo' : 'Aprobar: hacerlo sensei del dojo'}</button>
           <button type="button" class="btn" data-solno="${h(id)}">Rechazar</button>
           ${d.docFoto ? `<button type="button" class="btn" data-solborrafoto="${h(id)}">Borrar foto ${d.tipo === 'grado' ? 'del certificado' : 'del documento'}</button>` : ''}</div>
         <p class="meta" style="margin-top:6px">Al aprobar o rechazar, la foto ${d.tipo === 'grado' ? 'del certificado' : 'del documento'} se borra automáticamente.</p>
@@ -249,7 +251,7 @@ if (window.KENDO_VIEJO) {
       <label>Logo del dojo</label><div id="cLogo"></div>
       <label>Sedes, fotos y horarios</label><div id="cSedes"><p class="nota">Cargando…</p></div>
       <label for="cIg">Instagram del dojo (opcional)</label><input id="cIg" maxlength="120" value="${d && d.ig ? '@' + h(d.ig) : ''}" placeholder="@tudojo o el enlace de su perfil" autocapitalize="off">
-      <label for="cDesc">Descripción</label><textarea id="cDesc" maxlength="600" style="width:100%;min-height:100px;border:1px solid #BDBBB1;border-radius:6px;padding:10px;font:inherit">${h(d ? d.desc : '')}</textarea>
+      <label for="cDesc">Descripción</label><textarea id="cDesc" maxlength="3000" data-cnt style="width:100%;min-height:100px;border:1px solid #BDBBB1;border-radius:6px;padding:10px;font:inherit">${h(d ? d.desc : '')}</textarea><small class="cnt-desc" style="display:block;text-align:right;color:#6b6a65;font-size:.78rem;margin-top:2px">${d ? String(d.desc || '').length : 0} / 3000</small>
       ${d ? `<label style="display:flex;gap:10px;align-items:center;font-weight:400;margin-top:14px"><input type="checkbox" id="cMod" style="width:20px;height:20px;min-height:0"${d.creadoPorMod ? ' checked' : ''}> Mostrar en la ficha «Creado por los moderadores»</label>` : ''}
       <button type="button" class="btn rojo" id="cOk">${d ? 'Guardar cambios' : 'Crear dojo'}</button>${d ? '<button type="button" class="btn claro" id="cNo">Cancelar</button>' : ''}<p class="err" id="cErr"></p></div>`;
   }
@@ -314,17 +316,19 @@ if (window.KENDO_VIEJO) {
     const sin = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const sensei = uid => DATOS.aprobado.filter(x => (x.d.admins || []).includes(uid));
     const q = sin(RQ.trim());
-    const l = [...(CUENTAS || []), ...DATOS.perfiles].filter(c => q.length >= 2 ? sin(c.d.nombre).includes(q) : (c.d.rolFed || sensei(c.id).length)).slice(0, 40);
+    const l = [...(CUENTAS || []), ...DATOS.perfiles].filter(c => q.length >= 2 ? sin(c.d.nombre).includes(q) : (c.d.rolFed || c.d.verif || sensei(c.id).length)).slice(0, 40);
     const fedOp = sel => FEDS.map(([zona, ls]) => `<optgroup label="${h(zona)}">${ls.map(([c, p, n]) => `<option value="${h(c)}" ${c === sel ? 'selected' : ''}>${h(p)} · ${h(n)}</option>`).join('')}</optgroup>`).join('');
     box.innerHTML = !CUENTAS || !CUENTAS.length ? '<p class="nota">Cargando cuentas…</p>' : l.length ? l.map(({ id, d }) => { const sd = sensei(id);
       return `<article class="dj" style="grid-template-columns:1fr"><div>
-        <h3>${h(nombreBonito(d.nombre))}${d.reclamado === false ? ' <span class="meta" style="font-weight:400">(perfil sin reclamar)</span>' : ''}</h3><p class="meta">${bandera(d.pais)}${h(pais(d.pais))} · ${h(d.grado || '')}${d.dojo ? ' · ' + h(d.dojo) : ''}</p>
+        <h3>${h(nombreBonito(d.nombre))}${d.reclamado === false ? ' <span class="meta" style="font-weight:400">(perfil sin reclamar)</span>' : ''}${d.verif ? ' <span class="meta" style="font-weight:400">(grado por validar)</span>' : ''}</h3><p class="meta">${bandera(d.pais)}${h(pais(d.pais))} · ${h(d.grado || '')}${d.dojo ? ' · ' + h(d.dojo) : ''}</p>
         ${senseiHtml(id)}
         <p style="margin-top:10px"><b>Federación:</b> ${d.rolFed ? `${h(fedNom(d.rolFed))} <button type="button" class="btn" style="min-height:30px;padding:0 10px;font-size:.8rem" data-quitafed="${h(id)}">Quitar</button>` : '<span class="meta">sin rol</span>'}</p>
+        ${d.verif ? `<div class="dup" style="margin:10px 0">Grado <b>${h(d.grado || '')}</b> por validar${d.verif === 'rechazado' ? ' (certificado rechazado)' : ''}: no sale en Kendokas.
+          <div class="acc" style="margin-top:8px"><button type="button" class="btn rojo" data-validagrado="${h(id)}">Validar grado: que salga en Kendokas</button></div></div>` : ''}
         <p style="margin-top:10px"><b>Grado:</b> ${h(d.grado || '—')}${d.examen && d.examen.grado ? ` <span class="meta">(examen de ${h(d.examen.grado)} el ${h(d.examen.fecha || '')})</span>` : ''}</p>
         <div class="acc"><select id="rg_${h(id)}" style="${SEL};width:auto;max-width:100%">${GRADOS.map(g => `<option ${g === d.grado ? 'selected' : ''}>${h(g)}</option>`).join('')}</select><button type="button" class="btn" data-cambgrado="${h(id)}">Corregir grado</button></div>
         <div class="acc"><select id="rf_${h(id)}" style="${SEL};width:auto;max-width:100%">${fedOp(d.rolFed || d.pais)}</select><button type="button" class="btn" data-dafed="${h(id)}">${d.rolFed ? 'Cambiar federación' : 'Dar rol de federación'}</button></div>
-      </div></article>`; }).join('') : `<p class="vacio">${q.length >= 2 ? 'No hay cuentas con ese nombre.' : 'Nadie tiene roles todavía. Busca una cuenta por su nombre.'}</p>`;
+      </div></article>`; }).join('') : `<p class="vacio">${q.length >= 2 ? 'No hay cuentas con ese nombre.' : 'Nadie tiene roles ni grados por validar. Busca una cuenta por su nombre.'}</p>`;
   }
 
   function pinta() {
@@ -479,7 +483,9 @@ if (window.KENDO_VIEJO) {
     if (d.tipo === 'grado') {
       const u = await getDoc(doc(db, 'usuarios', d.uid));
       if (!u.exists()) throw new Error('Esa cuenta ya no existe.');
-      if (aprobar) b.update(doc(db, 'usuarios', d.uid), { grado: d.objetivo, gradoDesde: String(d.fecha || '').slice(0, 7), examen: deleteField() });
+      /* Al validar cualquier certificado, la cuenta queda verificada (verif) y aparece en Kendokas */
+      if (aprobar) b.update(doc(db, 'usuarios', d.uid), { grado: d.objetivo, ...(d.fecha ? { gradoDesde: String(d.fecha).slice(0, 7) } : {}), ...(d.alta ? {} : { examen: deleteField() }), verif: deleteField() });
+      else if (d.alta) { if (u.data().verif) b.update(doc(db, 'usuarios', d.uid), { verif: 'rechazado' }); }
       else b.update(doc(db, 'usuarios', d.uid), { examen: { grado: d.objetivo, fecha: d.fecha || '', estado: 'rechazado' } });
     }
     if (aprobar && d.tipo === 'perfil') {
@@ -494,6 +500,11 @@ if (window.KENDO_VIEJO) {
     await b.commit();
   }
 
+  /* Contador de caracteres de la descripción del dojo */
+  main.addEventListener('input', ev => {
+    const t = ev.target; if (!t.matches('textarea[data-cnt]')) return;
+    const c = t.nextElementSibling; if (c && c.classList.contains('cnt-desc')) c.textContent = t.value.length + ' / ' + t.maxLength;
+  });
   /* Poner o cambiar la foto de un perfil sin dueño */
   main.addEventListener('change', async e => {
     const inp = e.target.closest('[data-fotoperfil]'); if (!inp || !inp.files[0]) return;
@@ -505,7 +516,7 @@ if (window.KENDO_VIEJO) {
     const v = e.target.closest('[data-verdoc]');
     if (v) { e.preventDefault(); const s = DATOS.solicitudes.find(x => x.id === v.dataset.verdoc);
       const w = window.open('', '_blank'); if (w && s) w.document.write(`<title>Documento</title><body style="margin:0;background:#111"><img src="${s.d.docFoto}" style="max-width:100%;display:block;margin:auto">`); return; }
-    const b = e.target.closest('[data-ok],[data-no],[data-editar],[data-ocultar],[data-sinadmin],[data-solok],[data-solno],[data-solborrafoto],[data-borraperfil],[data-editaperfil],[data-fusion],[data-quitafoto],[data-hazsensei],[data-quitasensei],[data-dafed],[data-quitafed],[data-cambgrado]'); if (!b) return;
+    const b = e.target.closest('[data-ok],[data-no],[data-editar],[data-ocultar],[data-sinadmin],[data-solok],[data-solno],[data-solborrafoto],[data-borraperfil],[data-editaperfil],[data-fusion],[data-quitafoto],[data-hazsensei],[data-quitasensei],[data-dafed],[data-quitafed],[data-cambgrado],[data-validagrado]'); if (!b) return;
     const k = b.dataset; b.disabled = true;
     try {
       if (k.ok) { const o = DATOS.pendiente.find(x => x.id === k.ok), c = { estado: 'aprobado', revisadoPor: UID, revisado: serverTimestamp() };
@@ -516,7 +527,7 @@ if (window.KENDO_VIEJO) {
       else if (k.sinadmin) { if (confirm('¿Quitar los permisos a todos los administradores de este dojo?')) { await updateDoc(doc(db, 'dojos', k.sinadmin), { admins: [] }); aviso('Administradores quitados'); } else b.disabled = false; }
       else if (k.no) { if (confirm('¿Seguro? El dojo se borrará.')) { await borraDojo(k.no); aviso('Dojo eliminado'); } else b.disabled = false; }
       else if (k.editar) { const e = [...DATOS.pendiente, ...DATOS.aprobado].find(x => x.id === k.editar); if (e) { VOLVER = TAB; EDIT = e; TAB = 'editar'; pinta(); scrollTo(0, 0); } }
-      else if (k.solok) { const sg = DATOS.solicitudes.find(x => x.id === k.solok); if (confirm(sg && sg.d.tipo === 'grado' ? '¿El certificado es válido? Su grado pasará a ' + sg.d.objetivo + '.' : '¿Ya verificaste la identidad de esta persona? Se le dará el control.')) { await resolverSolicitud(k.solok, true); aviso('Solicitud aprobada'); } else b.disabled = false; }
+      else if (k.solok) { const sg = DATOS.solicitudes.find(x => x.id === k.solok); if (confirm(sg && sg.d.tipo === 'grado' ? (sg.d.alta ? '¿El certificado es válido? Su grado ' + sg.d.objetivo + ' quedará validado y aparecerá en Kendokas.' : '¿El certificado es válido? Su grado pasará a ' + sg.d.objetivo + '.') : '¿Ya verificaste la identidad de esta persona? Se le dará el control.')) { await resolverSolicitud(k.solok, true); aviso('Solicitud aprobada'); } else b.disabled = false; }
       else if (k.solno) { if (confirm('¿Rechazar esta solicitud?')) { await resolverSolicitud(k.solno, false); aviso('Solicitud rechazada'); } else b.disabled = false; }
       else if (k.solborrafoto) { await updateDoc(doc(db, 'solicitudes', k.solborrafoto), { docFoto: deleteField() }); aviso('Foto del documento borrada'); }
       else if (k.fusion) { const [pid, cid] = k.fusion.split('|');
@@ -530,8 +541,9 @@ if (window.KENDO_VIEJO) {
       else if (k.quitafed) { if (confirm('¿Quitarle el rol de federación?')) { await updateDoc(doc(db, 'usuarios', k.quitafed), { rolFed: deleteField() }); const cu = (CUENTAS || []).find(x => x.id === k.quitafed); if (cu) delete cu.d.rolFed; aviso('Rol de federación quitado'); pintaRoles(); } else b.disabled = false; }
       else if (k.cambgrado) { const g = $('#rg_' + k.cambgrado).value, cu = (CUENTAS || []).find(x => x.id === k.cambgrado);
         if (cu && cu.d.grado === g) { b.disabled = false; return aviso('Ya tiene ese grado'); }
-        if (confirm('¿Cambiar su grado a ' + g + '? Hazlo solo si comprobaste su certificado.')) { await updateDoc(doc(db, 'usuarios', k.cambgrado), { grado: g }); if (cu) cu.d.grado = g; aviso('Grado actualizado a ' + g); pintaRoles(); } else b.disabled = false; }
+        if (confirm('¿Cambiar su grado a ' + g + '? Hazlo solo si comprobaste su certificado.')) { await updateDoc(doc(db, 'usuarios', k.cambgrado), { grado: g, verif: deleteField() }); if (cu) cu.d.grado = g; aviso('Grado actualizado a ' + g); pintaRoles(); } else b.disabled = false; }
       else if (k.editaperfil) { PEDIT = k.editaperfil; pinta(); const c = $('#uCaja'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); $('#uNom') && $('#uNom').focus({ preventScroll: true }); }
+      else if (k.validagrado) { await updateDoc(doc(db, 'usuarios', k.validagrado), { verif: deleteField() }); const cu = (CUENTAS || []).find(x => x.id === k.validagrado); if (cu) delete cu.d.verif; aviso('Grado validado: ya sale en Kendokas'); pintaRoles(); }
       else if (k.quitafoto) { await updateDoc(doc(db, 'usuarios', k.quitafoto), { foto: deleteField() }); aviso('Foto quitada'); }
       else if (k.borraperfil) { if (confirm('¿Eliminar este perfil sin reclamar?')) { await deleteDoc(doc(db, 'usuarios', k.borraperfil)); aviso('Perfil eliminado'); } else b.disabled = false; }
     } catch (err) { b.disabled = false; aviso('No se pudo: ' + (err.code || err.message)); }
