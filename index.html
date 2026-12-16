@@ -877,7 +877,7 @@ nav button[aria-selected=true] svg{stroke:var(--sumi)}
 #p1 .tp-i strong,.tp-i strong{color:var(--sumi);font-weight:700;font-size:1.25rem}
 .sello-t{width:56px;height:56px;border-radius:6px;background:var(--hover);color:var(--sumi);font-size:1.05rem;animation:none}
 .ta,.tb,.tc,.tk,#p1 .ta,#p1 .tb,#p1 .tc,#p1 .tk{--tier:var(--fondo);--tx:var(--sumi);--ring:var(--linea)}
-.gh,#p1 .gh,#p1 .ta .gh,#p1 .tb .gh,#p1 .tc .gh,#p1 .tk .gh{background:var(--fondo);color:var(--sumi);border:0;border-bottom:1px solid var(--linea);border-radius:0;box-shadow:none;padding:12px 2px 8px}
+.gh,#p1 .gh,#p1 .ta .gh,#p1 .tb .gh,#p1 .tc .gh,#p1 .tk .gh{background:var(--fondo);color:var(--sumi);border:0;border-bottom:1px solid var(--linea);border-radius:0;box-shadow:none;padding:12px 2px 8px;position:static;top:auto;z-index:auto}
 .gt{display:flex;align-items:baseline;gap:10px}
 .gt b{font-size:1.15rem;font-weight:700}
 .gt span{font-size:.82rem;color:var(--suave);opacity:1}
@@ -1332,7 +1332,15 @@ const DB={
 const $=s=>document.querySelector(s);
 let LANG='es';
 const LOC=()=>({es:'es-PE',en:'en-US',pt:'pt-BR',ja:'ja-JP',fr:'fr-FR'}[LANG]);
-const ini=n=>n.split(' ').map(w=>w[0]).slice(0,2).join('');
+/* Nombre corto: solo primer nombre y primer apellido ("Nayeli Mirella Lopez Rojas" -> "Nayeli Lopez").
+   Las partículas (de, del, la...) van pegadas al apellido: "Juan de la Cruz Pérez" -> "Juan de la Cruz". */
+const NC_PART=new Set(['de','del','la','las','los','y','da','das','do','dos','di','van','von','mc','san','santa']);
+function nc(n){n=String(n||'').trim().replace(/\s+/g,' ');if(!n)return n;const w=n.split(' '),t=[];let pre=[];
+  for(const x of w){if(NC_PART.has(x.toLowerCase())&&t.length){pre.push(x);continue}t.push(pre.length?pre.concat(x).join(' '):x);pre=[]}
+  if(pre.length&&t.length)t[t.length-1]+=' '+pre.join(' ');
+  if(t.length<=2)return t.join(' ');if(t.length===3)return t[0]+' '+t[1];return t[0]+' '+t[t.length-2]}
+window.nc=nc;
+const ini=n=>nc(n).split(' ').filter(w=>!NC_PART.has(w.toLowerCase())).map(w=>w[0]).slice(0,2).join('');
 const col=n=>COLORES[[...n].reduce((a,c)=>a+c.charCodeAt(0),0)%COLORES.length];
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 /* Fotos de perfil por nombre (las llena firebase-app.js). Sin foto, se ven las iniciales. */
@@ -1378,10 +1386,10 @@ async function pintaFeed(){if(typeof pnPinta==='function')try{pnPinta()}catch(e)
     if(md.length)media=`<div class="igw" data-pm="${p.id}"><div class="igm">${md.map(m=>`<div class="igs">${m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img src="${m.u}" alt="" draggable="false">`}</div>`).join('')}</div>${md.length>1?`<span class="cnt">1/${md.length}</span>`:''}<span class="stamp" aria-hidden="true">礼</span></div>`;
     else if(p.foto)media=`<div class="igw tile ph" data-pm="${p.id}"><span class="kz2" aria-hidden="true">道</span><span class="lab">${esc(p.foto)}</span><span class="stamp" aria-hidden="true">礼</span></div>`;
     else media=`<div class="igw igtx${(p.texto||'').length<90?' corto':''}" data-pm="${p.id}"><p>${esc(p.texto)}</p><span class="stamp" aria-hidden="true">礼</span></div>`;
-    const cap=(md.length||p.foto)&&p.texto?`<p class="cap"><b>${esc(p.autor)}</b> ${esc(p.texto)}</p>`:'';
+    const cap=(md.length||p.foto)&&p.texto?`<p class="cap"><b>${esc(nc(p.autor))}</b> ${esc(p.texto)}</p>`:'';
     const cnt=n?`<div class="igc"><span class="rs">${top.map(r=>`<i>${r.kj}</i>`).join('')}</span><b>${n} ${n===1?'reacción':'reacciones'}</b></div>`:`<div class="igc"><span class="meta">Sé el primero en reaccionar</span></div>`;
     return `<article class="ig">
-      <div class="igh"><span class="ring">${av(p.autor)}</span><div class="igi"><div class="nombre">${esc(p.autor)}${(()=>{const j=JUGADORES.find(x=>x.nombre===p.autor),g=j&&j.grado;return g&&tipo(g)!=='sho'?`<span class="gr ${tipo(g)}">${esc(g)}</span>`:''})()}</div><div class="meta">${PAISES[p.pais]||''}</div></div></div>
+      <div class="igh"><span class="ring">${av(p.autor)}</span><div class="igi"><div class="nombre">${esc(nc(p.autor))}${(()=>{const j=JUGADORES.find(x=>x.nombre===p.autor),g=j&&j.grado;return g&&tipo(g)!=='sho'?`<span class="gr ${tipo(g)}">${esc(g)}</span>`:''})()}</div><div class="meta">${PAISES[p.pais]||''}</div></div></div>
       ${media}
       <div class="iga">
         <div class="rw"><button type="button" class="ib rb ${mi?'on':''}" data-rb="${p.id}" aria-haspopup="true" aria-pressed="${!!mi}" aria-label="${mi?mi.n:'Respeto'}">${mi?mi.kj:'礼'}</button>${mi?`<span class="rl">${mi.n}</span>`:''}
@@ -1459,7 +1467,7 @@ $('#publicar').onclick=async()=>{
   await DB.publicar(t,adjP.map(({t,u})=>({t,u})));adjP=[];pintaPrevP();$('#txt').value='';pintaFeed();aviso('Publicación realizada');pnCierra();
 };
 /* Cuadro de publicar compacto: se abre al tocarlo y se cierra al publicar o cancelar */
-function pnPinta(){const n=(typeof YO!=='undefined'&&YO.nombre)||'';$('#pnAv').innerHTML=n?av(n):'';$('#pnQuien b').textContent=n;
+function pnPinta(){const n=(typeof YO!=='undefined'&&YO.nombre)||'';$('#pnAv').innerHTML=n?av(n):'';$('#pnQuien b').textContent=nc(n);
   $('#pnAbre').textContent=innerWidth<480||!n?'¿Qué entrenaste hoy?':'¿Qué entrenaste hoy, '+n.split(' ')[0]+'?'}
 function pnAbre(foco){pnPinta();$('#pNuevo').classList.add('abierto');if(foco!==false)setTimeout(()=>$('#txt').focus({preventScroll:true}),30)}
 function pnCierra(){$('#pNuevo').classList.remove('abierto')}
@@ -1490,7 +1498,7 @@ function filas(l,mundial){
     const n=parseInt(g),ty=tipo(g),t=ty==='dan'?(n>=6?'ta':n>=3?'tb':'tc'):'tk';
     const sep=ty!==prev?`<div class="sep">${ty==='dan'?'Grados dan':ty==='kyu'?'Grados kyu':'Shoshinsha'}<small>${ty==='dan'?'Nivel avanzado':ty==='kyu'?'En formación':'Sin grado · por tiempo practicando'}</small></div>`:'';prev=ty;
     return sep+`<div class="grupo rv ${t}" data-g="${g}"><div class="gh"><div class="gt"><b>${g}</b><span>${m.length} ${m.length===1?'kendoka':'kendokas'}</span></div><div class="gk">${kanjiGrado(g)}</div></div>
-    <div class="miembros lista">${m.map((j,k)=>`<div class="item ${j.id==='yo'?'yo':''}${rolK(j).c}" style="--j:${k};${rolK(j).s}">${av(j.nombre)}<div class="info"><b>${esc(j.nombre)}${j.id==='yo'?'<i class="tu"> (Tú)</i>':''}</b>${rolK(j).t}<span class="tg">${tiempoGrado(j)}</span><span class="meta">${j.edad} años${mundial?' · '+PAISES[j.pais]:''}</span></div><span class="kj" aria-hidden="true">${kanjiGrado(j.grado)}</span></div>`).join('')}</div></div>`}).join('');
+    <div class="miembros lista">${m.map((j,k)=>`<div class="item ${j.id==='yo'?'yo':''}${rolK(j).c}" data-jid="${esc(String(j.id))}" style="--j:${k};${rolK(j).s}">${av(j.nombre)}<div class="info"><b>${esc(nc(j.nombre))}${j.id==='yo'?'<i class="tu"> (Tú)</i>':''}</b>${rolK(j).t}<span class="tg">${tiempoGrado(j)}</span><span class="meta">${j.edad} años${mundial?' · '+PAISES[j.pais]:''}</span></div><span class="kj" aria-hidden="true">${kanjiGrado(j.grado)}</span></div>`).join('')}</div></div>`}).join('');
 }
 function hero(){
   const b=base(),mundo=modo==='mundo',pa=$('#pais').value,yo=b.find(j=>j.id==='yo');
@@ -1525,17 +1533,17 @@ const CATS=['General','Técnica','Torneos','Equipamiento','Dojo'];
 let TEMAS=[];
 let catF='Todos',abierto=null,adj=[];
 const mediaHtml=ms=>ms&&ms.length?`<div class="galeria g${Math.min(ms.length,3)}">${ms.map(m=>m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:m.t==='foto'?`<img src="${m.u}" alt="Foto adjunta">`:`<div class="foto"><span>${esc(m.n)}</span></div>`).join('')}</div>`:'';
-const comHtml=c=>`<div class="com">${av(c.autor)}<div class="cb"><div class="cn"><b>${esc(c.autor)}</b><span class="meta">${PAISES[c.pais]} · ${c.tiempo}</span></div><p>${esc(c.texto)}</p></div></div>`;
+const comHtml=c=>`<div class="com">${av(c.autor)}<div class="cb"><div class="cn"><b>${esc(nc(c.autor))}</b><span class="meta">${PAISES[c.pais]} · ${c.tiempo}</span></div><p>${esc(c.texto)}</p></div></div>`;
 function pintaTemas(){
   const q=$('#fbuscar').value.trim().toLowerCase();
   const l=TEMAS.filter(t=>(catF==='Todos'||t.cat===catF)&&(!q||(t.titulo+' '+t.texto+' '+t.autor).toLowerCase().includes(q)));
-  $('#ftemas').innerHTML=l.length?l.map(t=>`<article class="tema" data-t="${t.id}" tabindex="0" role="button" aria-label="Abrir tema: ${esc(t.titulo)}"><span class="cat">${t.cat}</span><div class="tt">${esc(t.titulo)}</div><p class="tsn">${esc(t.texto)}</p><div class="tpie"><span><b>${esc(t.autor)}</b> · ${PAISES[t.pais]} · ${t.tiempo}</span><span>${t.coms.length} ${t.coms.length===1?'comentario':'comentarios'}${t.media.length?' · '+t.media.length+(t.media.length===1?' archivo':' archivos'):''}</span></div></article>`).join(''):(TEMAS.length?'<div class="card">No se encontraron temas.</div>':'<div class="card"><b>Aún no hay temas en el foro.</b><br>Sé el primero en abrir uno.</div>');
+  $('#ftemas').innerHTML=l.length?l.map(t=>`<article class="tema" data-t="${t.id}" tabindex="0" role="button" aria-label="Abrir tema: ${esc(t.titulo)}"><span class="cat">${t.cat}</span><div class="tt">${esc(t.titulo)}</div><p class="tsn">${esc(t.texto)}</p><div class="tpie"><span><b>${esc(nc(t.autor))}</b> · ${PAISES[t.pais]} · ${t.tiempo}</span><span>${t.coms.length} ${t.coms.length===1?'comentario':'comentarios'}${t.media.length?' · '+t.media.length+(t.media.length===1?' archivo':' archivos'):''}</span></div></article>`).join(''):(TEMAS.length?'<div class="card">No se encontraron temas.</div>':'<div class="card"><b>Aún no hay temas en el foro.</b><br>Sé el primero en abrir uno.</div>');
 }
 function pintaDetalle(){
   const t=TEMAS.find(x=>x.id==abierto);if(!t){cerrarTema();return}
   $('#fdetalle').innerHTML=`<button class="btn claro full volver" id="fvolver">Volver a los temas</button>
   <article class="card"><span class="cat">${t.cat}</span><h3 class="tt">${esc(t.titulo)}</h3>
-    <div class="fila" style="margin-top:10px">${av(t.autor)}<div><div class="nombre">${esc(t.autor)}</div><div class="meta">${PAISES[t.pais]} · ${t.tiempo}</div></div></div>
+    <div class="fila" style="margin-top:10px">${av(t.autor)}<div><div class="nombre">${esc(nc(t.autor))}</div><div class="meta">${PAISES[t.pais]} · ${t.tiempo}</div></div></div>
     <p class="ttx">${esc(t.texto)}</p>${mediaHtml(t.media)}</article>
   <h4 class="ch">${t.coms.length} ${t.coms.length===1?'comentario':'comentarios'}</h4>
   <div id="fcoms">${t.coms.map(comHtml).join('')}</div>
@@ -1608,7 +1616,7 @@ function pintaMercado(){
     return `<article class="art ${a.est.toLowerCase()}"><div class="aph">${a.fotos.length?`<img src="${a.fotos[0]}" alt="${esc(a.titulo)}">`:`<span class="kk" aria-hidden="true">${MKJ[a.cat]}</span>`}<span class="tag t">${a.tipo}</span><span class="tag e">${a.est}</span></div>
     <div class="ab"><span class="cat">${a.cat}</span><div class="tt">${esc(a.titulo)}</div><div class="ap">${precioTxt(a)}</div>
     <div class="meta">${a.estado}${a.talla?' · '+esc(a.talla):''} · ${esc(a.ciudad)}, ${PAISES[a.pais]}</div>
-    <div class="avd">${av(a.autor)}<div><div class="nombre">${esc(a.autor)}</div><div class="meta">${grDe(a.autor)||'Miembro'}</div></div></div>${window.KB&&window.KB.extraArt?window.KB.extraArt(a):''}
+    <div class="avd">${av(a.autor)}<div><div class="nombre">${esc(nc(a.autor))}</div><div class="meta">${grDe(a.autor)||'Miembro'}</div></div></div>${window.KB&&window.KB.extraArt?window.KB.extraArt(a):''}
     ${mio?`<button class="btn claro sm" data-est="${a.id}">Cambiar estado</button>${window.KB?`<button class="btn claro sm" data-borra-art="${a.id}">Eliminar</button>`:''}`:`<a class="btn rojo sm ${vend?'off':''}" href="${wa}" target="_blank" rel="noopener">${vend?'Ya no está disponible':'Escribir por WhatsApp'}</a>`}</div></article>`}).join(''):(ART.length?'<div class="card">No hay artículos con esos filtros.</div>':'<div class="card"><b>Aún no hay artículos en el mercado.</b><br>Publica tu primer artículo para vender o intercambiar.</div>');
 }
 $('#mlista').onclick=e=>{
@@ -1660,9 +1668,9 @@ function pintaVisor(){
   const p=VISOR!=null&&fid(VISOR);if(!p){cierraVisor();return}
   const md=p.media||[],foco=document.activeElement&&document.activeElement.matches('[data-vp-d]');
   const sc=$('#mPostC .vp-tira')?$('#mPostC .vp-tira').scrollLeft:0;
-  $('#mPostC').innerHTML=`<div class="vp-top"><span class="ring">${av(p.autor)}</span><div><b>${esc(p.autor)}</b><div class="meta">${PAISES[p.pais]||''}${p.tiempo?' · '+p.tiempo:''}</div></div><button type="button" class="vp-x" data-vp-x aria-label="Cerrar">×</button></div>
+  $('#mPostC').innerHTML=`<div class="vp-top"><span class="ring">${av(p.autor)}</span><div><b>${esc(nc(p.autor))}</b><div class="meta">${PAISES[p.pais]||''}${p.tiempo?' · '+p.tiempo:''}</div></div><button type="button" class="vp-x" data-vp-x aria-label="Cerrar">×</button></div>
   <div class="vp-in">${md.length?`<div class="vp-media"><div class="vp-tira">${md.map(m=>m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img src="${m.u}" alt="">`).join('')}</div>${md.length>1?`<span class="vp-n">1/${md.length}</span>`:''}</div>`:`<div class="vp-txt">${esc(p.foto||p.texto||'')}</div>`}
-  <div class="vp-body">${md.length&&p.texto?`<p><b>${esc(p.autor)}</b> ${esc(p.texto)}</p>`:''}
+  <div class="vp-body">${md.length&&p.texto?`<p><b>${esc(nc(p.autor))}</b> ${esc(p.texto)}</p>`:''}
     <div class="vp-reac">${REAC.map(r=>`<button type="button" class="vp-r ${p.mia===r.k?'on':''}" data-vp-r="${r.k}" aria-pressed="${p.mia===r.k}" title="${r.n}"><i>${r.kj}</i><span>${(p.r&&p.r[r.k])||0}</span></button>`).join('')}</div>
     <div class="vp-coms">${(p.c||[]).length?p.c.map(cLine).join(''):'<p class="meta">Aún no hay comentarios.</p>'}</div>
     <div class="cnew"><input data-vp-d value="${esc(p.draft||'')}" placeholder="Agrega un comentario…" aria-label="Agrega un comentario" maxlength="500" autocomplete="off"><button type="button" class="pbtn" data-vp-send>Publicar</button></div></div></div>`;
@@ -1679,7 +1687,7 @@ $('#mPost').addEventListener('click',e=>{
 $('#mPost').addEventListener('input',e=>{if(e.target.matches('[data-vp-d]')){const p=fid(VISOR);if(p)p.draft=e.target.value}});
 $('#mPost').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-vp-d]')){e.preventDefault();const p=fid(VISOR);if(p){p.draft=e.target.value;window.enviaCom(VISOR)}}});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&VISOR!=null)cierraVisor()});
-const cLine=c=>`<p class="cl"><b>${esc(c.autor)}</b> ${esc(c.texto)}</p>`;
+const cLine=c=>`<p class="cl"><b>${esc(nc(c.autor))}</b> ${esc(c.texto)}</p>`;
 function cmHtml(p){const c=p.c||[],ab=abC.has(p.id),n=c.length;
   const lnk=n?`<button type="button" class="vc" data-cm="${p.id}" aria-expanded="${ab}">${ab?'Ocultar comentarios':(n===1?'Ver el comentario':'Ver los '+n+' comentarios')}</button>`:'';
   return lnk+(ab?`<div class="cls">${c.map(cLine).join('')}</div>`:'')+`<div class="igtm">${p.tiempo}</div><div class="cnew"><input data-d="${p.id}" value="${esc(p.draft||'')}" placeholder="Agrega un comentario…" aria-label="Agrega un comentario…" maxlength="500" autocomplete="off"><button type="button" class="pbtn" data-send="${p.id}" ${(p.draft||'').trim()?'':'disabled'}>Publicar</button></div>`}
@@ -1941,7 +1949,7 @@ function abreDojo(d){
   const ph=d.fotos.length?`<div class="igw"><div class="igm">${d.fotos.map(u=>`<div class="igs"><img src="${u}" alt=""></div>`).join('')}</div>${d.fotos.length>1?`<span class="cnt">1/${d.fotos.length}</span>`:''}</div>`
     :d.logo?''
     :`<div class="igw tile ph"><span class="kz2" aria-hidden="true">道場</span><span class="lab">${esc(d.nombre)}</span></div>`;
-  $('#dFicha').innerHTML=`${ph}${d.logo?`<div class="dj-cab"><img class="dj-mini" src="${d.logo}" alt="Logo de ${esc(d.nombre)}"><h3>${esc(d.nombre)}</h3></div>`:`<h3>${esc(d.nombre)}</h3>`}<p class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}${d.pendiente?' · En revisión por los moderadores':''}</p>${window.htmlSedes?window.htmlSedes(d):(d.direccion?`<p class="meta dj-dir">📍 ${esc(d.direccion)} · <a href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Cómo llegar</a></p>`:'')}<p class="ddesc">${esc(d.desc)}</p><p class="meta">${d.creadoPorMod?'Creado por los moderadores':`Registrado por ${esc(d.autor)}${gr?' · '+gr:''}`}</p>${window.KB&&window.KB.torneosDojo?window.KB.torneosDojo(d):''}${window.accionesDojo?window.accionesDojo(d):''}`;
+  $('#dFicha').innerHTML=`${ph}${d.logo?`<div class="dj-cab"><img class="dj-mini" src="${d.logo}" alt="Logo de ${esc(d.nombre)}"><h3>${esc(d.nombre)}</h3></div>`:`<h3>${esc(d.nombre)}</h3>`}<p class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}${d.pendiente?' · En revisión por los moderadores':''}</p>${window.htmlSedes?window.htmlSedes(d):(d.direccion?`<p class="meta dj-dir">📍 ${esc(d.direccion)} · <a href="https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lon}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Cómo llegar</a></p>`:'')}<p class="ddesc">${esc(d.desc)}</p><p class="meta">${d.creadoPorMod?'Creado por los moderadores':`Registrado por ${esc(nc(d.autor))}${gr?' · '+gr:''}`}</p>${window.KB&&window.KB.torneosDojo?window.KB.torneosDojo(d):''}${window.accionesDojo?window.accionesDojo(d):''}`;
   G.mapa={lat:d.lat,lon:d.lon};cierraMapa();
   $('#mDojo').hidden=false;if(G.pais){dibuja(performance.now());marcasMapa()}else fly(d.lon,d.lat,1.5);
 }
@@ -2265,7 +2273,7 @@ const app=document.querySelector('.app'),gearSvg=$('#ajustes svg').outerHTML;
 /* Pie de la barra lateral: publicar, mi cuenta y ajustes */
 const pie=document.createElement('div');pie.className='sbpie';
 pie.innerHTML=`<button type="button" class="btn rojo sbpub" id="sbPub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nueva publicación</button>
-<div class="sbyo"><button type="button" class="sbme" id="sbMe" aria-label="Mi perfil">${av(YO.nombre)}<span><b>${esc(YO.nombre)}</b><small>${esc(YO.grado)} · ${esc(YO.dojo)}</small></span></button><button type="button" class="gear" id="sbAj" aria-label="Ajustes">${gearSvg}</button></div>`;
+<div class="sbyo"><button type="button" class="sbme" id="sbMe" aria-label="Mi perfil">${av(YO.nombre)}<span><b>${esc(nc(YO.nombre))}</b><small>${esc(YO.grado)} · ${esc(YO.dojo)}</small></span></button><button type="button" class="gear" id="sbAj" aria-label="Ajustes">${gearSvg}</button></div>`;
 app.insertBefore(pie,document.querySelector('nav').nextSibling);
 $('#sbPub').onclick=()=>{ir(2);setTimeout(()=>{$('#p0').scrollTo({top:0});$('#txt').focus({preventScroll:true})},60)};
 $('#sbMe').onclick=()=>ir(4);
@@ -2282,7 +2290,7 @@ function pintaRail(){
   const kds=JUGADORES.filter(j=>j.pais===y.pais&&j!==y).sort((a,b)=>gv(b.grado)-gv(a.grado)||porTiempo(a,b)).slice(0,3);
   rail.innerHTML=`
   <section class="rc"><h3>Temas activos</h3>${temas.length?'':'<p class="meta">Aún no hay temas.</p>'}${temas.map(t=>`<button type="button" class="rli" data-tema="${t.id}"><span class="cat">${t.cat}</span><b>${esc(t.titulo)}</b><span class="meta">${coms(t.coms.length)}</span></button>`).join('')}<button type="button" class="rmas" data-go="1">Ver el foro</button></section>
-  <section class="rc"><h3>Kendokas de tu país</h3>${kds.length?'':'<p class="meta">Aún no hay otros kendokas de tu país.</p>'}${kds.map(j=>`<button type="button" class="rli rkd" data-kd="${j.id}">${av(j.nombre)}<span><b>${esc(j.nombre)}</b><span class="meta">${PAISES[j.pais]}</span></span><span class="gr ${tipo(j.grado)}">${j.grado}</span></button>`).join('')}<button type="button" class="rmas" data-go="3">Ver todos</button></section>
+  <section class="rc"><h3>Kendokas de tu país</h3>${kds.length?'':'<p class="meta">Aún no hay otros kendokas de tu país.</p>'}${kds.map(j=>`<button type="button" class="rli rkd" data-kd="${j.id}">${av(j.nombre)}<span><b>${esc(nc(j.nombre))}</b><span class="meta">${PAISES[j.pais]}</span></span><span class="gr ${tipo(j.grado)}">${j.grado}</span></button>`).join('')}<button type="button" class="rmas" data-go="3">Ver todos</button></section>
   <section class="rc"><h3>Dojos registrados</h3>${djs.length?'':'<p class="meta">Aún no hay dojos registrados.</p>'}${djs.map(d=>`<button type="button" class="rli rdj" data-dojo="${d.id}"><span class="rk" aria-hidden="true">${d.logo?`<img src="${d.logo}" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:inherit;background:#fff">`:'道'}</span><span><b>${esc(d.nombre)}</b><span class="meta">${bandera(d.pais)}${esc(lugarDojo(d))}</span></span></button>`).join('')}<button type="button" class="rmas" data-go="5">Ver el mapa</button></section>
   <p class="rkb">Atajos: <kbd>1</kbd>–<kbd>7</kbd> cambian de sección</p>`;
 }
@@ -2385,7 +2393,7 @@ pintaPerfil=async function(){
   ${propio?'':`<button type="button" class="igp-volver" data-pf="yo">‹ Volver a mi perfil</button>`}
   <section class="igp${rolK(y).c}" style="${rolK(y).s}">
     <div class="igp-av">${propio?`<button type="button" class="ring igp-avb" data-pf-acc="editar" title="Cambiar foto de perfil" aria-label="Cambiar foto de perfil">${av(y.nombre)}<span class="igp-cam" aria-hidden="true">📷</span></button>`:`<span class="ring">${av(y.nombre)}</span>`}</div>
-    <div class="igp-nm"><h2>${esc(y.nombre)}</h2><span class="gr ${tipo(y.grado)}">${y.grado}</span></div>
+    <div class="igp-nm"><h2>${esc(nc(y.nombre))}</h2><span class="gr ${tipo(y.grado)}">${y.grado}</span></div>
     <div class="igp-acc${!propio&&y.reclamado===false?' solo':''}">${propio
       ?`<button type="button" class="btn claro" data-pf-acc="editar">Editar perfil</button><button type="button" class="btn claro" data-pf-acc="compartir">Compartir</button>${window.KB&&window.KB.accPropio?window.KB.accPropio(y):''}`
       :y.reclamado===false?(window.accionesPerfil?window.accionesPerfil(y):'')
@@ -2415,7 +2423,7 @@ $('#p3').addEventListener('click',e=>{
     else if(k==='seguir'&&SC)SC.alternar(y);
     else if(k==='editar'||k==='mensaje')aviso('Esta función estará disponible al conectar la cuenta');
     else if(k==='compartir'){const u=location.href.split('#')[0]+'#perfil='+y.id;
-      if(navigator.share)navigator.share({title:y.nombre,url:u}).catch(()=>{});
+      if(navigator.share)navigator.share({title:nc(y.nombre),url:u}).catch(()=>{});
       else if(navigator.clipboard)navigator.clipboard.writeText(u).then(()=>aviso('Enlace del perfil copiado'),()=>{});}
     else if(k==='seguir'){SIGO.has(y.id)?SIGO.delete(y.id):SIGO.add(y.id);aviso(SIGO.has(y.id)?'Ahora sigues a este kendoka':'Dejaste de seguir a este kendoka');pintaPerfil()}
     return}
@@ -2426,7 +2434,7 @@ $('#p3').addEventListener('click',e=>{
 /* Volver al propio perfil al pulsar "Mi perfil" */
 document.querySelectorAll('nav [data-i="4"],#sbMe').forEach(b=>b.addEventListener('click',()=>{if(PERFIL!=='yo'){PERFIL='yo';PTAB='posts';pintaPerfil()}}));
 /* Abrir el perfil de otros kendokas desde la lista y el panel lateral */
-$('#rk').addEventListener('click',e=>{const it=e.target.closest('.item');if(!it)return;const n=it.querySelector('.info b').firstChild.textContent;const j=JUGADORES.find(x=>x.nombre===n)||JUGADORES.find(x=>ORI_N(x)===n);if(j)verPerfil(j.id)});
+$('#rk').addEventListener('click',e=>{const it=e.target.closest('.item');if(!it)return;const n=it.querySelector('.info b').firstChild.textContent;const j=JUGADORES.find(x=>String(x.id)===it.dataset.jid)||JUGADORES.find(x=>x.nombre===n)||JUGADORES.find(x=>nc(ORI_N(x))===n);if(j)verPerfil(j.id)});
 const ORI_N=x=>x.nombre;
 document.addEventListener('click',e=>{const r=e.target.closest('#rail .rkd[data-kd]');if(r){e.stopPropagation();verPerfil(r.dataset.kd)}},true);
 pintaPerfil();
