@@ -328,10 +328,30 @@ function registraVista(x, extra) {
   return C.F.setDoc(refVista(x.id, yo()), Object.assign({ uid: yo(), nombre: yoN.slice(0, 80), dueno: x.uid, en: C.F.serverTimestamp(), expiraEn: C.F.Timestamp.fromMillis(Date.now() + DIA + 36e5) }, extra), { merge: true });
 }
 /* La respuesta (y la reacción) también llega como mensaje privado al autor, como en Instagram */
-function alChat(x, texto, tipo) {
+/* Miniatura pequeña (≈ 90×160, unos pocos KB) para que en el chat se vea a qué historia respondiste */
+function miniatura(x) {
+  return new Promise(ok => {
+    const dibuja = (src, w, hh) => {
+      try {
+        const W = 90, H = 160, c = document.createElement('canvas'); c.width = W; c.height = H;
+        const g = c.getContext('2d'), k = Math.max(W / w, H / hh);
+        g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+        g.drawImage(src, (W - w * k) / 2, (H - hh * k) / 2, w * k, hh * k);
+        const u = c.toDataURL('image/jpeg', 0.6); ok(u.length < 20000 ? u : '');
+      } catch (e) { ok(''); }   /* p. ej. video de otro dominio sin permiso: sin miniatura */
+    };
+    if (x.foto) { const im = new Image(); im.onload = () => dibuja(im, im.naturalWidth, im.naturalHeight); im.onerror = () => ok(''); im.src = x.foto; return; }
+    const vd = x.video && $q('#hsCont video');
+    if (vd && vd.videoWidth) return dibuja(vd, vd.videoWidth, vd.videoHeight);
+    ok('');
+  });
+}
+async function alChat(x, texto, tipo) {
   const S = window.KB && window.KB.social;
-  if (!S || !S.enviarA) return Promise.resolve();
-  return S.enviarA(x.uid, texto, { id: x.id, tipo, ty: x.video ? 'video' : x.foto ? 'foto' : 'texto' }).catch(e => console.warn('historia → chat', e));
+  if (!S || !S.enviarA) return;
+  const mini = await miniatura(x);
+  return S.enviarA(x.uid, texto, { id: x.id, tipo, ty: x.video ? 'video' : x.foto ? 'foto' : 'texto', mini, txt: (x.texto || '').slice(0, 60), fondo: x.fondo || '' })
+    .catch(e => console.warn('historia → chat', e));
 }
 async function reaccionar(x, r) {
   const antes = MIS_V.get(x.id) || {};
@@ -522,6 +542,9 @@ export function iniciarHistorias(ctx) {
   HIST.clear(); MIS_V.clear(); limpiado = false;
   window.KB = window.KB || {};
   window.KB.eventosHistorias = eventos;
+  /* Para el chat: cómo es una historia que sigue publicada (si ya venció, null) */
+  window.KB.datosHistoria = hid => { const x = HIST.get(hid); return x ? { foto: x.foto, video: !!x.video, texto: x.texto, color: FONDOS[x.fondo] || FONDOS.tinta } : null; };
+  window.KB.colorFondo = f => FONDOS[f] || FONDOS.tinta;
   window.KB.abreHistoria = hid => { const x = HIST.get(hid); if (!x || !abre(x.uid, hid)) { C.aviso('Esa historia ya no está disponible'); return; } if (x.uid === yo()) abreHoja(x); };
   window.KB.historiaDe = uid => grupos().some(g => g.uid === uid);
   window.KB.verHistoria = uid => abre(uid);
