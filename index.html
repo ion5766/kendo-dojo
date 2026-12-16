@@ -1271,7 +1271,7 @@ img,video,canvas,iframe{max-width:100%}
       <label for="dNom">Nombre del dojo</label>
       <input id="dNom" maxlength="60">
       <label for="dDesc">Descripción</label>
-      <textarea id="dDesc" maxlength="600" placeholder="Cuéntenos sobre el dojo: horarios, sensei, nivel…"></textarea>
+      <textarea id="dDesc" maxlength="3000" data-cnt placeholder="Cuéntenos sobre el dojo: horarios, sensei, nivel…"></textarea><small class="cnt-desc" style="display:block;text-align:right;color:#6b6a65;font-size:.78rem;margin-top:2px">0 / 3000</small>
       <label for="dIg">Instagram del dojo (opcional)</label>
       <input id="dIg" maxlength="120" placeholder="@tudojo o el enlace de su perfil" autocomplete="off" autocapitalize="off">
       <label for="dCiu">Ciudad y país</label>
@@ -1360,7 +1360,7 @@ const kanjiGrado=g=>{if(tipo(g)==='sho')return '初心';const n=parseInt(g);retu
 const DB={
   async feed(){return POSTS},
   async publicar(texto,media){const p={id:Date.now(),autor:YO.nombre,pais:YO.pais,tiempo:'Ahora',texto,foto:null,media:media||[],c:[],r:{rei:0,ki:0,kokoro:0,on:0,homare:0},mia:null};POSTS=[p,...POSTS];return p},
-  async jugadores(){return [...JUGADORES].sort((x,y)=>gv(y.grado)-gv(x.grado)||porTiempo(x,y)||y.edad-x.edad)},
+  async jugadores(){return JUGADORES.filter(j=>!j.verif).sort((x,y)=>gv(y.grado)-gv(x.grado)||porTiempo(x,y)||y.edad-x.edad)},
   async yo(){return YO}
 };
 
@@ -1540,7 +1540,8 @@ function hero(){
   const b=base(),mundo=modo==='mundo',pa=$('#pais').value,yo=b.find(j=>j.id==='yo');
   $('#fPais').hidden=mundo;
   $('#hero').innerHTML=`<span class="kz" aria-hidden="true">剣</span><h2>Kendokas</h2><p class="sub">${mundo?'Toda la comunidad':'Comunidad de '+PAISES[pa]}</p>`;
-  $('#tuPos').hidden=!yo;
+  $('#tuPos').hidden=!yo&&!YO.verif;
+  if(!yo&&YO.verif)$('#tuPos').innerHTML=`<div class="sello-t">${kanjiGrado(YO.grado)}</div><div class="tp-i"><span>Tu grado</span><strong>${esc(YO.grado)} · por validar</strong><span>Aparecerás en Kendokas cuando un moderador valide tu certificado.</span></div>`;
   if(yo){const m=b.filter(x=>x.grado===yo.grado).length-1;
     $('#tuPos').innerHTML=`<div class="sello-t">${kanjiGrado(yo.grado)}</div><div class="tp-i"><span>Tu grado</span><strong>${yo.grado}</strong>${tiempoGrado(yo)?`<span class="tg">${tiempoGrado(yo)}</span>`:''}<span>${m>0?'Lo comparte con '+m+(m===1?' kendoka':' kendokas'):'Eres el único con este grado'}</span></div>`}
 }
@@ -2011,7 +2012,7 @@ const pintaUbi=()=>{$('#dUbi').textContent=G.pin?'Marcado: '+G.pin[1].toFixed(2)
 const pintaPrevD=()=>{$('#dPrev').innerHTML=adjD.map((u,i)=>`<div class="pv"><img src="${u}" alt=""><button type="button" data-q="${i}" aria-label="Quitar foto">×</button></div>`).join('')};
 function abreReg(){pintaUbi();$('#mDReg').hidden=false;setTimeout(()=>$('#dNom').focus(),60)}
 function cierraReg(limpia){$('#mDReg').hidden=true;
-  if(limpia){adjD.forEach(u=>URL.revokeObjectURL(u));adjD=[];G.pin=null;['dNom','dDesc','dCiu','dIg'].forEach(i=>{const e=$('#'+i);if(e)e.value=''});pintaPrevD();pintaUbi()}}
+  if(limpia){adjD.forEach(u=>URL.revokeObjectURL(u));adjD=[];G.pin=null;['dNom','dDesc','dCiu','dIg'].forEach(i=>{const e=$('#'+i);if(e)e.value=''});{const c=document.querySelector('#dDesc+.cnt-desc');if(c)c.textContent='0 / 3000'}pintaPrevD();pintaUbi()}}
 $('#dReg').onclick=abreReg;
 $('#dCancel').onclick=()=>cierraReg(true);
 $('#mDReg').onclick=e=>{if(e.target.id==='mDReg')cierraReg(false)};
@@ -2413,6 +2414,8 @@ const vacio=(k,t)=>`<div class="igp-vacio"><span aria-hidden="true">${k}</span><
 const plural=(n,a,b)=>`<b>${n}</b> <span>${n===1?a:b}</span>`;
 window.verPerfil=function(id){if(!persona(id))return;PERFIL=id;PTAB='posts';pintaPerfil();ir(4);$('#p3').scrollTo({top:0})};
 pintaPerfil=async function(){
+  /* Invitado: su «perfil» invita a crear una cuenta */
+  if(PERFIL==='yo'&&window.KB&&window.KB.invitado&&window.KB.invitado()){$('#p3 .col').innerHTML=window.KB.perfilInvitado();return}
   const y=PERFIL==='yo'?await DB.yo():persona(PERFIL),propio=y.id==='yo';
   const posts=POSTS.filter(p=>p.autor===y.nombre),temas=TEMAS.filter(t=>t.autor===y.nombre),arts=ART.filter(a=>a.autor===y.nombre);
   const dojo=(y.dojoId&&DOJOS.find(d=>d.id===y.dojoId))||(y.dojo?DOJOS.find(d=>y.dojo===d.nombre||y.dojo.includes(d.nombre)||d.nombre.includes(y.dojo)):DOJOS.find(d=>d.autor===y.nombre));
