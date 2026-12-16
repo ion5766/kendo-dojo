@@ -11,7 +11,7 @@
 import { firebaseConfig } from './firebase-config.js';
 import { iniciarTiendas } from './tiendas.js';
 import { iniciarCompeticiones } from './competiciones.js';
-import { FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, comprimeImagen, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, bandera, crearEditorFoto } from './datos-kendo.js';
+import { COLORES_PAIS, colorPrincipal, FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, comprimeImagen, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, bandera, crearEditorFoto } from './datos-kendo.js';
 window.KENDO_OK = true; // la app cargó: el aviso de «no terminó de cargar» no hace falta
 window.htmlSedes = htmlSedes;
 activaVisor();
@@ -66,6 +66,28 @@ css.textContent = `
 .fb-cuenta{margin-top:16px;padding-top:14px;border-top:1px solid var(--linea)}
 .igp-acc{flex-wrap:wrap}
 .nf-btn{position:relative}
+.rol-l{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px!important}
+.rol-b{display:inline-flex;align-items:center;border:1px solid var(--sumi);border-radius:4px;padding:2px 9px;font-size:.78rem;font-weight:700;color:var(--sumi)}
+.rol-b.sen{background:var(--sumi);color:#fff}
+.rol-b.fed{background:var(--fp);border-color:var(--fp);color:#fff}
+.rol-b .flag{margin-right:6px}
+.rol-t{display:inline-block;margin-left:6px;border-radius:3px;padding:0 6px;font-size:.66rem;font-weight:700;letter-spacing:.3px;vertical-align:2px;text-transform:uppercase}
+.rol-t.sen{background:var(--sumi);color:#fff}
+.rol-t.fed{background:var(--fp);color:#fff}
+/* Perfil de sensei: aro oscuro con filo dorado */
+.igp.r-sen .igp-av .av{box-shadow:0 0 0 3px var(--papel),0 0 0 6px var(--sumi),0 0 0 8px #B49A6B}
+/* Perfil de federación: franja y aro con los colores de su bandera */
+.igp.r-fed{position:relative;padding-top:22px}
+.igp.r-fed::before{content:"";position:absolute;left:0;right:0;top:0;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--f1) 0 33.33%,var(--f2) 33.33% 66.66%,var(--f3) 66.66%);box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+.igp.r-fed .igp-av .av{box-shadow:0 0 0 3px var(--papel),0 0 0 7px var(--fp),0 0 0 9px var(--papel),0 0 0 10px rgba(0,0,0,.12)}
+.igp.r-fed .igp-nm h2{color:var(--fp)}
+/* Tarjetas en Kendokas (más discreto) */
+.lista .item.r-sen{box-shadow:inset 3px 0 0 var(--sumi)}
+.item .info .rol-t{margin:1px 0 2px;vertical-align:0}
+.lista .item.r-fed{position:relative;overflow:hidden}
+.lista .item.r-fed::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(180deg,var(--f1) 0 33.33%,var(--f2) 33.33% 66.66%,var(--f3) 66.66%)}
+.lista .item.r-fed .av{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--fp)!important}
+.lista .item.r-sen .av{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--sumi)!important}
 .nf-num{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#9E1B1E;color:#fff;font:700 .7rem/20px "Noto Sans",system-ui,sans-serif;text-align:center}
 .nf-lista{max-height:60vh;overflow:auto;margin:10px 0}
 .nf-it{display:flex;gap:10px;align-items:flex-start;width:100%;border:0;border-bottom:1px solid var(--linea);background:none;text-align:left;padding:10px 4px;cursor:pointer}
@@ -159,6 +181,7 @@ async function iniciar() {
     };
   }
 
+  const KAMAES = ['Chūdan no kamae', 'Jōdan no kamae', 'Nitō-ryū (dos shinai)', 'Gedan no kamae', 'Hassō no kamae', 'Waki-gamae'];
   /* ---------- formulario de perfil (crear o editar) ---------- */
   function pantallaPerfil(d, editar) {
     d = d || {};
@@ -198,6 +221,7 @@ async function iniciar() {
         <select id="pfDesde" aria-label="Año en que empezaste">${op([['', 'Año…'], ...ANIOS.map(a => [a, a])], dsA || '')}</select>
       </div>
       <p class="fb-nota" id="pfDesdeN">Si no te acuerdas, elige una fecha aproximada.</p>
+      <label for="pfKamae">Kamae o estilo (opcional)</label><select id="pfKamae">${op([['', 'Prefiero no decirlo'], ...KAMAES.map(k => [k, k])], d.kamae || '')}</select>
       <label for="pfEdad">Edad</label><input id="pfEdad" type="number" inputmode="numeric" min="5" max="110" required value="${h(d.edad || '')}">
       <button type="button" class="btn rojo" id="pfOk">${editar ? 'Guardar cambios' : 'Entrar a la comunidad'}</button>
       ${editar ? '<button type="button" class="btn claro" id="pfNo">Cancelar</button>' : '<button type="button" class="fb-lnk" id="pfSalir">Usar otra cuenta</button>'}
@@ -233,7 +257,7 @@ async function iniciar() {
       const campos = {
         nombre, pais: e$('#pfPais').value, grado: e$('#pfGrado').value, ...selDojo.leer(),
         gradoDesde: !sho && e$('#pfGDa').value && e$('#pfGDm').value ? e$('#pfGDa').value + '-' + e$('#pfGDm').value : '', desde: e$('#pfDesde').value ? e$('#pfDesde').value + (e$('#pfDesdeM').value ? '-' + e$('#pfDesdeM').value : '') : '',
-        edad,
+        edad, kamae: e$('#pfKamae').value,
         gradoPorTipo: sho ? '' : e$('#pfPor').value,
         gradoPor: sho || e$('#pfPor').value !== 'federacion' ? '' : (e$('#pfFedSel').value === '__otra' ? e$('#pfFed').value.trim() : e$('#pfFedSel').value)
       };
@@ -280,7 +304,7 @@ async function iniciar() {
       id: 'yo', uid: UID, nombre: nombreBonito(d.nombre) || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '',
       grado: d.grado || '6º kyu', gradoDesde: d.gradoDesde || '', desde: d.desde || '',
       edad: Number(d.edad) || 0, pts: Number(d.pts) || 0, combates: Number(d.combates) || 0, logros: d.logros || [],
-      gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', foto: d.foto || ''
+      gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', foto: d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || ''
     });
     USERS[UID] = YO;
     if (YO.foto) FOTO_AV[YO.nombre] = YO.foto; else delete FOTO_AV[YO.nombre];
@@ -335,9 +359,24 @@ async function iniciar() {
   };
   addEventListener('keydown', ev => { if (ev.key === 'Escape') nfModal.hidden = true; });
 
-  let VISTO = null, EVENTOS = [], nfListo = false;
+  /* Notificaciones vistas: se guardan en Firebase (privado/{uid}) para que no vuelvan a contarse
+     al recargar ni en otro dispositivo. Sin avisos emergentes: solo el número rojo de la campanita. */
+  let VISTO = null, EVENTOS = [], cargandoVisto = false;
   const nKey = () => 'kd_notif_' + UID;
-  const guardaVisto = () => { try { localStorage.setItem(nKey(), JSON.stringify([...VISTO])); } catch (e) {} };
+  const guardaVisto = (nube) => {
+    const l = [...VISTO].slice(-800);
+    try { localStorage.setItem(nKey(), JSON.stringify(l)); } catch (e) {}
+    if (nube && UID) setDoc(doc(db, 'privado', UID), { nfVistos: l }, { merge: true }).catch(e => console.warn('notif', e));
+  };
+  async function cargaVisto() {
+    if (cargandoVisto) return; cargandoVisto = true;
+    let l = null;
+    try { const d = await getDoc(doc(db, 'privado', UID)); if (d.exists() && Array.isArray(d.data().nfVistos)) l = d.data().nfVistos; } catch (e) {}
+    if (!l) { try { const r = localStorage.getItem(nKey()); if (r) l = JSON.parse(r); } catch (e) {} }
+    if (l) { VISTO = new Set(l); guardaVisto(false); }
+    else { VISTO = new Set(eventos().map(e => e.id)); guardaVisto(true); }  /* primera vez: lo antiguo no cuenta */
+    cargandoVisto = false; actualizaNotif();
+  }
   function eventos() {
     const ev = [];
     RAW_POSTS.forEach(({ id, d }) => {
@@ -359,19 +398,10 @@ async function iniciar() {
   };
   function actualizaNotif() {
     if (!UID) return;
-    const ev = eventos();
-    if (VISTO === null) {
-      try { const r = localStorage.getItem(nKey()); VISTO = r ? new Set(JSON.parse(r)) : null; } catch (e) { VISTO = null; }
-      if (VISTO === null) { VISTO = new Set(ev.map(e => e.id)); guardaVisto(); }  /* primera vez: no avisar de lo antiguo */
-    }
-    const antes = new Set(EVENTOS.map(e => e.id));
-    const llegados = nfListo ? ev.filter(e => !antes.has(e.id) && !VISTO.has(e.id)) : [];
-    EVENTOS = ev; nfListo = true;
-    const ids = new Set(ev.map(e => e.id)); VISTO.forEach(x => { if (!ids.has(x)) VISTO.delete(x); }); guardaVisto();
-    const n = ev.filter(e => !VISTO.has(e.id)).length;
+    if (VISTO === null) { cargaVisto(); return; }
+    EVENTOS = eventos();
+    const n = EVENTOS.filter(e => !VISTO.has(e.id)).length;
     nfBotones.forEach(b => { const s = b.querySelector('.nf-num'); s.hidden = !n; s.textContent = n > 99 ? '99+' : n; b.setAttribute('aria-label', n ? `Notificaciones: ${n} nuevas` : 'Notificaciones'); });
-    if (llegados.length === 1) aviso(llegados[0].tipo === 'torneo' ? (llegados[0].id.startsWith('ts:') ? 'Te añadieron al staff de un torneo' : 'Te invitaron a un torneo') : nombreDe(llegados[0]) + (llegados[0].tipo === 'com' ? ' comentó tu publicación' : ' reaccionó a tu publicación'));
-    else if (llegados.length > 1) aviso('Tienes ' + llegados.length + ' notificaciones nuevas');
     if (!nfModal.hidden) pintaNotif();
   }
   function pintaNotif() {
@@ -382,7 +412,8 @@ async function iniciar() {
   window.actualizaNotif = actualizaNotif;
   function abreNotif() {
     pintaNotif(); nfModal.hidden = false;
-    EVENTOS.forEach(e => VISTO.add(e.id)); guardaVisto();
+    if (VISTO === null) VISTO = new Set();
+    const antes = VISTO.size; EVENTOS.forEach(e => VISTO.add(e.id)); if (VISTO.size !== antes) guardaVisto(true);
     nfBotones.forEach(b => { b.querySelector('.nf-num').hidden = true; b.setAttribute('aria-label', 'Notificaciones'); });
   }
 
@@ -400,6 +431,8 @@ async function iniciar() {
     DOJOS.splice(0, DOJOS.length, ...l);
     if (SEL_DOJO) SEL_DOJO.refresca();
     if (typeof pintaDojos === 'function') pintaDojos();
+    if (typeof pintaPerfil === 'function') pintaPerfil();  /* los distintivos de sensei dependen de los dojos */
+    textoReg();
   }
   function escuchaDojos() {
     parar.push(onSnapshot(query(collection(db, 'dojos'), where('estado', '==', 'aprobado')), snap => {
@@ -432,6 +465,32 @@ async function iniciar() {
     const lf = document.querySelector('label[for="dFotos"]'); if (lf) lf.hidden = true;
     if (e$('#dPrev')) e$('#dPrev').hidden = true;
   }
+  /* Solo los sensei (o los moderadores, desde el panel) registran dojos. Los demás piden que lo registren. */
+  function esSensei() { try { return !!UID && dojosSensei(UID).length > 0; } catch (e) { return false; } }
+  function textoReg() { const b = e$('#dReg'); if (b) b.textContent = esSensei() ? 'Registrar un dojo' : '¿Tu dojo no aparece? Pide que lo registren'; }
+  e$('#dReg').addEventListener('click', ev => {
+    if (esSensei()) return;
+    ev.stopImmediatePropagation(); ev.preventDefault();
+    const pend = MIS_SOL.filter(x => x.tipo === 'nuevodojo' && x.estado === 'pendiente');
+    capaAbre(`
+      <p><b>Registrar un dojo</b></p>
+      <p class="fb-nota">Solo los sensei y los moderadores pueden registrar dojos. Si eres el sensei de un dojo que no aparece, pide aquí que lo registren: un moderador comprobará tus datos, creará el dojo y te dará el rol de sensei. Si tu dojo ya está en la lista, pide el rol de sensei con el botón de abajo o desde la ficha del dojo.</p>
+      ${pend.length ? `<p class="fb-nota"><b>En revisión:</b> ${pend.map(x => h(x.objetivoNombre)).join(', ')}</p>` : ''}
+      <label for="ndNom">Nombre del dojo</label><input id="ndNom" maxlength="60">
+      <div class="fb-dos"><div><label for="ndPais">País</label><select id="ndPais">${paisesOrden().map(([k, n]) => `<option value="${k}" ${k === YO.pais ? 'selected' : ''}>${h(n)}</option>`).join('')}</select></div>
+        <div><label for="ndCiu">Ciudad</label><input id="ndCiu" maxlength="60"></div></div>
+      <button type="button" class="btn rojo" id="ndOk">Pedir que registren mi dojo</button><button type="button" class="btn claro" id="ndRol">Mi dojo ya está en la lista: pedir rol de sensei</button><button type="button" class="btn claro" id="ndNo">Cancelar</button>
+      <p class="fb-err" id="ndErr" role="alert"></p>`);
+    e$('#ndRol').onclick = () => formPedirRol();
+    e$('#ndNo').onclick = capaCierra;
+    e$('#ndOk').onclick = () => {
+      const nombre = e$('#ndNom').value.trim().replace(/\s+/g, ' '), pais = e$('#ndPais').value, ciudad = e$('#ndCiu').value.trim();
+      if (nombre.length < 2 || !ciudad) { e$('#ndErr').textContent = 'Escribe el nombre del dojo y la ciudad.'; return; }
+      const id = pais + '_' + claveDojo(nombre);
+      if (DOJOS.some(d => d.id === id)) { e$('#ndErr').textContent = 'Ese dojo ya está registrado: búscalo en la lista y pide el rol de sensei desde su ficha.'; return; }
+      formSolicitud('nuevodojo', id, nombre + ' (' + ciudad + ', ' + (PAISES[pais] || pais) + ')');
+    };
+  }, true);
   e$('#dReg').addEventListener('click', () => {
     const sel = e$('#dPais'); if (!sel) return;
     sel.innerHTML = '<option value="">Elige el país…</option>' + paisesOrden().map(([k, n]) => `<option value="${k}">${h(n)}</option>`).join('');
@@ -464,7 +523,8 @@ async function iniciar() {
       await setDoc(doc(db, 'dojos', id), {
         ...(logo ? { logo } : {}),
         nombre, clave, pais, ubic: ciudad, direccion: sedes[0].direccion, sedes, desc: desc.slice(0, 600), lon: sedes[0].lon, lat: sedes[0].lat, fotos,
-        uid: UID, autor: YO.nombre, estado: 'pendiente', creado: serverTimestamp()
+        uid: UID, autor: YO.nombre, estado: 'pendiente', creado: serverTimestamp(),
+        senseiDe: (dojosSensei(UID)[0] || {}).id || ''   /* solo un sensei puede registrar dojos: se indica de qué dojo es sensei */
       });
       try { await guardaFotosDojo(F, db, id, r.fotos); } catch (e) { aviso('El dojo se guardó, pero no se pudieron subir algunas fotos'); }
       cierraReg(true); e$('#dSedes').innerHTML = ''; e$('#dLogo').innerHTML = '';
@@ -504,10 +564,10 @@ async function iniciar() {
   window.accionesDojo = d => {
     if (!UID) return '';
     setTimeout(() => llenaFotos(d.id), 0);
-    if ((d.admins || []).includes(UID) || d.uid === UID) return `<p class="meta" style="margin-top:10px">${d.uid === UID ? (d.creadoPorMod ? 'Creaste este dojo desde el panel de moderadores.' : 'Registraste este dojo.') : 'Eres administrador de este dojo.'}</p><button type="button" class="btn claro" data-dj-editar="${h(d.id)}" style="margin-top:8px">Editar dojo</button>`;
+    if ((d.admins || []).includes(UID) || d.uid === UID) return `<p class="meta" style="margin-top:10px">${d.uid === UID ? (d.creadoPorMod ? 'Creaste este dojo desde el panel de moderadores.' : 'Registraste este dojo.') : 'Eres sensei de este dojo: puedes editarlo y organizar torneos a su nombre.'}</p><button type="button" class="btn claro" data-dj-editar="${h(d.id)}" style="margin-top:8px">Editar dojo</button>`;
     if (d.pendiente) return '';
     if (solPendiente('dojo', d.id)) return '<p class="meta" style="margin-top:10px">Tu solicitud para administrar este dojo está en revisión.</p>';
-    return `<button type="button" class="btn claro" data-dj-reclamar="${h(d.id)}" style="margin-top:10px">¿Eres el sensei o responsable? Solicita administrarlo</button>`;
+    return `<button type="button" class="btn claro" data-dj-reclamar="${h(d.id)}" style="margin-top:10px">¿Eres el sensei? Solicita el rol de sensei</button>`;
   };
   window.accionesPerfil = y => {
     if (!UID || y.reclamado !== false) return '';
@@ -515,11 +575,67 @@ async function iniciar() {
     return `<button type="button" class="btn rojo" data-pf-reclamar="${h(y.id)}">Es mi perfil</button><p class="meta" style="flex-basis:100%;margin-top:6px">Perfil creado por un moderador, aún sin dueño.</p>`;
   };
 
+  /* ---------- roles: sensei (administra un dojo) y miembro de federación ---------- */
+  const dojosSensei = uid => DOJOS.filter(d => !d.pendiente && (d.admins || []).includes(uid));
+  const fedNombre = c => { const f = FED_LISTA.find(x => x[0] === c); return f ? f[2] : c; };
+  window.KB = Object.assign(window.KB || {}, {
+    /* distintivos de rol y kamae que salen en el perfil */
+    rolesPerfil(y) {
+      const uid = y.uid || (y.id === 'yo' ? UID : y.id), b = [];
+      dojosSensei(uid).forEach(d => b.push(`<span class="rol-b sen">先生 Sensei · ${h(d.nombre)}</span>`));
+      if (y.rolFed) b.push(`<span class="rol-b fed" style="--fp:${colorPrincipal(y.rolFed)}">${bandera(y.rolFed)}Federación · ${h(fedNombre(y.rolFed))}</span>`);
+      return (b.length ? `<p class="rol-l">${b.join('')}</p>` : '') + (y.kamae ? `<p>Kamae: <b>${h(y.kamae)}</b></p>` : '');
+    },
+    /* estilo del perfil y de la tarjeta en Kendokas: sensei destacado; federación aún más, con los colores de su país */
+    estiloRol(y) {
+      const uid = y.uid || (y.id === 'yo' ? UID : y.id);
+      if (y.rolFed) {
+        const c = COLORES_PAIS[y.rolFed] || ['#1E1F24', '#8A7A5C', '#1E1F24'], p = colorPrincipal(y.rolFed);
+        return { c: ' r-fed', s: `--f1:${c[0]};--f2:${c[1]};--f3:${c[2] || c[0]};--fp:${p}`, t: `<span class="rol-t fed" title="${h(fedNombre(y.rolFed))}">Federación</span>` };
+      }
+      if (dojosSensei(uid).length) return { c: ' r-sen', s: '', t: '<span class="rol-t sen">Sensei</span>' };
+      return { c: '', s: '', t: '' };
+    },
+    /* botón en mi propio perfil */
+    accPropio() { return UID ? '<button type="button" class="btn claro" data-rol-pedir>Solicitar rol</button>' : ''; },
+    misDojosSensei: () => dojosSensei(UID), miFed: () => YO.rolFed || '', fedNombre
+  });
+  function formPedirRol() {
+    const dj = DOJOS.filter(d => !d.pendiente).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    const pend = MIS_SOL.filter(x => x.estado === 'pendiente' && (x.tipo === 'dojo' || x.tipo === 'fed'));
+    capaAbre(`
+      <p><b>Solicitar un rol</b></p>
+      <p class="fb-nota">Los roles los aprueban los moderadores después de comprobar tus datos.</p>
+      ${pend.length ? `<p class="fb-nota"><b>En revisión:</b> ${pend.map(x => h(x.tipo === 'fed' ? 'Federación · ' + fedNombre(x.objetivo) : 'Sensei · ' + (x.objetivoNombre || ''))).join(', ')}</p>` : ''}
+      <label for="rTipo">Rol</label><select id="rTipo"><option value="dojo">Sensei de un dojo: edita todo su dojo y organiza torneos a su nombre</option><option value="fed">Miembro de una federación: organiza torneos de la federación (nacionales, etc.)</option></select>
+      <div id="rDojoW"><label for="rDojo">Dojo</label><select id="rDojo">${dj.length ? dj.map(d => `<option value="${h(d.id)}" ${d.id === YO.dojoId ? 'selected' : ''}>${h(d.nombre)} (${h(PAISES[d.pais] || d.pais)})</option>`).join('') : '<option value="">Aún no hay dojos aprobados</option>'}</select></div>
+      <div id="rFedW" hidden><label for="rFed">Federación</label><select id="rFed">${FEDS.map(([zona, l]) => `<optgroup label="${h(zona)}">${l.map(([c, pais, nom]) => `<option value="${h(c)}" ${c === YO.pais ? 'selected' : ''}>${h(pais)} · ${h(nom)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+      <button type="button" class="btn rojo" id="rOk">Continuar</button><button type="button" class="btn claro" id="rNo">Cancelar</button>
+      <p class="fb-err" id="rErr" role="alert"></p>`);
+    const ver = () => { const f = e$('#rTipo').value === 'fed'; e$('#rFedW').hidden = !f; e$('#rDojoW').hidden = f; };
+    e$('#rTipo').onchange = ver; ver();
+    e$('#rNo').onclick = capaCierra;
+    e$('#rOk').onclick = () => {
+      if (e$('#rTipo').value === 'fed') {
+        const c = e$('#rFed').value;
+        if (YO.rolFed === c) { e$('#rErr').textContent = 'Ya tienes el rol de esta federación.'; return; }
+        if (solPendiente('fed', c)) { e$('#rErr').textContent = 'Ya enviaste esta solicitud; está en revisión.'; return; }
+        formSolicitud('fed', c, fedNombre(c));
+      } else {
+        const d = DOJOS.find(x => x.id === e$('#rDojo').value);
+        if (!d) { e$('#rErr').textContent = 'Elige un dojo.'; return; }
+        if ((d.admins || []).includes(UID)) { e$('#rErr').textContent = 'Ya eres sensei de este dojo.'; return; }
+        if (solPendiente('dojo', d.id)) { e$('#rErr').textContent = 'Ya enviaste esta solicitud; está en revisión.'; return; }
+        formSolicitud('dojo', d.id, d.nombre + ' (' + (PAISES[d.pais] || d.pais) + ')');
+      }
+    };
+  }
+
   function formSolicitud(tipo, objetivo, objetivoNombre) {
     const perfil = tipo === 'perfil';
     capaAbre(`
-      <p><b>${perfil ? 'Reclamar el perfil de ' + h(objetivoNombre) : 'Administrar el dojo ' + h(objetivoNombre)}</b></p>
-      <p class="fb-nota">${perfil ? 'Para darte el control de este perfil, un moderador comprobará que eres tú.' : 'Un moderador se comunicará contigo para confirmar que eres el sensei o responsable del dojo.'}</p>
+      <p><b>${perfil ? 'Reclamar el perfil de ' + h(objetivoNombre) : tipo === 'fed' ? 'Rol de federación: ' + h(objetivoNombre) : tipo === 'nuevodojo' ? 'Registrar el dojo ' + h(objetivoNombre) : 'Rol de sensei: ' + h(objetivoNombre)}</b></p>
+      <p class="fb-nota">${perfil ? 'Para darte el control de este perfil, un moderador comprobará que eres tú.' : tipo === 'nuevodojo' ? 'Un moderador se comunicará contigo para confirmar que eres el sensei, registrará el dojo y te dará el rol de sensei para que puedas editarlo.' : tipo === 'fed' ? 'Un moderador se comunicará contigo para confirmar que eres miembro de esta federación. Con este rol podrás crear torneos de la federación (por ejemplo, el nacional).' : 'Un moderador se comunicará contigo para confirmar que eres el sensei o responsable del dojo. Con este rol podrás editar todo tu dojo y organizar torneos a su nombre.'}</p>
       <label for="sNom">Nombre completo</label><input id="sNom" maxlength="100" autocomplete="name">
       <label for="sCel">Número de celular (con código de país)</label><input id="sCel" type="tel" maxlength="30" placeholder="Ej.: +51 987 654 321" autocomplete="tel">
       <label for="sMail">Correo electrónico</label><input id="sMail" type="email" maxlength="120" value="${h((auth.currentUser && auth.currentUser.email) || '')}" autocomplete="email">
@@ -588,9 +704,10 @@ async function iniciar() {
   }
 
   document.addEventListener('click', ev => {
-    const t = ev.target.closest && ev.target.closest('[data-dj-reclamar],[data-dj-editar],[data-pf-reclamar]');
+    const t = ev.target.closest && ev.target.closest('[data-dj-reclamar],[data-dj-editar],[data-pf-reclamar],[data-rol-pedir]');
     if (!t || !UID) return;
     ev.stopPropagation(); ev.preventDefault();
+    if (t.dataset.rolPedir !== undefined) { formPedirRol(); return; }
     if (t.dataset.pfReclamar) { const y = USERS[t.dataset.pfReclamar]; if (y) formSolicitud('perfil', y.id, y.nombre); return; }
     const d = DOJOS.find(x => x.id === (t.dataset.djReclamar || t.dataset.djEditar)); if (!d) return;
     e$('#mDojo').hidden = true;
@@ -663,7 +780,7 @@ async function iniciar() {
         const j = { id: s.id, uid: s.id, nombre: nombreBonito(d.nombre) || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '', grado: d.grado || '6º kyu',
           gradoDesde: d.gradoDesde || '', desde: d.desde || '', edad: Number(d.edad) || 0, pts: Number(d.pts) || 0,
           combates: Number(d.combates) || 0, logros: d.logros || [],
-          gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', reclamado: d.reclamado !== false, foto: d.foto || '' };
+          gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', reclamado: d.reclamado !== false, foto: d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || '' };
         USERS[s.id] = j; otros.push(j);
       });
       JUGADORES.splice(0, JUGADORES.length, ...otros, YO);
@@ -761,7 +878,7 @@ async function iniciar() {
   A.onAuthStateChanged(auth, async user => {
     parar.forEach(f => f()); parar = [];
     if (!user) {
-      UID = null; USERS = {}; RAW_POSTS = []; primeraVez = true; VISTO = null; EVENTOS = []; nfListo = false; DOJOS_OK = []; DOJOS_MIOS = []; MIS_SOL = []; estadoSol = null; estadoMios = null; DOJOS.splice(0, DOJOS.length); nfBotones.forEach(b => { b.querySelector('.nf-num').hidden = true; });
+      UID = null; USERS = {}; RAW_POSTS = []; primeraVez = true; VISTO = null; EVENTOS = []; cargandoVisto = false; DOJOS_OK = []; DOJOS_MIOS = []; MIS_SOL = []; estadoSol = null; estadoMios = null; DOJOS.splice(0, DOJOS.length); nfBotones.forEach(b => { b.querySelector('.nf-num').hidden = true; });
       POSTS.splice(0, POSTS.length); JUGADORES.splice(0, JUGADORES.length, YO);
       pantallaAcceso(); return;
     }
