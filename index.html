@@ -1701,10 +1701,11 @@ function mapaReal(c){
     if(G.pais!==c)return;LF=L;
     const box=$('#gMapa');box.hidden=false;
     if(!LM){
-      LM=L.map(box,{zoomControl:false,attributionControl:true,worldCopyJump:true,minZoom:2,maxZoom:18});
+      LM=L.map(box,{zoomControl:false,attributionControl:true,worldCopyJump:true,minZoom:2,maxZoom:19,zoomSnap:.25,zoomDelta:1});
       LM.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,
-        attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'}).addTo(LM);
+      /* Calles de OpenStreetMap: gratis y sin clave (pide mostrar su atribución) */
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
+        attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(LM);
       LM.on('zoomend moveend',separaMarcas);
       LM.on('click',e=>{if(!G.col)return;G.pin=[e.latlng.lng,e.latlng.lat];G.col=false;$('#colb').hidden=true;$('#mDReg').hidden=false;pintaUbi();marcasMapa();aviso('Ubicación marcada')});
     }
@@ -1713,7 +1714,8 @@ function mapaReal(c){
     let b=null;
     if(f){const g=MP.geoBounds(f);if(g[0][0]<=g[1][0])b=L.latLngBounds([g[0][1],g[0][0]],[g[1][1],g[1][0]])}
     if(!b&&pts.length)b=L.latLngBounds(pts.map(p=>[p.lat,p.lon])).pad(.5);
-    if(b)LM.fitBounds(b,{padding:[20,20]});else LM.setView([0,0],2);
+    /* el país llena el recuadro (deja sitio arriba para los botones) */
+    if(b)LM.fitBounds(b,{paddingTopLeft:[12,64],paddingBottomRight:[12,12],animate:false});else LM.setView([0,0],2);
     if(LM._borde)LM.removeLayer(LM._borde);
     if(f)LM._borde=L.geoJSON(f,{interactive:false,style:{color:'#9E1B1E',weight:2,opacity:.7,fill:false}}).addTo(LM);
     marcasMapa();
