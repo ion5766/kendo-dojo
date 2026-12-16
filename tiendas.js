@@ -342,7 +342,7 @@ function verTab(t) {
 
 /* ---------- buscador general ---------- */
 let QB = '';
-const idxPag = id => [...document.getElementById('pistas').children].indexOf(document.getElementById(id));
+const idxPag = id => { const e = document.getElementById(id); return e && e.dataset.i != null ? +e.dataset.i : [...document.getElementById('pistas').children].indexOf(e); };
 function pintaBuscador(H) {
   const yaHay = H.querySelector('#kbQB');
   if (!yaHay) {
