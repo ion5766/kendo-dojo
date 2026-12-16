@@ -40,6 +40,7 @@
 <link rel="modulepreload" href="competiciones.js">
 <link rel="modulepreload" href="historias.js">
 <link rel="modulepreload" href="social.js">
+<link rel="modulepreload" href="dojo-perfil.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js">
@@ -2034,6 +2035,8 @@ $('#dBus').oninput=pintaDojos;
 $('#dFicha').addEventListener('click',e=>{const b=e.target.closest('[data-sen]');if(b&&window.verPerfil){$('#dCerrar').click();verPerfil(b.dataset.sen)}});
 $('#dList').onclick=e=>{const b=e.target.closest('[data-dj]');if(b)abreDojo(DOJOS.find(d=>d.id==b.dataset.dj))};
 function abreDojo(d){
+  /* ahora se abre la página de perfil del dojo (dojo-perfil.js); la ficha antigua queda de respaldo */
+  if(d&&window.KB&&window.KB.abrePerfilDojo){window.KB.abrePerfilDojo(d);return}
   G.sel=d.id;
   const gr=grDe(d.autor);
   const sens=(d.admins||[]).map(u=>JUGADORES.find(j=>j.uid===u||String(j.id)===u)).filter(Boolean);
