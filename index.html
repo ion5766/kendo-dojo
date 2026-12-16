@@ -2153,7 +2153,8 @@ pintaPerfil=async function(){
   const posts=POSTS.filter(p=>p.autor===y.nombre),temas=TEMAS.filter(t=>t.autor===y.nombre),arts=ART.filter(a=>a.autor===y.nombre);
   const dojo=(y.dojoId&&DOJOS.find(d=>d.id===y.dojoId))||(y.dojo?DOJOS.find(d=>y.dojo===d.nombre||y.dojo.includes(d.nombre)||d.nombre.includes(y.dojo)):DOJOS.find(d=>d.autor===y.nombre));
   const nomDojo=y.dojo||(dojo&&dojo.nombre)||'';
-  const seg=SIGO.has(y.id),seguidores=propio?0:(seg?1:0),seguidos=propio?SIGO.size:0;
+  const SC=window.KB&&window.KB.social;   /* seguir y mensajes de verdad (social.js) */
+  const seg=SC?SC.sigo(y):SIGO.has(y.id),seguidores=SC?SC.seguidores(y):(propio?0:(seg?1:0)),seguidos=SC?SC.seguidos(y):(propio?SIGO.size:0);
   const tabs=[['posts','Publicaciones','<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>'],
               ['foro','Foro','<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'],
               ['mercado','Mercado','<path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/>']];
@@ -2172,7 +2173,7 @@ pintaPerfil=async function(){
       ?`<button type="button" class="btn claro" data-pf-acc="editar">Editar perfil</button><button type="button" class="btn claro" data-pf-acc="compartir">Compartir</button>${window.KB&&window.KB.accPropio?window.KB.accPropio(y):''}`
       :y.reclamado===false?(window.accionesPerfil?window.accionesPerfil(y):'')
       :`<button type="button" class="btn ${seg?'claro':'rojo'}" data-pf-acc="seguir" aria-pressed="${seg}">${seg?'Siguiendo':'Seguir'}</button><button type="button" class="btn claro" data-pf-acc="mensaje">Mensaje</button>${window.accionesPerfil?window.accionesPerfil(y):''}`}</div>
-    <ul class="igp-st"><li>${plural(posts.length,'publicación','publicaciones')}</li><li>${plural(seguidores,'seguidor','seguidores')}</li><li>${plural(seguidos,'seguido','seguidos')}</li></ul>
+    <ul class="igp-st"><li>${plural(posts.length,'publicación','publicaciones')}</li><li><button type="button" data-pf-lista="seguidores">${plural(seguidores,'seguidor','seguidores')}</button></li><li><button type="button" data-pf-lista="seguidos">${plural(seguidos,'seguido','seguidos')}</button></li></ul>
     <div class="igp-bio">
       ${window.KB&&window.KB.rolesPerfil?window.KB.rolesPerfil(y):''}
       <p class="igp-kj">${kanjiGrado(y.grado)}${tiempoGrado(y)?`<span class="igp-tg"> · ${tiempoGrado(y)}</span>`:''}</p>
@@ -2189,9 +2190,13 @@ pintaPerfil=async function(){
 $('#p3').addEventListener('click',e=>{
   const tb=e.target.closest('[data-ptab]');if(tb){PTAB=tb.dataset.ptab;pintaPerfil();return}
   const v=e.target.closest('[data-pf]');if(v){verPerfil(v.dataset.pf);return}
+  const SC=window.KB&&window.KB.social;
+  const li=e.target.closest('[data-pf-lista]');if(li){if(SC)SC.lista(persona(PERFIL),li.dataset.pfLista);return}
   const a=e.target.closest('[data-pf-acc]');
   if(a){const k=a.dataset.pfAcc,y=persona(PERFIL);
-    if(k==='editar'||k==='mensaje')aviso('Esta función estará disponible al conectar la cuenta');
+    if(k==='mensaje'&&SC)SC.mensaje(y);
+    else if(k==='seguir'&&SC)SC.alternar(y);
+    else if(k==='editar'||k==='mensaje')aviso('Esta función estará disponible al conectar la cuenta');
     else if(k==='compartir'){const u=location.href.split('#')[0]+'#perfil='+y.id;
       if(navigator.share)navigator.share({title:y.nombre,url:u}).catch(()=>{});
       else if(navigator.clipboard)navigator.clipboard.writeText(u).then(()=>aviso('Enlace del perfil copiado'),()=>{});}
@@ -2249,7 +2254,7 @@ if(/#perfil=/.test(location.hash)){const id=location.hash.split('=')[1];if(perso
 import('./firebase-app.js').catch(function(e){
   window.KENDO_ERR=true;
   var m=String(e&&e.message||e), f=m.match(/[\w-]+\.js/), arch=f?f[0]:'';
-  var DE={'datos-kendo.js':['COLORES_PAIS','colorPrincipal','FEDS','FED_LISTA','fedDePais','NOMBRES_PAIS','claveDojo','crearEditorSedes','htmlSedes','sedesDe','crearEditorLogo','activaVisor','cargaFotosDojo','guardaFotosDojo','pintaFotosSedes','comprimeImagen','crearSelectorDojo','nombreCompletoOk','nombreBonito','nombresParecidos','bandera','crearEditorFoto'],'competiciones.js':['iniciarCompeticiones'],'tiendas.js':['iniciarTiendas'],'historias.js':['iniciarHistorias'],'firebase-config.js':['firebaseConfig']};
+  var DE={'datos-kendo.js':['COLORES_PAIS','colorPrincipal','FEDS','FED_LISTA','fedDePais','NOMBRES_PAIS','claveDojo','crearEditorSedes','htmlSedes','sedesDe','crearEditorLogo','activaVisor','cargaFotosDojo','guardaFotosDojo','pintaFotosSedes','comprimeImagen','crearSelectorDojo','nombreCompletoOk','nombreBonito','nombresParecidos','bandera','crearEditorFoto'],'competiciones.js':['iniciarCompeticiones'],'tiendas.js':['iniciarTiendas'],'historias.js':['iniciarHistorias'],'social.js':['iniciarSocial'],'firebase-config.js':['firebaseConfig']};
   if(!arch||arch==='firebase-app.js'&&/export|import|binding/i.test(m)) for(var k in DE) if(DE[k].some(function(n){return new RegExp('\\b'+n+'\\b').test(m);})){arch=k;break;}
   var d=document.createElement('div');
   d.setAttribute('role','alert');
@@ -2257,7 +2262,7 @@ import('./firebase-app.js').catch(function(e){
   d.innerHTML='<div style="max-width:560px;background:#fff;border:1px solid #DDD9D0;border-top:4px solid #9E1B1E;border-radius:8px;padding:22px">'
     +'<h2 style="margin:0 0 8px;font-size:1.3rem">No se pudo conectar con Firebase</h2>'
     +'<p style="margin:0 0 10px">'+(arch?'Falta subir o hay que actualizar el archivo <b>'+arch+'</b>.':'Uno de los archivos de la página falta o quedó desactualizado.')
-    +' Sube juntos, en un solo commit, la última versión de <b>index.html, firebase-app.js, datos-kendo.js, competiciones.js, tiendas.js e historias.js</b>.</p>'
+    +' Sube juntos, en un solo commit, la última versión de <b>index.html, firebase-app.js, datos-kendo.js, competiciones.js, tiendas.js, historias.js y social.js</b>.</p>'
     +'<p style="margin:0 0 14px;color:#6B6E78;font-size:.85rem;word-break:break-word">Detalle técnico: '+m.replace(/[<>&]/g,'')+'</p>'
     +'<button type="button" onclick="location.reload()" style="padding:8px 16px;font:inherit;border:0;border-radius:6px;background:#9E1B1E;color:#fff;cursor:pointer">Recargar</button></div>';
   document.body.appendChild(d);
