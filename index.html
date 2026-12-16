@@ -990,6 +990,18 @@ html,body{overflow:hidden;max-width:100%;overscroll-behavior:none}
 .toast{white-space:normal;width:max-content;max-width:calc(100% - 32px);text-align:center;overflow-wrap:anywhere}
 .chips{max-width:100%}
 img,video,canvas,iframe{max-width:100%}
+
+/* ===== Celular: Inicio en el centro y destacado; los nombres no se cortan ===== */
+@media(max-width:1023px){
+  nav button[data-i="2"] svg{width:46px;height:46px;padding:11px;margin-top:-20px;border-radius:50%;background:var(--rojo,#9E1B1E);color:#fff;stroke:#fff;box-shadow:0 0 0 4px var(--papel,#fff),0 3px 8px rgba(0,0,0,.18)}
+  nav button[data-i="2"]{color:var(--rojo,#9E1B1E);font-weight:700;overflow:visible!important}
+  nav button[data-i="2"][aria-selected="false"] svg{background:#1E1F24}
+  nav button[data-i="2"][aria-selected="false"]{color:#1E1F24}
+}
+@media(max-width:759px){
+  nav button{font-size:clamp(.5rem,2.55vw,.62rem);letter-spacing:-.25px;text-overflow:clip;padding-inline:0}
+  nav button[data-i="2"] svg{width:44px;height:44px;padding:10px}
+}
 </style>
 </head>
 <body>
@@ -1098,7 +1110,7 @@ img,video,canvas,iframe{max-width:100%}
     </section>
   </main>
 
-  <nav role="tablist" aria-label="Secciones" style="--i:2">
+  <nav role="tablist" aria-label="Secciones" style="--i:3">
     <button role="tab" data-i="0" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>Mercado</button>
     <button role="tab" data-i="1" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 11h7M8.5 14h4"/></svg>Comunidad</button>
     <button role="tab" data-i="2" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Inicio</button>
@@ -1269,19 +1281,25 @@ function aviso(t){const e=$('#toast');e.textContent=t;e.classList.add('ver');cle
 
 /* Deslizar entre secciones */
 const pistas=$('#pistas'),tabs=[...document.querySelectorAll('nav button')];let actual=2;
-const ir=i=>{i=Math.max(0,Math.min(6,i));pistas.scrollTo({left:i*pistas.clientWidth})};
+/* Orden en pantalla (y al deslizar): Inicio queda en el centro. Cada sección guarda su número (data-i). */
+const FIS=[0,1,6,2,3,5,4];   /* Mercado, Comunidad, Torneos, INICIO, Kendokas, Dojos, Mi perfil */
+const PAG=[...pistas.querySelectorAll(':scope>.pagina')];
+PAG.forEach((p,i)=>p.dataset.i=i);FIS.forEach(i=>pistas.appendChild(PAG[i]));
+const POS=i=>FIS.indexOf(i);
+const ir=i=>{i=Math.max(0,Math.min(6,i));pistas.scrollTo({left:POS(i)*pistas.clientWidth})};
+const vecino=d=>FIS[Math.max(0,Math.min(6,POS(actual)+d))];
 tabs.forEach(b=>b.onclick=()=>ir(+b.dataset.i));
-$('#prev').onclick=()=>ir(actual-1);$('#next').onclick=()=>ir(actual+1);
+$('#prev').onclick=()=>ir(vecino(-1));$('#next').onclick=()=>ir(vecino(1));
 pistas.addEventListener('scroll',()=>{
-  const i=Math.round(pistas.scrollLeft/pistas.clientWidth);
-  if(i!==actual){actual=i;document.querySelector('nav').style.setProperty('--i',i);tabs.forEach((b,k)=>b.setAttribute('aria-selected',k===i))}
+  const k=Math.max(0,Math.min(6,Math.round(pistas.scrollLeft/pistas.clientWidth))),i=FIS[k];
+  if(i!==actual){actual=i;document.querySelector('nav').style.setProperty('--i',k);tabs.forEach(b=>b.setAttribute('aria-selected',+b.dataset.i===i))}
 },{passive:true});
 addEventListener('keydown',e=>{
   if(e.target.matches('textarea,select,input'))return;
-  if(e.key==='ArrowRight')ir(actual+1);if(e.key==='ArrowLeft')ir(actual-1)
+  if(e.key==='ArrowRight')ir(vecino(1));if(e.key==='ArrowLeft')ir(vecino(-1))
 });
-addEventListener('resize',()=>pistas.scrollTo({left:actual*pistas.clientWidth,behavior:'instant'}));
-pistas.scrollTo({left:pistas.clientWidth*2,behavior:'instant'});
+addEventListener('resize',()=>pistas.scrollTo({left:POS(actual)*pistas.clientWidth,behavior:'instant'}));
+pistas.scrollTo({left:pistas.clientWidth*POS(2),behavior:'instant'});
 addEventListener('pageshow',e=>{if(e.persisted&&pistas.scrollLeft<1)ir(2)});
 
 /* Comunidad */
@@ -2073,7 +2091,7 @@ const btn=i=>nav.querySelector(`[data-i="${i}"]`);
 /* Títulos de grupo de la barra lateral (solo se ven en PC) */
 const GRUPOS={2:'Actividad',3:'Explorar',4:'Tu cuenta'};
 const grupo=i=>{let g=nav.querySelector(`.nvg[data-g="${i}"]`);if(!g){g=document.createElement('span');g.className='nvg';g.dataset.g=i;g.setAttribute('aria-hidden','true');g.textContent=GRUPOS[i]}return g};
-function ordena(){(mq.matches?ORDEN_PC:[0,1,2,3,4,5,6]).forEach(i=>{if(GRUPOS[i])nav.appendChild(grupo(i));nav.appendChild(btn(i))})}
+function ordena(){(mq.matches?ORDEN_PC:[0,1,6,2,3,5,4]).forEach(i=>{if(GRUPOS[i])nav.appendChild(grupo(i));nav.appendChild(btn(i))})}
 ordena();mq.addEventListener?mq.addEventListener('change',ordena):mq.addListener(ordena);
 /* Atajos y flechas siguen el orden visible de la barra */
 addEventListener('keydown',e=>{
@@ -2231,7 +2249,7 @@ if(/#perfil=/.test(location.hash)){const id=location.hash.split('=')[1];if(perso
 import('./firebase-app.js').catch(function(e){
   window.KENDO_ERR=true;
   var m=String(e&&e.message||e), f=m.match(/[\w-]+\.js/), arch=f?f[0]:'';
-  var DE={'datos-kendo.js':['COLORES_PAIS','colorPrincipal','FEDS','FED_LISTA','fedDePais','NOMBRES_PAIS','claveDojo','crearEditorSedes','htmlSedes','sedesDe','crearEditorLogo','activaVisor','cargaFotosDojo','guardaFotosDojo','pintaFotosSedes','comprimeImagen','crearSelectorDojo','nombreCompletoOk','nombreBonito','nombresParecidos','bandera','crearEditorFoto'],'competiciones.js':['iniciarCompeticiones'],'tiendas.js':['iniciarTiendas'],'firebase-config.js':['firebaseConfig']};
+  var DE={'datos-kendo.js':['COLORES_PAIS','colorPrincipal','FEDS','FED_LISTA','fedDePais','NOMBRES_PAIS','claveDojo','crearEditorSedes','htmlSedes','sedesDe','crearEditorLogo','activaVisor','cargaFotosDojo','guardaFotosDojo','pintaFotosSedes','comprimeImagen','crearSelectorDojo','nombreCompletoOk','nombreBonito','nombresParecidos','bandera','crearEditorFoto'],'competiciones.js':['iniciarCompeticiones'],'tiendas.js':['iniciarTiendas'],'historias.js':['iniciarHistorias'],'firebase-config.js':['firebaseConfig']};
   if(!arch||arch==='firebase-app.js'&&/export|import|binding/i.test(m)) for(var k in DE) if(DE[k].some(function(n){return new RegExp('\\b'+n+'\\b').test(m);})){arch=k;break;}
   var d=document.createElement('div');
   d.setAttribute('role','alert');
@@ -2239,7 +2257,7 @@ import('./firebase-app.js').catch(function(e){
   d.innerHTML='<div style="max-width:560px;background:#fff;border:1px solid #DDD9D0;border-top:4px solid #9E1B1E;border-radius:8px;padding:22px">'
     +'<h2 style="margin:0 0 8px;font-size:1.3rem">No se pudo conectar con Firebase</h2>'
     +'<p style="margin:0 0 10px">'+(arch?'Falta subir o hay que actualizar el archivo <b>'+arch+'</b>.':'Uno de los archivos de la página falta o quedó desactualizado.')
-    +' Sube juntos, en un solo commit, la última versión de <b>index.html, firebase-app.js, datos-kendo.js, competiciones.js y tiendas.js</b>.</p>'
+    +' Sube juntos, en un solo commit, la última versión de <b>index.html, firebase-app.js, datos-kendo.js, competiciones.js, tiendas.js e historias.js</b>.</p>'
     +'<p style="margin:0 0 14px;color:#6B6E78;font-size:.85rem;word-break:break-word">Detalle técnico: '+m.replace(/[<>&]/g,'')+'</p>'
     +'<button type="button" onclick="location.reload()" style="padding:8px 16px;font:inherit;border:0;border-radius:6px;background:#9E1B1E;color:#fff;cursor:pointer">Recargar</button></div>';
   document.body.appendChild(d);
