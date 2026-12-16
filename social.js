@@ -67,6 +67,13 @@ function ponCss() {
 .msj-hist{display:block;border:0;background:none;padding:0 0 4px;margin:0;font:inherit;font-size:.75rem;font-weight:600;opacity:.75;color:inherit;cursor:pointer;text-align:left}
 .msj-b.msj-reac{font-size:1.9rem;line-height:1.2}
 .msj-b.msj-reac .msj-hist{font-size:.75rem}
+.msj-hp{display:block;position:relative;width:90px;height:160px;border:0;padding:0;margin:2px 0 6px;border-radius:10px;overflow:hidden;background:#000;cursor:pointer}
+.msj-hp img{width:100%;height:100%;object-fit:cover;display:block}
+.msj-hp-t{display:flex;align-items:center;justify-content:center;width:100%;height:100%;padding:8px;color:#fff;font-size:.72rem;font-weight:700;line-height:1.25;text-align:center;overflow:hidden;white-space:normal}
+.msj-hp-v{display:grid;place-items:center;width:100%;height:100%;color:#fff;font-size:1.6rem;background:#2A2B30}
+.msj-hp i{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);color:#fff;font-style:normal;font-size:.62rem;padding:3px 4px;text-align:center}
+.msj-hp-no{display:block;font-size:.72rem;font-style:italic;opacity:.7;margin:2px 0 6px}
+.msj-b.msj-reac .msj-hp{font-size:1rem}
 .msj-b{max-width:75%;padding:8px 12px;border-radius:16px;background:#EDEBE6;color:#1E1F24;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.93rem;line-height:1.35}
 .msj-b.mio{align-self:flex-end;background:#1E1F24;color:#fff}
 .msj-b small{display:block;font-size:.68rem;opacity:.65;margin-top:2px}
@@ -228,6 +235,19 @@ function escuchaMsjs() {
     pintaMsjs(); leido();
   }, e => console.warn('mensajes', e));
 }
+/* Vista previa de la historia a la que se respondió (como en Instagram) */
+function previa(hs) {
+  const KB = window.KB || {}, viva = KB.datosHistoria ? KB.datosHistoria(hs.id) : null;
+  const txt = (viva ? viva.texto : hs.txt) || '', color = viva ? viva.color : (KB.colorFondo ? KB.colorFondo(hs.fondo) : '#1E1F24');
+  let dentro;
+  if (hs.mini && /^data:image\/jpeg;base64,/.test(hs.mini)) dentro = `<img src="${h(hs.mini)}" alt="">`;
+  else if (viva && viva.foto) dentro = `<img src="${h(viva.foto)}" alt="">`;
+  else if (hs.ty === 'video' && (viva || !txt)) dentro = `<span class="msj-hp-v" aria-hidden="true">▶</span>`;
+  else if (txt) dentro = `<span class="msj-hp-t" style="background:${h(color)}">${h(txt)}</span>`;
+  else dentro = '';
+  if (!dentro) return `<span class="msj-hp-no">Historia no disponible</span>`;
+  return `<button type="button" class="msj-hp${viva ? '' : ' vencida'}" data-ms-hist="${h(hs.id)}" aria-label="Ver la historia">${dentro}${viva ? '' : '<i>Ya no está disponible</i>'}</button>`;
+}
 function pintaMsjs() {
   const box = $q('#msMs'); if (!box) return;
   if (!MSJS.length) { box.innerHTML = `<p class="msj-nada">Escríbele el primer mensaje a ${h(nombreDe(OTRO))}.</p>`; return; }
@@ -237,7 +257,7 @@ function pintaMsjs() {
   MSJS.forEach(x => {
     const d = new Date(x.t).toLocaleDateString(LOC(), { weekday: 'long', day: 'numeric', month: 'long' });
     if (d !== dia) { dia = d; html += `<p class="msj-dia">${h(d)}</p>`; }
-    const hs = x.hist ? `<button type="button" class="msj-hist" data-ms-hist="${h(x.hist.id)}">${x.hist.tipo === 'reac' ? (x.uid === yo() ? 'Reaccionaste a su historia' : 'Reaccionó a tu historia') : (x.uid === yo() ? 'Respondiste a su historia' : 'Respondió a tu historia')} ›</button>` : '';
+    const hs = x.hist ? `<button type="button" class="msj-hist" data-ms-hist="${h(x.hist.id)}">${x.hist.tipo === 'reac' ? (x.uid === yo() ? 'Reaccionaste a su historia' : 'Reaccionó a tu historia') : (x.uid === yo() ? 'Respondiste a su historia' : 'Respondió a tu historia')} ›</button>${previa(x.hist)}` : '';
     html += `<div class="msj-b${x.uid === yo() ? ' mio' : ''}${x.hist && x.hist.tipo === 'reac' ? ' msj-reac' : ''}">${hs}${h(x.texto)}<small>${h(new Date(x.t).toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' }))}</small></div>`;
     if (ultMio && x === ultMio && suLeido >= x.t && MSJS[MSJS.length - 1] === x) html += '<p class="msj-visto">Visto</p>';
   });
@@ -282,7 +302,12 @@ async function enviarA(uid, texto, hist) {
     ult: { texto: (pre + texto).slice(0, 120), uid: yo(), t: ts }, leido: { [yo()]: ts }
   }, { merge: true });
   const m = { uid: yo(), texto, t: ts };
-  if (hist) m.hist = { id: String(hist.id).slice(0, 60), tipo: hist.tipo === 'reac' ? 'reac' : 'resp', ty: ['foto', 'video', 'texto'].includes(hist.ty) ? hist.ty : 'texto' };
+  if (hist) {
+    m.hist = { id: String(hist.id).slice(0, 60), tipo: hist.tipo === 'reac' ? 'reac' : 'resp', ty: ['foto', 'video', 'texto'].includes(hist.ty) ? hist.ty : 'texto' };
+    if (typeof hist.mini === 'string' && hist.mini.startsWith('data:image/jpeg;base64,') && hist.mini.length < 20000) m.hist.mini = hist.mini;
+    if (hist.txt) m.hist.txt = String(hist.txt).slice(0, 60);
+    if (hist.fondo) m.hist.fondo = String(hist.fondo).slice(0, 10);
+  }
   await C.F.addDoc(C.F.collection(C.db, 'chats', id, 'msjs'), m);
   if (ABIERTO === id) escuchaMsjs();
 }
