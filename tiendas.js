@@ -1,5 +1,5 @@
 /* ============================================================
-   Tiendas digitales, reseñas y buscador general de Kendo Dojo.
+   Tiendas digitales, reseñas y buscador general de Suburi.
    - tiendas/{uid}: una tienda por persona (logo, descripción, ciudad, WhatsApp).
    - tiendas/{uid}/productos/{id}: catálogo con fotos, precio y stock.
    - resenas/{objetivo}_{autor}: una calificación (1 a 5) por persona a cada tienda o vendedor.
@@ -41,8 +41,8 @@ function ponCss() {
   st.textContent = `
 .kb-st{color:#D8D4CA;letter-spacing:1px;font-size:1.05rem;white-space:nowrap}
 .kb-st.chico{font-size:.9rem}
-.kb-st i{font-style:normal}.kb-st i.on{color:#E0A100}
-.kb-st i.mitad{background:linear-gradient(90deg,#E0A100 50%,#D8D4CA 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.kb-st i{font-style:normal}.kb-st i.on{color:#B8860B}
+.kb-st i.mitad{background:linear-gradient(90deg,#B8860B 50%,#D8D4CA 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .kb-prom{font-size:.85rem}.kb-n{font-size:.78rem;color:var(--suave)}
 .kb-vend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:6px 0 2px}
 .kb-lnk{border:0;background:none;padding:0;color:var(--rojo);font:700 .8rem inherit;cursor:pointer;text-decoration:underline}
@@ -52,16 +52,16 @@ function ponCss() {
 .kb-top .buscar{flex:1 1 240px;margin:0}
 .kb-top .btn{width:auto;margin:0}
 .kb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
-.kb-card{display:flex;gap:12px;align-items:center;text-align:left;background:#fff;border:1px solid var(--linea);border-radius:12px;padding:12px;cursor:pointer;font:inherit;color:var(--sumi);width:100%}
-.kb-card:hover{border-color:var(--sumi)}
-.kb-logo{flex:none;width:64px;height:64px;border-radius:12px;background:#14161C;display:grid;place-items:center;overflow:hidden;color:#C1121F;font:800 1.3rem "Shippori Mincho",serif}
+.kb-card{display:flex;gap:12px;align-items:center;text-align:left;background:#fff;border:1px solid var(--linea);border-radius:8px;padding:12px;cursor:pointer;font:inherit;color:var(--sumi);width:100%}
+.kb-card:hover{border-color:var(--borde2,#CFCBC2)}
+.kb-logo{flex:none;width:64px;height:64px;border-radius:8px;background:#F0EEE9;border:1px solid var(--linea);display:grid;place-items:center;overflow:hidden;color:#8A877F;font:700 1.1rem "Shippori Mincho",serif}
 .kb-logo img{width:100%;height:100%;object-fit:contain;background:#fff}
 .kb-card b{display:block;font-size:1rem}
 .kb-card b.kb-prom{display:inline;font-size:.85rem}
 .kb-card .meta{font-size:.8rem}
-.kb-coin{font-size:.78rem;color:var(--rojo);font-weight:700}
-.kb-vacio{background:#fff;border:1px dashed var(--linea);border-radius:12px;padding:26px;text-align:center;color:var(--suave)}
-.kb-modal{position:fixed;z-index:61;align-items:center;background:rgba(5,5,6,.78)}
+.kb-coin{font-size:.78rem;color:var(--suave);font-weight:700}
+.kb-vacio{background:#fff;border:1px solid var(--linea);border-radius:8px;padding:26px;text-align:center;color:var(--suave)}
+.kb-modal{position:fixed;z-index:61;align-items:center;background:rgba(20,20,24,.5)}
 .hoja.kb-h{max-width:820px;max-height:94vh;padding:0;overflow:auto;border-radius:12px}
 .kb-cab{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--papel);border-bottom:1px solid var(--linea)}
 .kb-cab b{flex:1;font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -69,21 +69,21 @@ function ponCss() {
 .kb-volver{border:0;background:none;font:700 .9rem inherit;color:var(--ai);cursor:pointer;padding:4px 0}
 .kb-in{padding:16px}
 .kb-tc{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-.kb-tc .kb-logo{width:96px;height:96px;border-radius:16px}
+.kb-tc .kb-logo{width:96px;height:96px;border-radius:8px}
 .kb-tc h2{margin:0 0 4px;font-size:1.5rem}
 .kb-desc{white-space:pre-wrap;margin:12px 0}
 .kb-acc{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .kb-acc .btn{width:auto;margin:0;min-height:40px}
 .kb-sec{margin:22px 0 10px;font-size:1.05rem}
 .kb-pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
-.kb-p{display:flex;flex-direction:column;background:#fff;border:1px solid var(--linea);border-radius:10px;overflow:hidden;text-align:left;font:inherit;color:var(--sumi)}
+.kb-p{display:flex;flex-direction:column;background:#fff;border:1px solid var(--linea);border-radius:8px;overflow:hidden;text-align:left;font:inherit;color:var(--sumi)}
 .kb-p>button{border:0;background:none;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
-.kb-pf1{aspect-ratio:1/1;background:#14161C;display:grid;place-items:center;color:#C1121F;font:800 2rem "Shippori Mincho",serif;overflow:hidden}
+.kb-pf1{aspect-ratio:1/1;background:#F0EEE9;display:grid;place-items:center;color:#A3A099;font:700 1.6rem "Shippori Mincho",serif;overflow:hidden}
 @supports not (aspect-ratio:1/1){.kb-pf1{height:170px}}
 .kb-pf1 img{width:100%;height:100%;object-fit:cover}
 .kb-pb{padding:8px 10px}
 .kb-pb b{display:block;font-size:.9rem;line-height:1.3}
-.kb-precio{font-weight:800;color:var(--rojo);margin-top:2px}
+.kb-precio{font-weight:700;color:var(--sumi);margin-top:2px}
 .kb-stock{font-size:.76rem;color:var(--suave)}.kb-stock.cero{color:#B3261E;font-weight:700}
 .kb-own{display:flex;align-items:center;gap:6px;padding:0 10px 10px}
 .kb-own button{min-width:32px;min-height:32px;border:1px solid #BDBBB1;border-radius:8px;background:#fff;font:700 .9rem inherit;cursor:pointer}
@@ -143,7 +143,7 @@ function pintaV() {
       <div class="kb-tc">${logoH(t)}<div><h2>${C.h(t.nombre)}</h2><div>${badge(t.uid, false)}</div>
         <div class="meta">${t.ciudad ? C.h(t.ciudad) + ', ' : ''}${C.h(paisN(t.pais))} · de ${C.h(C.nombreDe(t.uid, t.autor))}</div></div></div>
       ${t.desc ? `<p class="kb-desc">${C.h(t.desc)}</p>` : ''}
-      <div class="kb-acc">${t.tel && !mia ? `<a class="btn rojo" href="${wa(t.tel, 'Hola ' + t.nombre + ', vi tu tienda en Kendo Dojo.')}" target="_blank" rel="noopener">Escribir por WhatsApp</a>` : ''}
+      <div class="kb-acc">${t.tel && !mia ? `<a class="btn rojo" href="${wa(t.tel, 'Hola ' + t.nombre + ', vi tu tienda en Suburi.')}" target="_blank" rel="noopener">Escribir por WhatsApp</a>` : ''}
         ${!mia ? `<button type="button" class="btn claro" data-kb-calificar="${t.uid}">${mi ? 'Editar mi reseña' : 'Calificar tienda'}</button>` : ''}
         ${mia ? '<button type="button" class="btn rojo" data-kb-nprod>Añadir producto</button><button type="button" class="btn claro" data-kb-etienda>Editar tienda</button>' : ''}
         <button type="button" class="btn claro" data-kb-perfil="${t.uid}">Ver perfil del dueño</button></div>
@@ -168,7 +168,7 @@ function pintaV() {
       <h2 style="margin:14px 0 4px">${C.h(p.nombre)}</h2><div class="kb-precio" style="font-size:1.3rem">${dinero(p.precio, p.mon)}</div>
       <div class="kb-stock ${p.stock > 0 ? '' : 'cero'}" style="font-size:.9rem">${p.stock > 0 ? 'Quedan ' + p.stock + (p.stock === 1 ? ' unidad' : ' unidades') : 'Agotado'} · ${C.h(p.cat)}</div>
       ${p.desc ? `<p class="kb-desc">${C.h(p.desc)}</p>` : ''}
-      <div class="kb-acc">${t.tel && t.uid !== C.uid() && p.stock > 0 ? `<a class="btn rojo" href="${wa(t.tel, 'Hola, me interesa «' + p.nombre + '» de tu tienda ' + t.nombre + ' (Kendo Dojo).')}" target="_blank" rel="noopener">Pedir por WhatsApp</a>` : ''}</div></div>`;
+      <div class="kb-acc">${t.tel && t.uid !== C.uid() && p.stock > 0 ? `<a class="btn rojo" href="${wa(t.tel, 'Hola, me interesa «' + p.nombre + '» de tu tienda ' + t.nombre + ' (Suburi).')}" target="_blank" rel="noopener">Pedir por WhatsApp</a>` : ''}</div></div>`;
     const tira = H.querySelector('.vp-tira'); if (tira) tira.onscroll = () => { const n = H.querySelector('.vp-n'); if (n) n.textContent = (Math.round(tira.scrollLeft / tira.clientWidth) + 1) + '/' + tira.children.length; };
   } else if (V.tipo === 'etienda') formTienda(H);
   else if (V.tipo === 'eprod') formProducto(H);
@@ -190,7 +190,7 @@ function formTienda(H) {
     <label for="kbTW">WhatsApp (con código de país)</label><input id="kbTW" type="tel" maxlength="20" value="${C.h(t.tel || '')}" placeholder="Ej.: 51987654321">
     <p class="kb-err" id="kbErr"></p>
     <div class="kb-acc"><button type="button" class="btn rojo" id="kbTOk">${t.nombre ? 'Guardar cambios' : 'Crear tienda'}</button>${t.nombre ? '<button type="button" class="btn claro" id="kbTDel">Eliminar tienda</button>' : ''}</div></div>`;
-  const edLogo = crearEditorLogo(H.querySelector('#kbTL'), t.logo || '');
+  const edLogo = crearEditorLogo(H.querySelector('#kbTL'), t.logo || '', { subir: 'Subir logo de la tienda', ayuda: 'Se ve en tu tienda y en el buscador.', vacio: 'Logo' });
   H.querySelector('#kbTOk').onclick = async () => {
     const err = m => { H.querySelector('#kbErr').textContent = m; };
     const nombre = H.querySelector('#kbTN').value.trim().replace(/\s+/g, ' '), tel = H.querySelector('#kbTW').value.replace(/\D/g, '');
@@ -347,7 +347,7 @@ function pintaBuscador(H) {
   const yaHay = H.querySelector('#kbQB');
   if (!yaHay) {
     H.classList.add('kb-bus');
-    H.innerHTML = cab('Buscar en Kendo Dojo') + `<div class="kb-in"><input class="buscar" id="kbQB" type="search" placeholder="Kendokas, dojos, tiendas, productos, artículos, temas…" aria-label="Buscar en toda la app" value="${C.h(QB)}"><div id="kbRB"></div></div>`;
+    H.innerHTML = cab('Buscar en Suburi') + `<div class="kb-in"><input class="buscar" id="kbQB" type="search" placeholder="Kendokas, dojos, tiendas, productos, artículos, temas…" aria-label="Buscar en toda la app" value="${C.h(QB)}"><div id="kbRB"></div></div>`;
     const i = H.querySelector('#kbQB'); setTimeout(() => i.focus(), 30);
     i.oninput = () => { QB = i.value; resultados(); };
     cargaTodosProds().then(resultados);
