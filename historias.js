@@ -294,7 +294,7 @@ function muestra() {
     cont.innerHTML = textoHtml(x, false); V.cargada = true;
   }
   if (x.foto || x.video) cont.style.background = '';
-  pintaAbajo(x);
+  pintaAbajo(x); cargaMiVista(x);
   /* la marco como vista */
   if (!VISTO.has(x.id)) { VISTO.add(x.id); guardaVisto(); if (!mia) registraVista(x, {}); }
   /* precarga la siguiente foto */
@@ -327,19 +327,42 @@ function registraVista(x, extra) {
   const yoN = (typeof YO !== 'undefined' && YO.nombre) || '';
   return C.F.setDoc(refVista(x.id, yo()), Object.assign({ uid: yo(), nombre: yoN.slice(0, 80), dueno: x.uid, en: C.F.serverTimestamp(), expiraEn: C.F.Timestamp.fromMillis(Date.now() + DIA + 36e5) }, extra), { merge: true });
 }
+/* La respuesta (y la reacción) también llega como mensaje privado al autor, como en Instagram */
+function alChat(x, texto, tipo) {
+  const S = window.KB && window.KB.social;
+  if (!S || !S.enviarA) return Promise.resolve();
+  return S.enviarA(x.uid, texto, { id: x.id, tipo, ty: x.video ? 'video' : x.foto ? 'foto' : 'texto' }).catch(e => console.warn('historia → chat', e));
+}
 async function reaccionar(x, r) {
   const antes = MIS_V.get(x.id) || {};
-  MIS_V.set(x.id, Object.assign({}, antes, { reac: r })); pintaAbajo(x);
-  try { await registraVista(x, { reac: r }); if (r) C.aviso('Reaccionaste ' + r); }
-  catch (e) { MIS_V.set(x.id, antes); pintaAbajo(x); err(e); }
+  MIS_V.set(x.id, Object.assign({}, antes, { reac: r, ok: true })); pintaAbajo(x);
+  try {
+    await registraVista(x, { reac: r });
+    if (r) { C.aviso('Reaccionaste ' + r); if (!antes.reacChat) { MIS_V.get(x.id).reacChat = true; alChat(x, r, 'reac'); } }
+  } catch (e) { MIS_V.set(x.id, antes); pintaAbajo(x); err(e); }
 }
 async function responder(x) {
   const i = $q('#hsResp'); const t = (i && i.value || '').trim().slice(0, 300); if (!t) return;
+  const b = $q('[data-hs-enviar]'); if (b) b.disabled = true;
   try {
     await registraVista(x, { resp: t, respEn: C.F.serverTimestamp() });
-    MIS_V.set(x.id, Object.assign({}, MIS_V.get(x.id) || {}, { resp: t }));
+    MIS_V.set(x.id, Object.assign({}, MIS_V.get(x.id) || {}, { resp: t, ok: true }));
     i.value = ''; i.blur(); C.aviso('Respuesta enviada');
+    alChat(x, t, 'resp');
   } catch (e) { err(e); }
+  finally { if (b) b.disabled = false; }
+}
+/* Lo que ya hice en una historia (corazón, respuesta) se lee de Firebase: así se mantiene al volver a entrar */
+function cargaMiVista(x) {
+  if (!x || x.uid === yo() || (MIS_V.get(x.id) || {}).ok) return;
+  MIS_V.set(x.id, Object.assign({}, MIS_V.get(x.id) || {}, { ok: true }));
+  C.F.getDoc(refVista(x.id, yo())).then(d => {
+    if (!d.exists()) return;
+    const v = d.data();
+    const cur = MIS_V.get(x.id) || {};   /* si ya tocó algo mientras cargaba, manda lo de ahora */
+    MIS_V.set(x.id, { reac: 'reac' in cur ? cur.reac : (v.reac || ''), resp: cur.resp || v.resp || '', ok: true, reacChat: !!(cur.reacChat || v.reac) });
+    const a = actual(); if (a && a.id === x.id) pintaAbajo(x);
+  }).catch(e => console.warn('mi vista', e));
 }
 async function borraVideo(vpath) {
   if (!vpath) return;
