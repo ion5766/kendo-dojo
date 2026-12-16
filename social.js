@@ -64,6 +64,9 @@ function ponCss() {
 .msj-atras,.msj-x{background:none;border:0;font-size:1.5rem;line-height:1;cursor:pointer;color:inherit;padding:2px 6px}
 .msj-atras{display:none}
 .msj-ms{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:4px;min-height:0;background:#FBFAF8}
+.msj-hist{display:block;border:0;background:none;padding:0 0 4px;margin:0;font:inherit;font-size:.75rem;font-weight:600;opacity:.75;color:inherit;cursor:pointer;text-align:left}
+.msj-b.msj-reac{font-size:1.9rem;line-height:1.2}
+.msj-b.msj-reac .msj-hist{font-size:.75rem}
 .msj-b{max-width:75%;padding:8px 12px;border-radius:16px;background:#EDEBE6;color:#1E1F24;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.93rem;line-height:1.35}
 .msj-b.mio{align-self:flex-end;background:#1E1F24;color:#fff}
 .msj-b small{display:block;font-size:.68rem;opacity:.65;margin-top:2px}
@@ -166,6 +169,7 @@ function modal() {
     if (e.target === m || e.target.closest('[data-ms-cerrar]')) { cierra(); return; }
     if (e.target.closest('[data-ms-atras]')) { cierraChat(); m.classList.remove('en-chat'); pintaLista(); return; }
     const it = e.target.closest('[data-ms-con]'); if (it) { abreChat(it.dataset.msCon); return; }
+    const hb = e.target.closest('[data-ms-hist]'); if (hb) { const hid = hb.dataset.msHist; cierra(); if (window.KB && window.KB.abreHistoria) window.KB.abreHistoria(hid); return; }
     const q = e.target.closest('[data-ms-perfil]'); if (q) { const u = q.dataset.msPerfil; cierra(); if (window.verPerfil) window.verPerfil(u); return; }
     if (e.target.closest('[data-ms-enviar]')) enviar();
   });
@@ -220,7 +224,7 @@ function escuchaMsjs() {
   const id = ABIERTO;
   paraMsj = C.F.onSnapshot(C.F.query(C.F.collection(C.db, 'chats', id, 'msjs'), C.F.orderBy('t', 'desc'), C.F.limit(150)), s => {
     if (ABIERTO !== id) return;
-    MSJS = s.docs.map(d => { const v = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, uid: v.uid, texto: v.texto || '', t: C.msDe(v.t) || Date.now() }; }).sort((a, b) => a.t - b.t);
+    MSJS = s.docs.map(d => { const v = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, uid: v.uid, texto: v.texto || '', hist: v.hist || null, t: C.msDe(v.t) || Date.now() }; }).sort((a, b) => a.t - b.t);
     pintaMsjs(); leido();
   }, e => console.warn('mensajes', e));
 }
@@ -233,7 +237,8 @@ function pintaMsjs() {
   MSJS.forEach(x => {
     const d = new Date(x.t).toLocaleDateString(LOC(), { weekday: 'long', day: 'numeric', month: 'long' });
     if (d !== dia) { dia = d; html += `<p class="msj-dia">${h(d)}</p>`; }
-    html += `<div class="msj-b${x.uid === yo() ? ' mio' : ''}">${h(x.texto)}<small>${h(new Date(x.t).toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' }))}</small></div>`;
+    const hs = x.hist ? `<button type="button" class="msj-hist" data-ms-hist="${h(x.hist.id)}">${x.hist.tipo === 'reac' ? (x.uid === yo() ? 'Reaccionaste a su historia' : 'Reaccionó a tu historia') : (x.uid === yo() ? 'Respondiste a su historia' : 'Respondió a tu historia')} ›</button>` : '';
+    html += `<div class="msj-b${x.uid === yo() ? ' mio' : ''}${x.hist && x.hist.tipo === 'reac' ? ' msj-reac' : ''}">${hs}${h(x.texto)}<small>${h(new Date(x.t).toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' }))}</small></div>`;
     if (ultMio && x === ultMio && suLeido >= x.t && MSJS[MSJS.length - 1] === x) html += '<p class="msj-visto">Visto</p>';
   });
   const abajo = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
@@ -266,6 +271,22 @@ async function enviar() {
   }
 }
 
+/* Enviar un mensaje a alguien sin abrir el chat (respuestas y reacciones a historias).
+   hist = { id, tipo: 'resp' | 'reac', ty: 'foto' | 'video' | 'texto' } */
+async function enviarA(uid, texto, hist) {
+  texto = String(texto || '').trim().slice(0, 1000); if (!texto || !uid || uid === yo()) return;
+  const id = idChat(yo(), uid), ts = C.F.serverTimestamp();
+  const pre = hist ? (hist.tipo === 'reac' ? 'Reaccionó a tu historia: ' : 'Respondió a tu historia: ') : '';
+  await C.F.setDoc(C.F.doc(C.db, 'chats', id), {
+    miembros: [yo(), uid].sort(), act: ts,
+    ult: { texto: (pre + texto).slice(0, 120), uid: yo(), t: ts }, leido: { [yo()]: ts }
+  }, { merge: true });
+  const m = { uid: yo(), texto, t: ts };
+  if (hist) m.hist = { id: String(hist.id).slice(0, 60), tipo: hist.tipo === 'reac' ? 'reac' : 'resp', ty: ['foto', 'video', 'texto'].includes(hist.ty) ? hist.ty : 'texto' };
+  await C.F.addDoc(C.F.collection(C.db, 'chats', id, 'msjs'), m);
+  if (ABIERTO === id) escuchaMsjs();
+}
+
 /* ============================================================ */
 export function iniciarSocial(ctx) {
   C = ctx; ponCss(); ponBotones();
@@ -275,7 +296,7 @@ export function iniciarSocial(ctx) {
     sigo, alternar,
     seguidores: y => seguidoresDe(uidDe(y)).length,
     seguidos: y => seguidosDe(uidDe(y)).length,
-    lista, mensaje: y => abre(uidDe(y))
+    lista, mensaje: y => abre(uidDe(y)), enviarA
   };
   window.KB.eventosSociales = eventos;
   window.KB.salirSocial = () => { CHATS.clear(); cierra(); marcaBoton(); };
