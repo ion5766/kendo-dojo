@@ -343,9 +343,9 @@ function muestra() {
     cont.innerHTML = textoHtml(x, false); V.cargada = true;
   }
   if (x.foto || x.video) cont.style.background = '';
-  pintaAbajo(x); cargaMiVista(x);
-  /* la marco como vista */
-  if (!VISTO.has(x.id)) { VISTO.add(x.id); guardaVisto(); if (!mia) registraVista(x, {}); }
+  pintaAbajo(x); const lee = cargaMiVista(x);
+  /* la marco como vista (después de leer lo mío, para no taparlo con esta escritura) */
+  if (!VISTO.has(x.id)) { VISTO.add(x.id); guardaVisto(); if (!mia) lee.then(ya => { if (!ya) registraVista(x, {}).catch(e => console.warn('vista', e)); }); }
   /* precarga la siguiente historia (foto o video) para que el paso sea inmediato */
   const sig = g.hs[V.i + 1] || (V.gs[V.gi + 1] && V.gs[V.gi + 1].hs[0]);
   precarga(sig); flechas();
@@ -445,19 +445,38 @@ async function responder(x) {
   finally { if (b) b.disabled = false; }
 }
 /* Lo que ya hice en una historia (corazón, respuesta) se lee de Firebase: así se mantiene al volver a entrar */
+const LEYENDO = new Map();   // id → promesa de la lectura de mi vista (para no leer dos veces)
 function cargaMiVista(x) {
-  if (!x || x.uid === yo() || (MIS_V.get(x.id) || {}).ok) return;
+  if (!x || x.uid === yo()) return Promise.resolve();
+  if (LEYENDO.has(x.id)) return LEYENDO.get(x.id);
+  if ((MIS_V.get(x.id) || {}).ok) return Promise.resolve();
   MIS_V.set(x.id, Object.assign({}, MIS_V.get(x.id) || {}, { ok: true }));
-  C.F.getDoc(refVista(x.id, yo())).then(d => {
-    if (!d.exists()) return;
+  /* Se lee del servidor (no de la memoria del navegador): así se ve lo que hice desde otro dispositivo */
+  const leer = C.F.getDocFromServer ? C.F.getDocFromServer(refVista(x.id, yo())).catch(() => C.F.getDoc(refVista(x.id, yo()))) : C.F.getDoc(refVista(x.id, yo()));
+  const p = leer.then(d => {
+    if (!d.exists()) return false;
     const v = d.data();
     const cur = MIS_V.get(x.id) || {};   /* si ya tocó algo mientras cargaba, manda lo de ahora */
     MIS_V.set(x.id, { reac: 'reac' in cur ? cur.reac : (v.reac || ''), resp: cur.resp || v.resp || '', ok: true, reacChat: !!(cur.reacChat || v.reac) });
+    if (!VISTO.has(x.id)) { VISTO.add(x.id); guardaVisto(); }
     const a = actual(); if (a && a.id === x.id) pintaAbajo(x);
+    return true;
   }).catch(e => {   /* si falla (sin conexión, permisos), se vuelve a intentar la próxima vez que se abra */
     const cur = MIS_V.get(x.id); if (cur && !('reac' in cur) && !cur.resp) cur.ok = false;
     console.warn('mi vista', e && e.code, e);
-  });
+    return false;
+  }).finally(() => LEYENDO.delete(x.id));
+  LEYENDO.set(x.id, p);
+  return p;
+}
+/* Al cargar la fila de historias: las que ya vi en otro dispositivo (celular, PC) se marcan como vistas aquí también */
+const REVISADAS = new Set();
+function sincronizaVistas() {
+  if (!yo()) return;
+  const pend = [...HIST.values()].filter(x => activa(x) && x.uid !== yo() && !VISTO.has(x.id) && !REVISADAS.has(x.id));
+  if (!pend.length) return;
+  pend.forEach(x => REVISADAS.add(x.id));
+  Promise.all(pend.slice(0, 60).map(x => cargaMiVista(x))).then(r => { if (r.some(Boolean) && !V) pintaFila(); });
 }
 async function borraVideo(vpath) {
   if (!vpath) return;
@@ -614,7 +633,7 @@ function eventos() {
 export function iniciarHistorias(ctx) {
   C = ctx; ponCss();
   try { const r = localStorage.getItem(vKey()); VISTO = new Set(r ? JSON.parse(r) : []); } catch (e) { VISTO = new Set(); }
-  HIST.clear(); MIS_V.clear(); limpiado = false;
+  HIST.clear(); MIS_V.clear(); REVISADAS.clear(); LEYENDO.clear(); limpiado = false;
   window.KB = window.KB || {};
   window.KB.eventosHistorias = eventos;
   /* Para el chat: cómo es una historia que sigue publicada (si ya venció, null) */
@@ -639,7 +658,7 @@ export function iniciarHistorias(ctx) {
       const v = d.data({ serverTimestamps: 'estimate' });
       HIST.set(d.id, { id: d.id, uid: v.uid, autor: v.autor || '', foto: v.foto || '', video: v.video || '', vpath: v.vpath || '', poster: typeof v.poster === 'string' && v.poster.startsWith('data:image/jpeg;base64,') ? v.poster : '', texto: v.texto || '', ty: typeof v.ty === 'number' ? v.ty : .5, fondo: v.fondo || '', t: C.msDe(v.creado) || Date.now() });
     });
-    escuchaVistas();
+    escuchaVistas(); sincronizaVistas();
     if (!V) pintaFila();
     if (window.actualizaNotif) window.actualizaNotif();
   }, e => console.warn('historias', e)));
