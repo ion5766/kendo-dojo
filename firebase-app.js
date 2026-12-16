@@ -14,6 +14,7 @@ import { iniciarCompeticiones } from './competiciones.js';
 import { iniciarHistorias } from './historias.js';
 import { iniciarSocial } from './social.js';
 import { COLORES_PAIS, colorPrincipal, FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, comprimeImagen, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, bandera, crearEditorFoto } from './datos-kendo.js';
+const NC = n => (typeof window.nc === 'function' ? window.nc(n) : n); /* nombre corto: primer nombre + primer apellido */
 window.KENDO_OK = true; // la app cargó: el aviso de «no terminó de cargar» no hace falta
 window.htmlSedes = htmlSedes;
 activaVisor();
@@ -96,6 +97,7 @@ css.textContent = `
 .lista .item.r-fed .av{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--fp)!important}
 .lista .item.r-sen .av{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--sumi)!important}
 /* Examen de grado: tarjeta en el perfil y perfil resaltado */
+.ex-modo{display:flex;gap:4px;padding:4px;background:#F1EEE7;border-radius:10px;margin:8px 0 4px}.ex-modo button{flex:1;border:0;background:transparent;padding:9px 6px;border-radius:7px;font:inherit;font-size:.85rem;font-weight:600;color:var(--suave);cursor:pointer}.ex-modo button.on{background:#fff;color:#9E1B1E;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .ex-card{display:flex;gap:12px;align-items:center;margin:6px 0 10px!important;border:2px solid #9E1B1E;border-radius:10px;padding:10px 12px;background:linear-gradient(135deg,#FFF1EE,#FFFDFB);color:var(--sumi)}
 .ex-card .ex-k{flex:none;width:44px;height:44px;border-radius:50%;background:#9E1B1E;color:#fff;display:grid;place-items:center;font:700 1.1rem "Shippori Mincho",serif}
 .ex-card .ex-tx{flex:1;min-width:0;line-height:1.35}
@@ -247,7 +249,7 @@ async function iniciar() {
         <div><label for="pfPais">País</label><select id="pfPais">${op(paisesOrden(), d.pais || 'PE')}</select></div>
         <div><label for="pfGrado">Grado</label><select id="pfGrado"${editar ? ' disabled' : ''}>${op(GRADOS.map(g => [g, g === SHO ? 'Shoshinsha (no tengo grado)' : g]), d.grado || '6º kyu')}</select></div>
       </div>
-      ${editar ? '<p class="fb-nota">🔒 Tu grado ya no se cambia aquí. Sube de grado con «Voy a dar examen» en tu perfil: cuando apruebes, envías la foto del certificado y un moderador lo valida.</p>' : ''}
+      ${editar ? '<p class="fb-nota">🔒 Tu grado ya no se cambia aquí. Sube de grado con «Voy a dar examen» en tu perfil: cuando apruebes (o si ya aprobaste antes), envías la foto del certificado y un moderador lo valida.</p>' : ''}
       <label>Dojo</label><div id="pfDojoW"></div>
       <p class="fb-nota" id="pfShoN">Shoshinsha es para quienes aún no tienen grado. En Kendokas se ordenan por quién empezó kendo hace más tiempo.</p>
       <div id="pfGradoW"><label for="pfPor">¿Quién te otorgó el grado?</label><select id="pfPor">${op([['dojo', 'Mi dojo (examen interno)'], ['federacion', 'La federación']], d.gradoPorTipo || porDefecto(d.grado || '6º kyu'))}</select>
@@ -354,7 +356,7 @@ async function iniciar() {
     USERS[UID] = YO;
     if (YO.foto) FOTO_AV[YO.nombre] = YO.foto; else delete FOTO_AV[YO.nombre];
     const me = e$('#sbMe');
-    if (me) me.innerHTML = `${av(YO.nombre)}<span><b>${h(YO.nombre)}</b><small>${h(YO.grado)}${YO.dojo ? ' · ' + h(YO.dojo) : ''}</small></span>`;
+    if (me) me.innerHTML = `${av(YO.nombre)}<span><b>${h(NC(YO.nombre))}</b><small>${h(YO.grado)}${YO.dojo ? ' · ' + h(YO.dojo) : ''}</small></span>`;
   }
 
   /* ---------- convertir documentos de Firestore al formato de la app ---------- */
@@ -443,9 +445,9 @@ async function iniciar() {
   const nombreDe = e => (USERS[e.uid] && USERS[e.uid].nombre) || e.autor || 'Un kendoka';
   const textoDe = e => {
     if (e.tipo === 'torneo' || e.tipo === 'historia' || e.tipo === 'sigue') return e.html;
-    if (e.tipo === 'com') return `<b>${h(nombreDe(e))}</b> comentó tu publicación: «${h((e.texto || '').slice(0, 80))}»`;
+    if (e.tipo === 'com') return `<b>${h(NC(nombreDe(e)))}</b> comentó tu publicación: «${h((e.texto || '').slice(0, 80))}»`;
     const r = REAC.find(x => x.k === e.k);
-    return `<b>${h(nombreDe(e))}</b> reaccionó ${r ? r.kj + ' ' + h(r.n) : ''} a tu publicación${e.resumen ? ' «' + h(e.resumen) + '»' : ''}`;
+    return `<b>${h(NC(nombreDe(e)))}</b> reaccionó ${r ? r.kj + ' ' + h(r.n) : ''} a tu publicación${e.resumen ? ' «' + h(e.resumen) + '»' : ''}`;
   };
   function actualizaNotif() {
     if (!UID) return;
@@ -645,7 +647,7 @@ async function iniciar() {
       return r;
     },
     /* botón en mi propio perfil */
-    accPropio() { return UID ? (examenDe(YO) ? '' : '<button type="button" class="btn claro" data-ex-editar>📝 Voy a dar examen</button>') + '<button type="button" class="btn claro" data-rol-pedir>Solicitar rol</button>' : ''; },
+    accPropio() { return UID ? (examenDe(YO) ? '' : '<button type="button" class="btn claro" data-ex-editar>Voy a dar examen</button>') + '<button type="button" class="btn claro" data-rol-pedir>Solicitar rol</button>' : ''; },
     misDojosSensei: () => dojosSensei(UID), miFed: () => YO.rolFed || '', fedNombre
   });
   function estiloBase(y) {
@@ -673,30 +675,58 @@ async function iniciar() {
     else { t = `${propio ? 'Diste' : 'Dio'} examen de ${g}`; sub = `${f} · ${propio ? '¿Cómo te fue?' : 'esperando el resultado'}`; if (propio) bt = '<button type="button" class="rj" data-ex-resultado>Contar el resultado</button><button type="button" data-ex-editar>Cambió la fecha</button>'; }
     return `<div class="ex-card"><span class="ex-k" aria-hidden="true">試</span><div class="ex-tx"><b>${t}</b><small>${sub}</small>${bt ? `<div class="ex-bt">${bt}</div>` : ''}</div></div>`;
   }
-  function formExamen() {
+  /* Envía el certificado a los moderadores (sirve para un examen recién dado o uno de hace meses/años). */
+  async function enviaCertificado(grado, fecha, file, mensaje) {
+    const u = URL.createObjectURL(file); let foto;
+    try { foto = await comprime(u, 1400, 0.8); } finally { URL.revokeObjectURL(u); }
+    if (foto.length > 850000) foto = await comprime(foto, 1000, 0.6);
+    await addDoc(collection(db, 'solicitudes'), { tipo: 'grado', objetivo: grado, objetivoNombre: grado + ' · examen del ' + fechaEx(fecha), fecha,
+      gradoAntes: YO.grado, uid: UID, cuentaNombre: YO.nombre, nombreCompleto: YO.nombre, celular: '', correo: (auth.currentUser && auth.currentUser.email) || '',
+      mensaje: (mensaje || '').trim().slice(0, 300), docFoto: foto, estado: 'pendiente', creado: serverTimestamp() });
+    await updateDoc(doc(db, 'usuarios', UID), { examen: { grado, fecha, estado: 'revision' } });
+  }
+  function formExamen(modo) {
     const e = examenDe(YO), i = GRADOS.indexOf(YO.grado), sig = GRADOS.slice(Math.max(1, i + 1));
     if (!sig.length) { aviso('Ya tienes el grado más alto.'); return; }
+    const pasado = modo === 'pasado';
     capaAbre(`
-      <p><b>${e ? 'Cambiar mi examen de grado' : 'Voy a dar examen de grado'}</b></p>
-      <p class="fb-nota">Tu perfil se resaltará para que la comunidad te dé ánimo. Después de la fecha te preguntaremos si aprobaste.</p>
-      <label for="exG">¿A qué grado?</label><select id="exG">${sig.map(g => `<option ${e && e.grado === g ? 'selected' : ''}>${h(g)}</option>`).join('')}</select>
-      <label for="exF">Fecha del examen</label><input id="exF" type="date" min="${hoyISO()}" value="${e && e.fecha >= hoyISO() ? h(e.fecha) : ''}">
-      <button type="button" class="btn rojo" id="exOk">Guardar</button>
-      ${e ? '<button type="button" class="btn claro" id="exQuita">Ya no daré este examen</button>' : ''}
+      <p><b>${e ? 'Cambiar mi examen de grado' : 'Examen de grado'}</b></p>
+      <div class="ex-modo" role="tablist">
+        <button type="button" role="tab" class="${pasado ? '' : 'on'}" aria-selected="${!pasado}" id="exMFut">Voy a dar examen</button>
+        <button type="button" role="tab" class="${pasado ? 'on' : ''}" aria-selected="${pasado}" id="exMPas">Ya aprobé un examen</button>
+      </div>
+      <p class="fb-nota">${pasado ? 'Si subiste de grado antes de usar Suburi (o hace tiempo), indica el grado y la fecha en que aprobaste y sube la foto del certificado. Un moderador lo valida y tu perfil se actualiza.' : 'Tu perfil se resaltará para que la comunidad te dé ánimo. Después de la fecha te preguntaremos si aprobaste.'}</p>
+      <label for="exG">${pasado ? '¿Qué grado aprobaste?' : '¿A qué grado?'}</label><select id="exG">${sig.map(g => `<option ${e && e.grado === g ? 'selected' : ''}>${h(g)}</option>`).join('')}</select>
+      <label for="exF">${pasado ? 'Fecha en que aprobaste' : 'Fecha del examen'}</label><input id="exF" type="date" ${pasado ? `max="${hoyISO()}" min="1950-01-01"` : `min="${hoyISO()}"`} value="${!pasado && e && e.fecha >= hoyISO() ? h(e.fecha) : ''}">
+      ${pasado ? `<label for="exCert">Foto de tu certificado o diploma</label><input id="exCert" type="file" accept="image/*" style="padding-top:10px">
+      <label for="exMsg">Mensaje para el moderador (opcional)</label><input id="exMsg" maxlength="300" placeholder="Ej.: examen de la FDNKP en Lima">
+      <p class="fb-nota">🔒 La foto solo la ven los moderadores para validar tu grado y se borra en cuanto lo revisan.</p>
+      <button type="button" class="btn rojo" id="exOk">Enviar certificado</button>` : '<button type="button" class="btn rojo" id="exOk">Guardar</button>'}
+      ${e && !pasado ? '<button type="button" class="btn claro" id="exQuita">Ya no daré este examen</button>' : ''}
       <button type="button" class="btn claro" id="exNo">Cancelar</button>
       <p class="fb-err" id="exErr" role="alert"></p>`);
     e$('#exNo').onclick = capaCierra;
+    e$('#exMFut').onclick = () => { if (pasado) formExamen(); };
+    e$('#exMPas').onclick = () => { if (!pasado) formExamen('pasado'); };
     if (e$('#exQuita')) e$('#exQuita').onclick = async () => {
       try { await updateDoc(doc(db, 'usuarios', UID), { examen: deleteField() }); capaCierra(); aviso('Examen quitado de tu perfil'); } catch (x) { e$('#exErr').textContent = msg(x); }
     };
     e$('#exOk').onclick = async () => {
-      const grado = e$('#exG').value, fecha = e$('#exF').value;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) { e$('#exErr').textContent = 'Elige la fecha del examen.'; return; }
-      if (fecha < hoyISO()) { e$('#exErr').textContent = 'La fecha ya pasó. Elige hoy o una fecha futura.'; return; }
-      if (diasA(fecha) > 730) { e$('#exErr').textContent = 'Elige una fecha dentro de los próximos 2 años.'; return; }
+      const grado = e$('#exG').value, fecha = e$('#exF').value, err = t => { e$('#exErr').textContent = t; };
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return err(pasado ? 'Elige la fecha en que aprobaste.' : 'Elige la fecha del examen.');
+      if (pasado) {
+        if (fecha > hoyISO()) return err('Esa fecha aún no llega. Si el examen es futuro, usa «Voy a dar examen».');
+        const f = e$('#exCert').files[0]; if (!f) return err('Adjunta la foto de tu certificado.');
+        e$('#exOk').disabled = true;
+        try { await enviaCertificado(grado, fecha, f, e$('#exMsg').value); exPreguntado = true; capaCierra(); aviso('¡Listo! Enviamos tu certificado. Un moderador lo validará pronto.'); }
+        catch (x) { err(msg(x)); e$('#exOk').disabled = false; }
+        return;
+      }
+      if (fecha < hoyISO()) return err('La fecha ya pasó. Si ya aprobaste, elige «Ya aprobé un examen».');
+      if (diasA(fecha) > 730) return err('Elige una fecha dentro de los próximos 2 años.');
       e$('#exOk').disabled = true;
       try { await updateDoc(doc(db, 'usuarios', UID), { examen: { grado, fecha, estado: '' } }); capaCierra(); aviso('¡Listo! Tu perfil muestra tu examen de ' + grado); exPreguntado = false; }
-      catch (x) { e$('#exErr').textContent = msg(x); e$('#exOk').disabled = false; }
+      catch (x) { err(msg(x)); e$('#exOk').disabled = false; }
     };
   }
   let exPreguntado = false;
@@ -721,7 +751,7 @@ async function iniciar() {
       <p class="fb-err" id="exErr" role="alert"></p>`);
     const err = t => { e$('#exErr').textContent = t; };
     e$('#exLuego').onclick = capaCierra;
-    e$('#exFecha').onclick = formExamen;
+    e$('#exFecha').onclick = () => formExamen();
     e$('#exSi').onclick = () => { e$('#exPaso1').hidden = true; e$('#exPaso2').hidden = false; };
     e$('#exAtras').onclick = () => { e$('#exPaso1').hidden = false; e$('#exPaso2').hidden = true; };
     e$('#exNoAp').onclick = async () => {
@@ -731,13 +761,7 @@ async function iniciar() {
       const f = e$('#exCert').files[0]; if (!f) return err('Adjunta la foto de tu certificado.');
       e$('#exEnviar').disabled = true;
       try {
-        const u = URL.createObjectURL(f); let foto;
-        try { foto = await comprime(u, 1400, 0.8); } finally { URL.revokeObjectURL(u); }
-        if (foto.length > 850000) foto = await comprime(foto, 1000, 0.6);
-        await addDoc(collection(db, 'solicitudes'), { tipo: 'grado', objetivo: e.grado, objetivoNombre: e.grado + ' · examen del ' + fechaEx(e.fecha), fecha: e.fecha,
-          gradoAntes: YO.grado, uid: UID, cuentaNombre: YO.nombre, nombreCompleto: YO.nombre, celular: '', correo: (auth.currentUser && auth.currentUser.email) || '',
-          mensaje: e$('#exMsg').value.trim().slice(0, 300), docFoto: foto, estado: 'pendiente', creado: serverTimestamp() });
-        await updateDoc(doc(db, 'usuarios', UID), { examen: { grado: e.grado, fecha: e.fecha, estado: 'revision' } });
+        await enviaCertificado(e.grado, e.fecha, f, e$('#exMsg').value);
         capaCierra(); aviso('¡Felicidades! Enviamos tu certificado. Un moderador lo validará pronto.');
       } catch (x) { e$('#exEnviar').disabled = false; err(msg(x)); }
     };
