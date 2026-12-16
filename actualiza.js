@@ -81,10 +81,13 @@
   /* Hay versión nueva: recargar en cuanto no esté ocupado */
   function intenta() {
     clearTimeout(esperando);
-    if (document.hidden) { if (!ocupado()) recarga(); return; }      // no está mirando: recargar ya
+    /* Con la pestaña o el navegador en segundo plano NUNCA recargamos: en Chrome de Android una recarga
+       empezada en segundo plano puede quedarse congelada y al volver se ve la pantalla en blanco.
+       Se recarga cuando la persona vuelve a mirar la página (visibilitychange). */
+    if (document.hidden) return;
     if (ocupado()) { cartel('Hay una versión nueva de Suburi. Se actualizará al terminar lo que estás haciendo.'); esperando = setTimeout(intenta, 5000); return; }
     cartel('Actualizando Suburi a la última versión…');
-    esperando = setTimeout(function () { if (ocupado()) intenta(); else recarga(); }, 2500);
+    esperando = setTimeout(function () { if (document.hidden) return; if (ocupado()) intenta(); else recarga(); }, 2500);
   }
 
   function revisa() {
@@ -125,4 +128,7 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { if (nueva) intenta(); else revisa(); } });
   addEventListener('online', revisa);
   addEventListener('focus', function () { if (nueva) intenta(); });
+  /* Si el celular congela la página (Chrome de Android al salir del navegador), cancelar la recarga pendiente */
+  document.addEventListener('freeze', function () { clearTimeout(esperando); });
+  addEventListener('pagehide', function () { clearTimeout(esperando); });
 })();
