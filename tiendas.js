@@ -18,8 +18,45 @@ let V = null;                    // vista abierta en la ventana: { tipo, uid, pi
 
 const $q = s => document.querySelector(s);
 const sinTildes = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const dinero = (p, mon) => (mon ? mon + ' ' : '') + Number(p || 0).toLocaleString(typeof LOC === 'function' ? LOC() : 'es-PE');
-const monDe = p => (typeof MON !== 'undefined' && MON[p]) || '';
+/* ---------- monedas: todas las del mundo (códigos ISO 4217) ---------- */
+const LOCAL = () => (typeof LOC === 'function' ? LOC() : 'es-PE');
+const esCod = m => /^[A-Z]{3}$/.test(m || '');
+const dinero = (p, mon) => {
+  if (esCod(mon)) { try { return new Intl.NumberFormat(LOCAL(), { style: 'currency', currency: mon }).format(Number(p || 0)); } catch (e) { return mon + ' ' + Number(p || 0).toLocaleString(LOCAL()); } }
+  return (mon ? mon + ' ' : '') + Number(p || 0).toLocaleString(LOCAL());   // productos antiguos (símbolo guardado)
+};
+const PAIS_MON = { PE: 'PEN', JP: 'JPY', BR: 'BRL', US: 'USD', AR: 'ARS', CL: 'CLP', CO: 'COP', MX: 'MXN', BO: 'BOB', EC: 'USD', UY: 'UYU', PY: 'PYG', VE: 'VES',
+  CR: 'CRC', PA: 'PAB', GT: 'GTQ', HN: 'HNL', NI: 'NIO', SV: 'USD', DO: 'DOP', CU: 'CUP', PR: 'USD', CA: 'CAD', GB: 'GBP', CH: 'CHF', SE: 'SEK', NO: 'NOK', DK: 'DKK',
+  PL: 'PLN', CZ: 'CZK', HU: 'HUF', RO: 'RON', RU: 'RUB', UA: 'UAH', TR: 'TRY', KR: 'KRW', CN: 'CNY', TW: 'TWD', HK: 'HKD', SG: 'SGD', TH: 'THB', PH: 'PHP',
+  MY: 'MYR', ID: 'IDR', VN: 'VND', IN: 'INR', AU: 'AUD', NZ: 'NZD', ZA: 'ZAR', IL: 'ILS', AE: 'AED', MA: 'MAD', EG: 'EGP', NG: 'NGN', KE: 'KES' };
+const EURO = ['ES', 'FR', 'DE', 'IT', 'PT', 'NL', 'BE', 'AT', 'IE', 'FI', 'GR', 'LU', 'SK', 'SI', 'EE', 'LV', 'LT', 'MT', 'CY', 'HR'];
+const monPais = p => PAIS_MON[p] || (EURO.includes(p) ? 'EUR' : 'USD');
+const SIMB_VIEJO = { 'S/': 'PEN', '¥': 'JPY', 'R$': 'BRL', 'US$': 'USD', '€': 'EUR', 'AR$': 'ARS' };
+const monCod = (m, pais) => esCod(m) ? m : (SIMB_VIEJO[m] || monPais(pais));
+const monDe = p => monPais(p);
+let DNM = null;
+const monNombre = c => { try { DNM = DNM || new Intl.DisplayNames(['es'], { type: 'currency' }); const n = DNM.of(c); return n ? n.charAt(0).toUpperCase() + n.slice(1) : c; } catch (e) { return c; } };
+const PRIMERAS = ['PEN', 'USD', 'EUR', 'JPY', 'BRL', 'ARS', 'CLP', 'COP', 'MXN', 'BOB', 'UYU', 'PYG', 'GBP', 'CAD'];
+let MONEDAS = null;
+function monedas() {
+  if (MONEDAS) return MONEDAS;
+  let l = []; try { l = Intl.supportedValuesOf('currency'); } catch (e) {}
+  if (!l.length) l = PRIMERAS.concat(['AUD', 'CHF', 'CNY', 'KRW', 'TWD', 'HKD', 'SGD', 'INR', 'CRC', 'GTQ', 'DOP', 'VES', 'NZD', 'SEK', 'NOK', 'DKK', 'PLN', 'ZAR']);
+  const resto = l.filter(c => !PRIMERAS.includes(c)).sort((a, b) => monNombre(a).localeCompare(monNombre(b), 'es'));
+  return (MONEDAS = { top: PRIMERAS, resto });
+}
+const opcMonedas = sel => { const m = monedas(), o = c => `<option value="${c}" ${c === sel ? 'selected' : ''}>${c} · ${C.h(monNombre(c))}</option>`;
+  return `<optgroup label="Más usadas">${m.top.map(o).join('')}</optgroup><optgroup label="Todas las monedas">${m.resto.map(o).join('')}</optgroup>`; };
+/* ---------- personalización de la tienda ---------- */
+const COLORES = [['#9E1B1E', 'Rojo'], ['#1E1F24', 'Sumi'], ['#22344F', 'Índigo'], ['#2F4A3A', 'Verde'], ['#7A5A1E', 'Bronce'], ['#5B2A6E', 'Morado'], ['#0F6E73', 'Turquesa'], ['#B4532A', 'Naranja']];
+const PAGOS = ['Efectivo', 'Transferencia bancaria', 'Tarjeta', 'Yape', 'Plin', 'PayPal', 'Mercado Pago', 'Bizum', 'Wise', 'Pago contra entrega'];
+const CATS_T = () => [...new Set([...(typeof MCAT !== 'undefined' ? MCAT : []).filter(c => c !== 'Otra'), 'Bokken', 'Tsuba y tsubadome', 'Bolsos y fundas', 'Tenugui', 'Libros', 'Otra'])];
+const disponible = p => p.modo === 'pedido' || p.stock > 0;
+const dispTx = (p, largo) => p.modo === 'pedido' ? 'Por pedido' + (p.dias ? (largo ? ' · listo en ' : ' · ') + p.dias + (p.dias === 1 ? ' día' : ' días') : '')
+  : p.stock > 0 ? (largo ? 'En stock · quedan ' + p.stock + (p.stock === 1 ? ' unidad' : ' unidades') : 'En stock: ' + p.stock) : 'Agotado';
+const oferta = p => p.precioAnt > p.precio ? Math.round((1 - p.precio / p.precioAnt) * 100) : 0;
+const precioH = (p, grande) => `<div class="kb-precio"${grande ? ' style="font-size:1.35rem"' : ''}>${dinero(p.precio, p.mon)}${oferta(p) ? ` <s>${dinero(p.precioAnt, p.mon)}</s> <span class="kb-off">-${oferta(p)}%</span>` : ''}</div>`;
+const IG_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.2" fill="currentColor"/></svg>';
 const paisN = p => (typeof PAISES !== 'undefined' && PAISES[p]) || p || '';
 const wa = (tel, txt) => 'https://wa.me/' + String(tel || '').replace(/\D/g, '') + '?text=' + encodeURIComponent(txt);
 
@@ -86,7 +123,7 @@ function ponCss() {
 .kb-pb b{display:block;font-size:.9rem;line-height:1.3}
 .kb-precio{font-weight:700;color:var(--sumi);margin-top:2px}
 .kb-stock{font-size:.76rem;color:var(--suave)}.kb-stock.cero{color:#B3261E;font-weight:700}
-.kb-own{display:flex;align-items:center;gap:6px;padding:0 10px 10px}
+.kb-own{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 10px 10px}
 .kb-own button{min-width:32px;min-height:32px;border:1px solid #BDBBB1;border-radius:8px;background:#fff;font:700 .9rem inherit;cursor:pointer}
 .kb-own .ed{margin-left:auto;padding:0 10px}
 .kb-res{border-top:1px solid var(--linea);padding:10px 0}
@@ -111,7 +148,62 @@ function ponCss() {
 .kb-r .av{width:40px;height:40px;font-size:.85rem}
 .kb-r .kb-logo{width:40px;height:40px;border-radius:8px;font-size:.9rem}
 .kb-r small{display:block;color:var(--suave);font-size:.78rem}
-.kb-busb svg{width:22px;height:22px}`;
+.kb-busb svg{width:22px;height:22px}
+.kb-tienda{--kc:#9E1B1E}
+.kb-hero{position:relative;height:170px;background:linear-gradient(135deg,var(--kc),#14161C);overflow:hidden}
+.kb-hero img{width:100%;height:100%;object-fit:cover;display:block}
+.kb-hero .kz{position:absolute;inset:0;display:grid;place-items:center;font:800 4rem/1 "Shippori Mincho",serif;color:rgba(255,255,255,.13);letter-spacing:.1em}
+@media(min-width:700px){.kb-hero{height:220px}}
+.kb-tienda .kb-tc{margin-top:-52px;position:relative;align-items:flex-end}
+.kb-tienda .kb-tc .kb-logo{width:104px;height:104px;border-radius:14px;border:4px solid var(--papel);box-shadow:0 2px 10px rgba(0,0,0,.15);background:#fff}
+.kb-tienda .kb-tc>div{padding-top:56px;flex:1;min-width:200px}
+.kb-esl{margin:2px 0 4px;color:var(--suave);font-style:italic}
+.kb-tienda .btn.rojo{background:var(--kc);border-color:var(--kc)}
+.kb-tienda .kb-sec{display:flex;align-items:center;gap:8px}
+.kb-tienda .kb-sec::before{content:'';width:4px;height:1.1em;border-radius:2px;background:var(--kc)}
+.kb-chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
+.kb-chips button{flex:none;border:1px solid var(--linea);background:#fff;border-radius:999px;padding:7px 14px;font:600 .82rem inherit;font-family:inherit;color:var(--sumi);cursor:pointer}
+.kb-chips button[aria-pressed=true]{background:var(--kc);border-color:var(--kc);color:#fff}
+.kb-filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.kb-filtros .buscar{flex:1 1 200px;margin:0}
+.kb-filtros select{min-height:42px;border:1px solid var(--linea);border-radius:8px;padding:0 10px;font:inherit;background:#fff}
+.kb-p{position:relative}
+.kb-badges{position:absolute;top:8px;left:8px;display:flex;flex-direction:column;gap:4px;align-items:flex-start;pointer-events:none}
+.kb-bd{padding:3px 8px;border-radius:6px;font-size:.68rem;font-weight:800;letter-spacing:.2px;background:#14161C;color:#fff}
+.kb-bd.of{background:#B3261E}.kb-bd.pe{background:#22344F}.kb-bd.de{background:var(--kc)}
+.kb-precio s{color:var(--suave);font-weight:500;font-size:.85em}
+.kb-off{color:#B3261E;font-size:.8em;font-weight:800}
+.kb-stock.pedido{color:#22344F;font-weight:600}
+.kb-info{display:grid;gap:10px;grid-template-columns:1fr}
+@media(min-width:700px){.kb-info{grid-template-columns:1fr 1fr}}
+.kb-ic{background:#fff;border:1px solid var(--linea);border-radius:10px;padding:12px 14px}
+.kb-ic h4{margin:0 0 6px;font-size:.85rem}
+.kb-ic p{margin:0;white-space:pre-wrap;font-size:.88rem;line-height:1.5}
+.kb-tags{display:flex;flex-wrap:wrap;gap:6px}
+.kb-tags span{padding:4px 10px;border-radius:999px;background:#F0EEE9;font-size:.8rem;font-weight:600}
+a.kb-pill{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:1px solid var(--linea);border-radius:999px;background:#fff;color:var(--sumi);text-decoration:none;font-weight:600;font-size:.9rem}
+.kb-ops{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.kb-ops button{min-height:38px;padding:0 14px;border:1px solid #BDBBB1;border-radius:8px;background:#fff;font:600 .88rem inherit;font-family:inherit;cursor:pointer}
+.kb-ops button[aria-pressed=true]{border-color:var(--kc);box-shadow:inset 0 0 0 1px var(--kc);color:var(--kc)}
+.kb-colores{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.kb-colores button{width:36px;height:36px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #BDBBB1;cursor:pointer}
+.kb-colores button[aria-pressed=true]{box-shadow:0 0 0 3px var(--sumi)}
+.kb-colores input[type=color]{width:44px;height:36px;padding:2px;min-height:0}
+.kb-form .kb-checks{display:flex;flex-wrap:wrap;gap:6px}
+.kb-form .kb-checks label{display:inline-flex;align-items:center;gap:6px;margin:0;padding:7px 12px;border:1px solid #BDBBB1;border-radius:999px;background:#fff;font-weight:600;font-size:.82rem;cursor:pointer}
+.kb-form .kb-checks input{width:auto;min-height:0;margin:0}
+.kb-form .kb-seg{display:flex;border:1px solid #BDBBB1;border-radius:10px;overflow:hidden}
+.kb-form .kb-seg label{flex:1;margin:0;text-align:center;padding:10px;cursor:pointer;background:#fff;font-weight:600}
+.kb-form .kb-seg label{position:relative}.kb-form .kb-seg input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;pointer-events:none}
+.kb-form .kb-seg label:has(input:focus-visible){outline:2px solid #14161C;outline-offset:-4px}
+.kb-form .kb-seg label:has(input:checked){background:#14161C;color:#fff}
+.kb-form .kb-ayuda{font-size:.78rem;color:var(--suave);margin:4px 0 0}
+.kb-form .kb-chk{display:flex;align-items:center;gap:8px;font-weight:600;margin-top:12px}
+.kb-form .kb-chk input{width:20px;min-height:20px}
+.kb-pprev{position:relative;height:110px;border-radius:10px;overflow:hidden;background:linear-gradient(135deg,#9E1B1E,#14161C);margin-top:6px}
+.kb-pprev img{width:100%;height:100%;object-fit:cover}
+.kb-fsec{margin:22px 0 2px;padding-top:14px;border-top:1px solid var(--linea);font-size:.95rem}
+.kb-card{border-left:4px solid var(--kc,#E2E0DA)}`;
   document.head.appendChild(st);
 }
 
@@ -128,7 +220,7 @@ function modal() {
   return M;
 }
 function cerrar() { if (!M) return; M.hidden = true; V = null; if (paraProds) { paraProds(); paraProds = null; } }
-function abrir(v) { modal(); V = v; M.hidden = false; const hh = $q('#kbH'); hh.classList.toggle('kb-bus', v.tipo === 'buscar'); if (v.tipo === 'buscar') hh.innerHTML = ''; pintaV(); const h = $q('#kbH'); if (h) h.scrollTop = 0; }
+function abrir(v) { modal(); V = v; M.hidden = false; const hh = $q('#kbH'); hh.classList.remove('kb-tienda'); hh.classList.toggle('kb-bus', v.tipo === 'buscar'); if (v.tipo === 'buscar') hh.innerHTML = ''; pintaV(); const h = $q('#kbH'); if (h) h.scrollTop = 0; }
 const cab = (titulo, volver) => `<div class="kb-cab">${volver ? `<button type="button" class="kb-volver" data-kb-v="${volver}">‹ Volver</button>` : ''}<b>${C.h(titulo)}</b><button type="button" class="kb-x" data-kb-cerrar aria-label="Cerrar">×</button></div>`;
 const logoH = t => `<span class="kb-logo">${t && t.logo ? `<img src="${t.logo}" alt="">` : '店'}</span>`;
 
@@ -137,39 +229,63 @@ function pintaV() {
   const yo = C.uid();
   if (V.tipo === 'tienda') {
     const t = TIENDAS.get(V.uid); if (!t) { H.innerHTML = cab('Tienda') + '<div class="kb-in"><p>Esta tienda ya no existe.</p></div>'; return; }
-    const mia = t.uid === yo, q = sinTildes(V.q || '');
-    const prods = (PRODS.get(t.uid) || []).filter(p => !q || sinTildes(p.nombre + ' ' + p.cat + ' ' + p.desc).includes(q));
+    const mia = t.uid === yo, q = sinTildes(V.q || ''), cat = V.cat || '', orden = V.orden || 'dest';
+    const todos = PRODS.get(t.uid) || [], cats = [...new Set(todos.map(p => p.cat))];
+    const ord = { dest: (a, b) => (b.destacado - a.destacado) || (disponible(b) - disponible(a)) || a.nombre.localeCompare(b.nombre, 'es'),
+      menor: (a, b) => a.precio - b.precio, mayor: (a, b) => b.precio - a.precio, nuevo: (a, b) => (b.t || 0) - (a.t || 0), nombre: (a, b) => a.nombre.localeCompare(b.nombre, 'es') }[orden];
+    const prods = todos.filter(p => (!cat || p.cat === cat) && (!q || sinTildes(p.nombre + ' ' + p.cat + ' ' + p.desc + ' ' + p.opciones.join(' ')).includes(q))).sort(ord);
     const s = stats(t.uid), mi = RESENAS.find(r => r.objetivo === t.uid && r.uid === yo);
-    H.innerHTML = cab(t.nombre) + `<div class="kb-in">
-      <div class="kb-tc">${logoH(t)}<div><h2>${C.h(t.nombre)}</h2><div>${badge(t.uid, false)}</div>
+    H.classList.add('kb-tienda'); H.style.setProperty('--kc', t.color || '#9E1B1E');
+    const info = [
+      t.pagos.length ? `<div class="kb-ic"><h4>Formas de pago</h4><div class="kb-tags">${t.pagos.map(x => `<span>${C.h(x)}</span>`).join('')}</div></div>` : '',
+      t.envios ? `<div class="kb-ic"><h4>Envíos y entregas</h4><p>${C.h(t.envios)}</p></div>` : '',
+      t.devol ? `<div class="kb-ic"><h4>Cambios y devoluciones</h4><p>${C.h(t.devol)}</p></div>` : '',
+      `<div class="kb-ic"><h4>Moneda</h4><p>Precios en ${C.h(monNombre(t.moneda))} (${t.moneda})</p></div>`].join('');
+    H.innerHTML = cab(t.nombre) + `<div class="kb-hero">${t.portada ? `<img src="${t.portada}" alt="Portada de ${C.h(t.nombre)}">` : '<span class="kz" aria-hidden="true">商店</span>'}</div><div class="kb-in">
+      <div class="kb-tc">${logoH(t)}<div><h2>${C.h(t.nombre)}</h2>${t.eslogan ? `<p class="kb-esl">${C.h(t.eslogan)}</p>` : ''}<div>${badge(t.uid, false)}</div>
         <div class="meta">${t.ciudad ? C.h(t.ciudad) + ', ' : ''}${C.h(paisN(t.pais))} · de ${C.h(NC(C.nombreDe(t.uid, t.autor)))}</div></div></div>
       ${t.desc ? `<p class="kb-desc">${C.h(t.desc)}</p>` : ''}
       <div class="kb-acc">${t.tel && !mia ? `<a class="btn rojo" href="${wa(t.tel, 'Hola ' + t.nombre + ', vi tu tienda en Suburi.')}" target="_blank" rel="noopener">Escribir por WhatsApp</a>` : ''}
+        ${t.ig ? `<a class="kb-pill" href="https://www.instagram.com/${encodeURIComponent(t.ig)}/" target="_blank" rel="noopener">${IG_SVG}@${C.h(t.ig)}</a>` : ''}
         ${!mia ? `<button type="button" class="btn claro" data-kb-calificar="${t.uid}">${mi ? 'Editar mi reseña' : 'Calificar tienda'}</button>` : ''}
-        ${mia ? '<button type="button" class="btn rojo" data-kb-nprod>Añadir producto</button><button type="button" class="btn claro" data-kb-etienda>Editar tienda</button>' : ''}
+        ${mia ? '<button type="button" class="btn rojo" data-kb-nprod>Añadir producto</button><button type="button" class="btn claro" data-kb-etienda>Personalizar tienda</button>' : ''}
         <button type="button" class="btn claro" data-kb-perfil="${t.uid}">Ver perfil del dueño</button></div>
       <h3 class="kb-sec">Catálogo</h3>
-      <input class="buscar" type="search" data-kb-pq placeholder="Buscar en esta tienda" value="${C.h(V.q || '')}" aria-label="Buscar en esta tienda">
+      ${cats.length > 1 ? `<div class="kb-chips" role="group" aria-label="Categorías"><button type="button" data-kb-cat="" aria-pressed="${!cat}">Todos (${todos.length})</button>${cats.map(c => `<button type="button" data-kb-cat="${C.h(c)}" aria-pressed="${cat === c}">${C.h(c)}</button>`).join('')}</div>` : ''}
+      <div class="kb-filtros"><input class="buscar" type="search" data-kb-pq placeholder="Buscar en esta tienda" value="${C.h(V.q || '')}" aria-label="Buscar en esta tienda">
+        <select data-kb-orden aria-label="Ordenar">${[['dest', 'Destacados'], ['menor', 'Menor precio'], ['mayor', 'Mayor precio'], ['nuevo', 'Más nuevos'], ['nombre', 'Nombre (A-Z)']].map(([k, n]) => `<option value="${k}" ${k === orden ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <div class="kb-pgrid" style="margin-top:12px">${!PRODS.has(t.uid) ? '<p class="meta">Cargando productos…</p>'
         : prods.length ? prods.map(p => `<div class="kb-p"><button type="button" data-kb-prod="${p.id}"><div class="kb-pf1">${p.fotos[0] ? `<img src="${p.fotos[0]}" alt="">` : (typeof MKJ !== 'undefined' && MKJ[p.cat]) || '店'}</div>
-            <div class="kb-pb"><b>${C.h(p.nombre)}</b><div class="kb-precio">${dinero(p.precio, p.mon)}</div><div class="kb-stock ${p.stock > 0 ? '' : 'cero'}">${p.stock > 0 ? 'Stock: ' + p.stock : 'Agotado'}</div></div></button>
-            ${mia ? `<div class="kb-own"><button type="button" data-kb-stock="${p.id}|-1" aria-label="Quitar uno del stock">−</button><b>${p.stock}</b><button type="button" data-kb-stock="${p.id}|1" aria-label="Añadir uno al stock">+</button><button type="button" class="ed" data-kb-eprod="${p.id}">Editar</button></div>` : ''}</div>`).join('')
-        : `<p class="meta">${q ? 'Ningún producto coincide con la búsqueda.' : mia ? 'Aún no tienes productos. Pulsa «Añadir producto».' : 'Esta tienda aún no tiene productos.'}</p>`}</div>
+            <span class="kb-badges">${p.destacado ? '<span class="kb-bd de">Destacado</span>' : ''}${oferta(p) ? `<span class="kb-bd of">Oferta -${oferta(p)}%</span>` : ''}${p.modo === 'pedido' ? '<span class="kb-bd pe">Por pedido</span>' : ''}</span>
+            <div class="kb-pb"><b>${C.h(p.nombre)}</b>${precioH(p)}<div class="kb-stock ${p.modo === 'pedido' ? 'pedido' : p.stock > 0 ? '' : 'cero'}">${dispTx(p)}</div></div></button>
+            ${mia ? `<div class="kb-own">${p.modo === 'pedido' ? '<span class="kb-stock pedido">Sin stock fijo</span>' : `<button type="button" data-kb-stock="${p.id}|-1" aria-label="Quitar uno del stock">−</button><b>${p.stock}</b><button type="button" data-kb-stock="${p.id}|1" aria-label="Añadir uno al stock">+</button>`}<button type="button" class="ed" data-kb-eprod="${p.id}">Editar</button></div>` : ''}</div>`).join('')
+        : `<p class="meta">${q || cat ? 'Ningún producto coincide con la búsqueda.' : mia ? 'Aún no tienes productos. Pulsa «Añadir producto».' : 'Esta tienda aún no tiene productos.'}</p>`}</div>
+      <h3 class="kb-sec">Información de la tienda</h3><div class="kb-info">${info}</div>
       <h3 class="kb-sec">Reseñas (${s.n})</h3>
       ${s.l.length ? s.l.sort((a, b) => b.t - a.t).map(r => `<div class="kb-res">${estrellas(r.estrellas, true)} <b>${C.h(NC(C.nombreDe(r.uid, r.autor)))}</b> <span class="kb-n">${C.hace(r.t)}</span>${r.texto ? `<p>${C.h(r.texto)}</p>` : ''}</div>`).join('') : '<p class="meta">Todavía nadie ha calificado esta tienda.</p>'}
     </div>`;
     const inp = H.querySelector('[data-kb-pq]');
     if (V.foco) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); V.foco = false; }
     inp.oninput = () => { V.q = inp.value; V.foco = true; pintaV(); };
+    H.querySelector('[data-kb-orden]').onchange = e => { V.orden = e.target.value; pintaV(); };
+    H.querySelectorAll('[data-kb-cat]').forEach(b => { b.onclick = () => { V.cat = b.dataset.kbCat; pintaV(); }; });
   } else if (V.tipo === 'producto') {
     const t = TIENDAS.get(V.uid), p = (PRODS.get(V.uid) || []).find(x => x.id === V.pid);
+    if (t && !p && !PRODS.has(V.uid)) { H.innerHTML = cab(t.nombre, 'tienda') + '<div class="kb-in"><p class="meta">Cargando producto…</p></div>'; return; }
     if (!t || !p) { V = { tipo: 'tienda', uid: V.uid }; pintaV(); return; }
+    H.classList.add('kb-tienda'); H.style.setProperty('--kc', t.color || '#9E1B1E');
+    const op = V.op || '', pide = t.tel && t.uid !== C.uid() && disponible(p);
+    const msg = 'Hola, me interesa «' + p.nombre + '»' + (op ? ' (' + op + ')' : '') + ' de tu tienda ' + t.nombre + ' (Suburi). Precio: ' + dinero(p.precio, p.mon) + '.' + (p.modo === 'pedido' ? ' Es por pedido.' : '');
     H.innerHTML = cab(t.nombre, 'tienda') + `<div class="kb-in">
       ${p.fotos.length ? `<div class="vp-media" style="border-radius:10px;overflow:hidden"><div class="vp-tira">${p.fotos.map(u => `<img src="${u}" alt="">`).join('')}</div>${p.fotos.length > 1 ? `<span class="vp-n">1/${p.fotos.length}</span>` : ''}</div>` : ''}
-      <h2 style="margin:14px 0 4px">${C.h(p.nombre)}</h2><div class="kb-precio" style="font-size:1.3rem">${dinero(p.precio, p.mon)}</div>
-      <div class="kb-stock ${p.stock > 0 ? '' : 'cero'}" style="font-size:.9rem">${p.stock > 0 ? 'Quedan ' + p.stock + (p.stock === 1 ? ' unidad' : ' unidades') : 'Agotado'} · ${C.h(p.cat)}</div>
+      <h2 style="margin:14px 0 4px">${C.h(p.nombre)}</h2>${precioH(p, true)}
+      <div class="kb-stock ${p.modo === 'pedido' ? 'pedido' : p.stock > 0 ? '' : 'cero'}" style="font-size:.9rem">${dispTx(p, true)} · ${C.h(p.cat)}</div>
+      ${p.opciones.length ? `<div class="kb-ops" role="group" aria-label="Opciones">${p.opciones.map(o => `<button type="button" data-kb-op="${C.h(o)}" aria-pressed="${op === o}">${C.h(o)}</button>`).join('')}</div>` : ''}
       ${p.desc ? `<p class="kb-desc">${C.h(p.desc)}</p>` : ''}
-      <div class="kb-acc">${t.tel && t.uid !== C.uid() && p.stock > 0 ? `<a class="btn rojo" href="${wa(t.tel, 'Hola, me interesa «' + p.nombre + '» de tu tienda ' + t.nombre + ' (Suburi).')}" target="_blank" rel="noopener">Pedir por WhatsApp</a>` : ''}</div></div>`;
+      ${p.modo === 'pedido' ? `<p class="meta">Este producto se fabrica o se trae por encargo${p.dias ? ': está listo en unos ' + p.dias + ' días' : ''}. Coordina el pedido con la tienda.</p>` : ''}
+      <div class="kb-acc">${pide ? `<a class="btn rojo" href="${wa(t.tel, msg)}" target="_blank" rel="noopener">${p.modo === 'pedido' ? 'Encargar por WhatsApp' : 'Pedir por WhatsApp'}</a>` : ''}</div>
+      ${t.pagos.length ? `<div class="kb-ic"><h4>Formas de pago</h4><div class="kb-tags">${t.pagos.map(x => `<span>${C.h(x)}</span>`).join('')}</div></div>` : ''}</div>`;
+    H.querySelectorAll('[data-kb-op]').forEach(b => { b.onclick = () => { V.op = V.op === b.dataset.kbOp ? '' : b.dataset.kbOp; pintaV(); }; });
     const tira = H.querySelector('.vp-tira'); if (tira) tira.onscroll = () => { const n = H.querySelector('.vp-n'); if (n) n.textContent = (Math.round(tira.scrollLeft / tira.clientWidth) + 1) + '/' + tira.children.length; };
   } else if (V.tipo === 'etienda') formTienda(H);
   else if (V.tipo === 'eprod') formProducto(H);
@@ -181,29 +297,59 @@ function pintaV() {
 function formTienda(H) {
   const yo = C.uid(), t = TIENDAS.get(yo) || {};
   const pais = t.pais || YO.pais || 'PE';
-  H.innerHTML = cab(t.nombre ? 'Editar mi tienda' : 'Crear mi tienda', t.nombre ? 'tienda' : '') + `<div class="kb-in kb-form">
-    <p class="meta" style="margin:0">Tu tienda digital: tu catálogo con fotos, precios y stock. Los kendokas te escriben por WhatsApp.</p>
+  let color = t.color || '#9E1B1E', portada = t.portada || '';
+  const pagos = new Set(t.pagos || []);
+  H.innerHTML = cab(t.nombre ? 'Personalizar mi tienda' : 'Crear mi tienda', t.nombre ? 'tienda' : '') + `<div class="kb-in kb-form">
+    <p class="meta" style="margin:0">Tu tienda digital: catálogo con fotos, precios, stock o pedidos, en la moneda que quieras. Los kendokas te escriben por WhatsApp.</p>
+    <h4 class="kb-fsec" style="border:0;padding-top:0;margin-top:14px">Identidad</h4>
     <label for="kbTN">Nombre de la tienda</label><input id="kbTN" maxlength="60" value="${C.h(t.nombre || '')}" placeholder="Ej.: Shinai Star">
+    <label for="kbTE">Eslogan (opcional)</label><input id="kbTE" maxlength="80" value="${C.h(t.eslogan || '')}" placeholder="Ej.: Equipo de kendo hecho a mano">
     <label>Logo</label><div id="kbTL"></div>
-    <label for="kbTD">Descripción</label><textarea id="kbTD" maxlength="1000" placeholder="Qué vendes, envíos, formas de pago…">${C.h(t.desc || '')}</textarea>
+    <label>Foto de portada</label><div class="kb-pprev" id="kbTPv"></div>
+    <div class="kb-acc" style="margin:8px 0 0"><label class="btn claro" style="width:auto;display:inline-flex;margin:0">Subir portada<input type="file" accept="image/*" hidden id="kbTPf"></label><button type="button" class="btn claro" id="kbTPq">Quitar portada</button></div>
+    <label>Color de la tienda</label><div class="kb-colores" id="kbTCol">${COLORES.map(([c, n]) => `<button type="button" data-col="${c}" style="background:${c}" aria-label="${n}" title="${n}" aria-pressed="${c.toLowerCase() === color.toLowerCase()}"></button>`).join('')}<input type="color" id="kbTColI" value="${color}" aria-label="Otro color"></div>
+    <label for="kbTD">Descripción</label><textarea id="kbTD" maxlength="1000" placeholder="Qué vendes, desde cuándo, qué te hace diferente…">${C.h(t.desc || '')}</textarea>
+    <h4 class="kb-fsec">Ubicación y contacto</h4>
     <div class="dos"><div><label for="kbTC">Ciudad</label><input id="kbTC" maxlength="60" value="${C.h(t.ciudad || '')}"></div>
       <div><label for="kbTP">País</label><select id="kbTP">${Object.entries(PAISES).sort((a, b) => a[1].localeCompare(b[1], 'es')).map(([k, n]) => `<option value="${k}" ${k === pais ? 'selected' : ''}>${C.h(n)}</option>`).join('')}</select></div></div>
     <label for="kbTW">WhatsApp (con código de país)</label><input id="kbTW" type="tel" maxlength="20" value="${C.h(t.tel || '')}" placeholder="Ej.: 51987654321">
+    <label for="kbTI">Instagram (opcional)</label><input id="kbTI" maxlength="31" value="${C.h(t.ig ? '@' + t.ig : '')}" placeholder="@mitienda">
+    <h4 class="kb-fsec">Ventas</h4>
+    <label for="kbTM">Moneda de la tienda</label><select id="kbTM">${opcMonedas(t.moneda || monPais(pais))}</select>
+    <p class="kb-ayuda">Es la moneda por defecto de tus productos. Cada producto puede usar otra.</p>
+    <label>Formas de pago</label><div class="kb-checks">${PAGOS.map(x => `<label><input type="checkbox" data-pago="${C.h(x)}" ${pagos.has(x) ? 'checked' : ''}>${C.h(x)}</label>`).join('')}</div>
+    <label for="kbTEn">Envíos y entregas</label><textarea id="kbTEn" maxlength="500" placeholder="Ej.: Envíos a todo el Perú por Olva. Lima: entrega en el dojo los sábados.">${C.h(t.envios || '')}</textarea>
+    <label for="kbTDv">Cambios y devoluciones</label><textarea id="kbTDv" maxlength="500" placeholder="Ej.: Cambios dentro de los 7 días si el producto está sin usar.">${C.h(t.devol || '')}</textarea>
     <p class="kb-err" id="kbErr"></p>
     <div class="kb-acc"><button type="button" class="btn rojo" id="kbTOk">${t.nombre ? 'Guardar cambios' : 'Crear tienda'}</button>${t.nombre ? '<button type="button" class="btn claro" id="kbTDel">Eliminar tienda</button>' : ''}</div></div>`;
   const edLogo = crearEditorLogo(H.querySelector('#kbTL'), t.logo || '', { subir: 'Subir logo de la tienda', ayuda: 'Se ve en tu tienda y en el buscador.', vacio: 'Logo' });
+  const pv = () => { const e = H.querySelector('#kbTPv'); e.style.background = `linear-gradient(135deg,${color},#14161C)`; e.innerHTML = portada ? `<img src="${portada}" alt="">` : ''; H.querySelector('#kbTPq').hidden = !portada; };
+  const pintaCol = () => { H.querySelectorAll('[data-col]').forEach(b => b.setAttribute('aria-pressed', b.dataset.col.toLowerCase() === color.toLowerCase())); pv(); };
+  pv();
+  H.querySelector('#kbTCol').onclick = e => { const b = e.target.closest('[data-col]'); if (b) { color = b.dataset.col; H.querySelector('#kbTColI').value = color; pintaCol(); } };
+  H.querySelector('#kbTColI').oninput = e => { color = e.target.value; pintaCol(); };
+  H.querySelector('#kbTPf').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f || !f.type.startsWith('image')) return;
+    try { portada = await comprimeImagen(f, 1400, 0.8, 'image/jpeg', 290000); pv(); } catch (er) { C.aviso('No se pudo leer esa foto'); } };
+  H.querySelector('#kbTPq').onclick = () => { portada = ''; pv(); };
+  H.querySelector('#kbTP').addEventListener('change', e => { if (!t.moneda) { const m = H.querySelector('#kbTM'); m.value = monPais(e.target.value); } });
   H.querySelector('#kbTOk').onclick = async () => {
     const err = m => { H.querySelector('#kbErr').textContent = m; };
     const nombre = H.querySelector('#kbTN').value.trim().replace(/\s+/g, ' '), tel = H.querySelector('#kbTW').value.replace(/\D/g, '');
     if (nombre.length < 2) return err('Escribe el nombre de la tienda.');
     if (tel && tel.length < 8) return err('Revisa el WhatsApp: con código de país, por ejemplo 51987654321.');
+    const ig = H.querySelector('#kbTI').value.trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/\/.*$/, '');
+    if (ig && !/^[A-Za-z0-9._]{1,30}$/.test(ig)) return err('Revisa el Instagram: solo letras, números, punto y guion bajo.');
+    if (!/^#[0-9A-Fa-f]{6}$/.test(color)) color = '#9E1B1E';
     const otra = [...TIENDAS.values()].find(x => x.uid !== yo && sinTildes(x.nombre) === sinTildes(nombre));
     if (otra) return err('Ya existe una tienda con ese nombre. Elige otro.');
     const b = H.querySelector('#kbTOk'); b.disabled = true;
     try {
       const logo = await edLogo.leer();
       const datos = { uid: yo, nombre, desc: H.querySelector('#kbTD').value.trim().slice(0, 1000), ciudad: H.querySelector('#kbTC').value.trim().slice(0, 60),
-        pais: H.querySelector('#kbTP').value, tel, autor: YO.nombre, act: C.F.serverTimestamp() };
+        pais: H.querySelector('#kbTP').value, tel, autor: YO.nombre, act: C.F.serverTimestamp(),
+        eslogan: H.querySelector('#kbTE').value.trim().slice(0, 80), color, portada, moneda: H.querySelector('#kbTM').value, ig,
+        pagos: [...H.querySelectorAll('[data-pago]:checked')].map(i => i.dataset.pago).slice(0, 12),
+        envios: H.querySelector('#kbTEn').value.trim().slice(0, 500), devol: H.querySelector('#kbTDv').value.trim().slice(0, 500) };
       if (logo !== undefined) datos.logo = logo;
       if (!TIENDAS.has(yo)) datos.creado = C.F.serverTimestamp();
       await C.F.setDoc(C.F.doc(C.db, 'tiendas', yo), datos, { merge: true });
@@ -228,16 +374,27 @@ function formProducto(H) {
   const yo = C.uid(), t = TIENDAS.get(yo);
   const p = V.pid ? (PRODS.get(yo) || []).find(x => x.id === V.pid) : null;
   let fotos = p ? p.fotos.slice() : [];
+  const modo = p ? p.modo : 'stock', monP = p ? monCod(p.mon, t && t.pais) : ((t && t.moneda) || monPais(t && t.pais));
+  const cats = CATS_T(); if (p && !cats.includes(p.cat)) cats.unshift(p.cat);
   H.innerHTML = cab(p ? 'Editar producto' : 'Nuevo producto', 'tienda') + `<div class="kb-in kb-form">
-    <label for="kbPN">Nombre</label><input id="kbPN" maxlength="80" value="${C.h(p ? p.nombre : '')}" placeholder="Ej.: Shinai 39 carbono">
-    <div class="dos"><div><label for="kbPC">Categoría</label><select id="kbPC">${MCAT.map(c => `<option ${p && p.cat === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
-      <div><label for="kbPS">Stock (unidades)</label><input id="kbPS" type="number" min="0" step="1" inputmode="numeric" value="${p ? p.stock : 1}"></div></div>
-    <label for="kbPP">Precio (${monDe(t && t.pais) || 'moneda local'})</label><input id="kbPP" type="number" min="0" step="0.01" inputmode="decimal" value="${p ? p.precio : ''}">
+    <label for="kbPN">Nombre</label><input id="kbPN" maxlength="80" value="${C.h(p ? p.nombre : '')}" placeholder="Ej.: Bokken de roble blanco">
+    <label for="kbPC">Categoría</label><select id="kbPC">${cats.map(c => `<option ${p && p.cat === c ? 'selected' : ''}>${C.h(c)}</option>`).join('')}</select>
+    <label>¿Cómo lo vendes?</label><div class="kb-seg" role="radiogroup"><label><input type="radio" name="kbPMo" value="stock" ${modo !== 'pedido' ? 'checked' : ''}>En stock</label><label><input type="radio" name="kbPMo" value="pedido" ${modo === 'pedido' ? 'checked' : ''}>Por pedido</label></div>
+    <div id="kbPSt"><label for="kbPS">Unidades disponibles</label><input id="kbPS" type="number" min="0" step="1" inputmode="numeric" value="${p ? p.stock : 1}"></div>
+    <div id="kbPPe"><label for="kbPDi">Tiempo de entrega (días, opcional)</label><input id="kbPDi" type="number" min="0" max="365" step="1" inputmode="numeric" value="${p && p.dias ? p.dias : ''}" placeholder="Ej.: 20">
+      <p class="kb-ayuda">Para lo que fabricas o traes por encargo: no se agota y el cliente lo encarga por WhatsApp.</p></div>
+    <div class="dos"><div><label for="kbPP">Precio</label><input id="kbPP" type="number" min="0" step="0.01" inputmode="decimal" value="${p ? p.precio : ''}"></div>
+      <div><label for="kbPM">Moneda</label><select id="kbPM">${opcMonedas(monP)}</select></div></div>
+    <label for="kbPA">Precio antes (opcional, para mostrar una oferta)</label><input id="kbPA" type="number" min="0" step="0.01" inputmode="decimal" value="${p && p.precioAnt ? p.precioAnt : ''}">
+    <label for="kbPO">Tallas, medidas o variantes (opcional)</label><input id="kbPO" maxlength="400" value="${C.h(p ? p.opciones.join(', ') : '')}" placeholder="Ej.: 37, 38, 39 (separadas por comas)">
+    <label class="kb-chk"><input type="checkbox" id="kbPDe" ${p && p.destacado ? 'checked' : ''}>Destacar en mi tienda (sale primero)</label>
     <label for="kbPD">Descripción</label><textarea id="kbPD" maxlength="1000" placeholder="Medidas, material, talla, envío…">${C.h(p ? p.desc : '')}</textarea>
     <label>Fotos (hasta 3)</label><div class="kb-fotos" id="kbPF"></div>
     <label class="btn claro" style="width:auto;display:inline-flex;margin-top:8px">Agregar fotos<input type="file" accept="image/*" multiple hidden id="kbPFi"></label>
     <p class="kb-err" id="kbErr"></p>
     <div class="kb-acc"><button type="button" class="btn rojo" id="kbPOk">${p ? 'Guardar cambios' : 'Publicar producto'}</button>${p ? '<button type="button" class="btn claro" id="kbPDel">Eliminar</button>' : ''}</div></div>`;
+  const verModo = () => { const pe = H.querySelector('[name=kbPMo]:checked').value === 'pedido'; H.querySelector('#kbPSt').hidden = pe; H.querySelector('#kbPPe').hidden = !pe; };
+  H.querySelectorAll('[name=kbPMo]').forEach(r => { r.onchange = verModo; }); verModo();
   const pintaF = () => { H.querySelector('#kbPF').innerHTML = fotos.map((u, i) => `<span><img src="${u}" alt=""><button type="button" data-q="${i}" aria-label="Quitar foto">×</button></span>`).join(''); };
   pintaF();
   H.querySelector('#kbPF').onclick = e => { const b = e.target.closest('[data-q]'); if (b) { fotos.splice(+b.dataset.q, 1); pintaF(); } };
@@ -250,11 +407,18 @@ function formProducto(H) {
     const nombre = H.querySelector('#kbPN').value.trim().replace(/\s+/g, ' '), precio = Number(H.querySelector('#kbPP').value), stock = parseInt(H.querySelector('#kbPS').value, 10);
     if (!nombre) return err('Escribe el nombre del producto.');
     if (!(precio >= 0) || H.querySelector('#kbPP').value === '') return err('Escribe el precio.');
-    if (!(stock >= 0)) return err('El stock debe ser 0 o más.');
+    const modoN = H.querySelector('[name=kbPMo]:checked').value, dias = parseInt(H.querySelector('#kbPDi').value, 10) || 0;
+    const antV = H.querySelector('#kbPA').value, ant = Number(antV);
+    if (modoN === 'stock' && !(stock >= 0)) return err('Las unidades deben ser 0 o más.');
+    if (dias < 0 || dias > 365) return err('El tiempo de entrega va de 0 a 365 días.');
+    if (antV !== '' && !(ant > precio)) return err('El precio de antes debe ser mayor que el precio actual (o déjalo vacío).');
+    const opciones = [...new Set(H.querySelector('#kbPO').value.split(',').map(x => x.trim().slice(0, 30)).filter(Boolean))].slice(0, 20);
     const b = H.querySelector('#kbPOk'); b.disabled = true;
-    const datos = { tienda: yo, nombre, cat: H.querySelector('#kbPC').value, precio, mon: monDe(t && t.pais), stock, desc: H.querySelector('#kbPD').value.trim().slice(0, 1000), fotos, act: C.F.serverTimestamp() };
+    const datos = { tienda: yo, nombre, cat: H.querySelector('#kbPC').value, precio, mon: H.querySelector('#kbPM').value, modo: modoN, stock: modoN === 'pedido' ? 0 : stock, dias: modoN === 'pedido' ? dias : 0,
+      opciones, destacado: H.querySelector('#kbPDe').checked, desc: H.querySelector('#kbPD').value.trim().slice(0, 1000), fotos, act: C.F.serverTimestamp() };
+    if (antV !== '') datos.precioAnt = ant;
     try {
-      if (p) await C.F.updateDoc(C.F.doc(C.db, 'tiendas', yo, 'productos', p.id), datos);
+      if (p) await C.F.updateDoc(C.F.doc(C.db, 'tiendas', yo, 'productos', p.id), antV === '' && p.precioAnt ? { ...datos, precioAnt: C.F.deleteField() } : datos);
       else await C.F.addDoc(C.F.collection(C.db, 'tiendas', yo, 'productos'), { ...datos, creado: C.F.serverTimestamp() });
       PRODS_ALL = null; C.aviso(p ? 'Producto actualizado' : 'Producto publicado'); abrir({ tipo: 'tienda', uid: yo });
     } catch (e) { b.disabled = false; err('No se pudo guardar: ' + (e.code || e.message)); }
@@ -294,7 +458,9 @@ function formResena(H) {
 }
 
 /* ---------- productos de una tienda (en vivo) ---------- */
-const convP = (id, d) => ({ id, tienda: d.tienda, nombre: d.nombre || '', cat: d.cat || 'Otra', precio: Number(d.precio) || 0, mon: d.mon || '', stock: Number(d.stock) || 0, desc: d.desc || '', fotos: d.fotos || [] });
+const convP = (id, d) => ({ id, tienda: d.tienda, nombre: d.nombre || '', cat: d.cat || 'Otra', precio: Number(d.precio) || 0, mon: d.mon || '', stock: Number(d.stock) || 0, desc: d.desc || '', fotos: d.fotos || [],
+  modo: d.modo === 'pedido' ? 'pedido' : 'stock', dias: Number(d.dias) || 0, precioAnt: Number(d.precioAnt) || 0, opciones: Array.isArray(d.opciones) ? d.opciones.map(String) : [], destacado: d.destacado === true,
+  t: d.creado && d.creado.toMillis ? d.creado.toMillis() : 0 });
 function escuchaProds(uid) {
   if (paraProds) paraProds();
   paraProds = C.F.onSnapshot(C.F.collection(C.db, 'tiendas', uid, 'productos'), s => {
@@ -326,7 +492,7 @@ function pintaLista() {
   const activo = document.activeElement && document.activeElement.id === 'kbQT';
   el.innerHTML = `<div class="kb-top"><input class="buscar" id="kbQT" type="search" placeholder="Buscar tiendas o productos" value="${C.h(QT)}" aria-label="Buscar tiendas o productos">
     <button type="button" class="btn rojo" data-kb-mitienda>${mia ? 'Mi tienda' : 'Crear mi tienda'}</button></div>
-    ${l.length ? `<div class="kb-grid">${l.map(t => `<button type="button" class="kb-card" data-kb-tienda="${t.uid}">${logoH(t)}<span><b>${C.h(t.nombre)}</b>${badge(t.uid)}
+    ${l.length ? `<div class="kb-grid">${l.map(t => `<button type="button" class="kb-card" data-kb-tienda="${t.uid}" style="--kc:${t.color || '#E2E0DA'}">${logoH(t)}<span><b>${C.h(t.nombre)}</b>${t.eslogan ? `<span class="meta" style="display:block;font-style:italic">${C.h(t.eslogan)}</span>` : ''}${badge(t.uid)}
       <span class="meta" style="display:block">${bandera(t.pais)} ${t.ciudad ? C.h(t.ciudad) + ', ' : ''}${C.h(paisN(t.pais))}</span>${coinc[t.uid] ? `<span class="kb-coin">${coinc[t.uid]} producto${coinc[t.uid] > 1 ? 's' : ''} coincide${coinc[t.uid] > 1 ? 'n' : ''}</span>` : ''}</span></button>`).join('')}</div>`
       : `<div class="kb-vacio">${q ? 'No hay tiendas ni productos con esa búsqueda.' : '<b>Aún no hay tiendas.</b><br>¿Vendes equipo de kendo? Crea la tuya con tu catálogo, precios y stock.'}</div>`}`;
   const i = el.querySelector('#kbQT');
@@ -364,7 +530,7 @@ function resultados() {
     ['Kendokas', JUGADORES.filter(j => ok(j.nombre + ' ' + (j.dojo || ''))).slice(0, max).map(j => [`kendoka|${j.id}`, av(j.nombre), NC(j.nombre), [j.grado, j.dojo, paisN(j.pais)].filter(Boolean).join(' · ')])],
     ['Dojos', DOJOS.filter(d => !d.pendiente && ok(d.nombre + ' ' + (d.ubic || ''))).slice(0, max).map(d => [`dojo|${d.id}`, `<span class="kb-logo">${d.logo ? `<img src="${d.logo}" alt="">` : '道'}</span>`, d.nombre, (d.ubic ? d.ubic + ', ' : '') + paisN(d.pais)])],
     ['Tiendas', [...TIENDAS.values()].filter(t => ok(t.nombre + ' ' + t.desc + ' ' + t.ciudad)).slice(0, max).map(t => [`tienda|${t.uid}`, logoH(t), t.nombre, (t.ciudad ? t.ciudad + ', ' : '') + paisN(t.pais)])],
-    ['Productos de tiendas', (PRODS_ALL || []).filter(p => ok(p.nombre + ' ' + p.cat + ' ' + p.desc)).slice(0, max).map(p => [`prod|${p.tienda}|${p.id}`, `<span class="kb-logo">${p.fotos[0] ? `<img src="${p.fotos[0]}" alt="" style="object-fit:cover">` : '店'}</span>`, p.nombre, dinero(p.precio, p.mon) + ' · ' + ((TIENDAS.get(p.tienda) || {}).nombre || '') + (p.stock > 0 ? '' : ' · Agotado')])],
+    ['Productos de tiendas', (PRODS_ALL || []).filter(p => ok(p.nombre + ' ' + p.cat + ' ' + p.desc)).slice(0, max).map(p => [`prod|${p.tienda}|${p.id}`, `<span class="kb-logo">${p.fotos[0] ? `<img src="${p.fotos[0]}" alt="" style="object-fit:cover">` : '店'}</span>`, p.nombre, dinero(p.precio, p.mon) + ' · ' + ((TIENDAS.get(p.tienda) || {}).nombre || '') + (p.modo === 'pedido' ? ' · Por pedido' : p.stock > 0 ? '' : ' · Agotado')])],
     ['Artículos del mercado', ART.filter(a => ok(a.titulo + ' ' + a.cat + ' ' + a.ciudad)).slice(0, max).map(a => [`art|${a.id}`, `<span class="kb-logo">${a.fotos[0] ? `<img src="${a.fotos[0]}" alt="" style="object-fit:cover">` : '市'}</span>`, a.titulo, precioTxt(a) + ' · ' + a.est])],
     ['Temas del foro', TEMAS.filter(t => ok(t.titulo + ' ' + t.texto + ' ' + t.cat)).slice(0, max).map(t => [`tema|${t.id}`, '<span class="kb-logo">論</span>', t.titulo, t.cat + ' · ' + t.coms.length + ' comentarios'])]
   ].filter(([, l]) => l.length);
@@ -393,7 +559,7 @@ function extraPerfil(y) {
   const yo = C.uid(), t = TIENDAS.get(uid), s = stats(uid);
   if (!t && !s.n && !(uid !== yo && vende(uid)) && uid !== yo) return '';
   return `<div class="kb-pf">${s.n ? `<span>${badge(uid)}</span>` : ''}
-    ${t ? `<button type="button" class="btn claro" data-kb-tienda="${uid}">🏪 ${C.h(t.nombre)}</button>` : uid === yo ? '<button type="button" class="btn claro" data-kb-mitienda>Crear mi tienda</button>' : ''}
+    ${t ? `<button type="button" class="btn claro" data-kb-tienda="${uid}">${C.h(t.nombre)}</button>` : uid === yo ? '<button type="button" class="btn claro" data-kb-mitienda>Crear mi tienda</button>' : ''}
     ${uid !== yo && vende(uid) ? `<button type="button" class="btn claro" data-kb-calificar="${uid}">Calificar</button>` : ''}</div>`;
 }
 
@@ -445,7 +611,9 @@ export function iniciarTiendas(ctx) {
   /* datos en vivo */
   C.parar.push(C.F.onSnapshot(C.F.collection(C.db, 'tiendas'), s => {
     TIENDAS.clear();
-    s.docs.forEach(x => { const d = x.data({ serverTimestamps: 'estimate' }); TIENDAS.set(x.id, { uid: x.id, nombre: d.nombre || 'Tienda', desc: d.desc || '', logo: d.logo || '', pais: d.pais || 'PE', ciudad: d.ciudad || '', tel: d.tel || '', autor: d.autor || '' }); });
+    s.docs.forEach(x => { const d = x.data({ serverTimestamps: 'estimate' }); TIENDAS.set(x.id, { uid: x.id, nombre: d.nombre || 'Tienda', desc: d.desc || '', logo: d.logo || '', pais: d.pais || 'PE', ciudad: d.ciudad || '', tel: d.tel || '', autor: d.autor || '',
+      eslogan: d.eslogan || '', color: /^#[0-9A-Fa-f]{6}$/.test(d.color || '') ? d.color : '', portada: typeof d.portada === 'string' && d.portada.startsWith('data:image/') ? d.portada : '',
+      moneda: esCod(d.moneda) ? d.moneda : monPais(d.pais || 'PE'), pagos: Array.isArray(d.pagos) ? d.pagos.map(String) : [], envios: d.envios || '', devol: d.devol || '', ig: d.ig || '' }); });
     refrescaTodo();
   }, e => console.warn('tiendas', e)));
   C.parar.push(C.F.onSnapshot(C.F.collection(C.db, 'resenas'), s => {
