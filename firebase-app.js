@@ -383,12 +383,23 @@ async function iniciar() {
       grado: d.grado || '6º kyu', gradoDesde: d.gradoDesde || '', desde: d.desde || '',
       edad: Number(d.edad) || 0, pts: Number(d.pts) || 0, combates: Number(d.combates) || 0, logros: d.logros || [],
       gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', foto: d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || '',
-      sigue: Array.isArray(d.sigue) ? d.sigue : [], examen: d.examen || null, verif: d.verif || ''
+      sigue: Array.isArray(d.sigue) ? d.sigue : [], examen: d.examen || null, verif: d.verif || '',
+      fijados: Array.isArray(d.fijados) ? d.fijados : [], ordenFotos: Array.isArray(d.ordenFotos) ? d.ordenFotos : []
     });
     USERS[UID] = YO;
     if (YO.foto) FOTO_AV[YO.nombre] = YO.foto; else delete FOTO_AV[YO.nombre];
     const me = e$('#sbMe');
     if (me) me.innerHTML = `${av(YO.nombre)}<span><b>${h(NC(YO.nombre))}</b><small>${h(YO.grado)}${YO.dojo ? ' · ' + h(YO.dojo) : ''}</small></span>`;
+  }
+
+  /* Publicaciones guardadas (marcador): se guardan en privado/{uid}.guardados, solo las ve su dueño.
+     Se leen junto con las notificaciones vistas (una sola lectura) y se copian en el navegador. */
+  let GUARDADOS = null;
+  const gKey = () => 'kd_guard_' + UID;
+  function ponGuardados(l) {
+    GUARDADOS = new Set((l || []).map(String));
+    try { localStorage.setItem(gKey(), JSON.stringify([...GUARDADOS])); } catch (e) {}
+    POSTS.forEach(p => { p.gd = GUARDADOS.has(String(p.id)); });
   }
 
   /* ---------- convertir documentos de Firestore al formato de la app ---------- */
@@ -403,7 +414,7 @@ async function iniciar() {
         tiempo: hace(d.creado && d.creado.toMillis ? d.creado.toMillis() : 0),
         texto: d.texto || '', foto: null, media: d.media || [], r, mia: reac[UID] || null,
         c: (d.c || []).map(c => { const cu = USERS[c.uid]; return { ...c, autor: (cu && cu.nombre) || c.autor, pais: (cu && cu.pais) || c.pais, tiempo: hace(c.t) }; }),
-        editado: !!d.editado, draft: a.draft, gd: a.gd
+        editado: !!d.editado, draft: a.draft, gd: GUARDADOS ? GUARDADOS.has(String(id)) : !!a.gd
       };
     });
     POSTS.splice(0, POSTS.length, ...lista);
@@ -452,7 +463,10 @@ async function iniciar() {
   async function cargaVisto() {
     if (cargandoVisto) return; cargandoVisto = true;
     let l = null;
-    if (UID) try { const d = await getDoc(doc(db, 'privado', UID)); if (d.exists() && Array.isArray(d.data().nfVistos)) l = d.data().nfVistos; } catch (e) {}
+    let gl = null;
+    if (UID) try { const d = await getDoc(doc(db, 'privado', UID)); if (d.exists()) { if (Array.isArray(d.data().nfVistos)) l = d.data().nfVistos; if (Array.isArray(d.data().guardados)) gl = d.data().guardados; } } catch (e) {}
+    if (!gl) { try { const r = localStorage.getItem(gKey()); if (r) gl = JSON.parse(r); } catch (e) {} }
+    if (UID && !INVITADO) { ponGuardados(gl || []); repinta(); }
     if (!l) { try { const r = localStorage.getItem(nKey()); if (r) l = JSON.parse(r); } catch (e) {} }
     if (l) { VISTO = new Set(l); guardaVisto(false); }
     else { VISTO = new Set(eventos().map(e => e.id)); guardaVisto(true); }  /* primera vez: lo antiguo no cuenta */
@@ -1027,6 +1041,20 @@ async function iniciar() {
     /* borrar un tema del foro: su autor o un moderador */
     /* publicaciones del muro: su autor las edita y borra; un moderador también puede borrarlas */
     postMio(p) { return !!(UID && !INVITADO && p && p.uid === UID); },
+    /* guardar / quitar una publicación de «Guardados» (solo la ve uno mismo) */
+    guardarPost(id, on) {
+      if (!UID || INVITADO) return;
+      if (!GUARDADOS) GUARDADOS = new Set();
+      const k = String(id); if (on) GUARDADOS.add(k); else GUARDADOS.delete(k);
+      try { localStorage.setItem(gKey(), JSON.stringify([...GUARDADOS].slice(-500))); } catch (e) {}
+      /* arrayUnion / arrayRemove: cambia solo esa publicación, aunque la lista aún no haya terminado de cargar */
+      setDoc(doc(db, 'privado', UID), { guardados: on ? F.arrayUnion(k) : F.arrayRemove(k) }, { merge: true }).catch(e => { console.warn('guardados', e); aviso('No se pudo guardar en la nube: ' + msg(e)); });
+    },
+    /* orden de las fotos del perfil y hasta 3 destacadas (las ven todos) */
+    ordenPerfil(fijados, orden) {
+      if (!UID || INVITADO) return Promise.reject(new Error('Necesitas una cuenta'));
+      return updateDoc(doc(db, 'usuarios', UID), { fijados: fijados.slice(0, 3).map(String), ordenFotos: orden.slice(0, 300).map(String) });
+    },
     puedeBorrarPost(p) { return !!(UID && !INVITADO && p && SOY_MOD); },
     puedeBorrarTema(t) { return !!(UID && !INVITADO && t && (t.uid === UID || SOY_MOD)); },
     borrarTema(id) { return deleteDoc(doc(db, 'temas', String(id))); },
@@ -1058,7 +1086,8 @@ async function iniciar() {
         const j = { id: s.id, uid: s.id, nombre: nombreBonito(d.nombre) || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '', grado: d.grado || '6º kyu',
           gradoDesde: d.gradoDesde || '', desde: d.desde || '', edad: Number(d.edad) || 0, pts: Number(d.pts) || 0,
           combates: Number(d.combates) || 0, logros: d.logros || [],
-          gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', reclamado: d.reclamado !== false, foto: d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || '', sigue: Array.isArray(d.sigue) ? d.sigue : [], examen: d.examen || null, verif: d.verif || '' };
+          gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', reclamado: d.reclamado !== false, foto: d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || '', sigue: Array.isArray(d.sigue) ? d.sigue : [], examen: d.examen || null, verif: d.verif || '',
+          fijados: Array.isArray(d.fijados) ? d.fijados : [], ordenFotos: Array.isArray(d.ordenFotos) ? d.ordenFotos : [] };
         USERS[s.id] = j; otros.push(j);
       });
       JUGADORES.splice(0, JUGADORES.length, ...otros, ...(INVITADO ? [] : [YO]));
@@ -1308,7 +1337,7 @@ async function iniciar() {
     if (user) { INVITADO = false; document.body.classList.remove('invitado'); try { localStorage.removeItem(INV_KEY); } catch (e) {} }
     if (!user) {
       let inv = false; try { inv = localStorage.getItem(INV_KEY) === '1'; } catch (e) {}
-      UID = null; exPreguntado = false; USERS = {}; RAW_POSTS = []; primeraVez = true; VISTO = null; EVENTOS = []; cargandoVisto = false; DOJOS_OK = []; DOJOS_MIOS = []; MIS_SOL = []; estadoSol = null; estadoMios = null; DOJOS.splice(0, DOJOS.length); nfBotones.forEach(b => { b.querySelector('.nf-num').hidden = true; });
+      UID = null; exPreguntado = false; USERS = {}; RAW_POSTS = []; primeraVez = true; VISTO = null; GUARDADOS = null; EVENTOS = []; cargandoVisto = false; DOJOS_OK = []; DOJOS_MIOS = []; MIS_SOL = []; estadoSol = null; estadoMios = null; DOJOS.splice(0, DOJOS.length); nfBotones.forEach(b => { b.querySelector('.nf-num').hidden = true; });
       POSTS.splice(0, POSTS.length); JUGADORES.splice(0, JUGADORES.length, YO);
       if (window.KB && window.KB.salirSocial) window.KB.salirSocial();
       if (inv) { entrarInvitado(); return; }
