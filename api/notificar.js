@@ -1,1 +1,138 @@
+/* ============================================================
+   SUBURI · SERVIDOR DE AVISOS (Vercel, gratis)
+   Dirección: POST /api/notificar
+   La app lo llama justo después de:
+     { tipo: 'msj',  chat, msj }   → mensaje directo nuevo
+     { tipo: 'hist', id }          → historia nueva publicada a nombre de un dojo
+     { tipo: 'enc',  dojo, post }  → encuesta nueva en el muro de un dojo
+   Comprueba quién llama (con su sesión de Firebase), que el mensaje,
+   la historia o la encuesta existen y son suyos, y que no se avisó antes.
+   Luego busca los dispositivos de quienes deben enterarse y les manda
+   el aviso con Firebase Cloud Messaging.
 
+   Necesita una variable de entorno en Vercel:
+     FIREBASE_SERVICE_ACCOUNT = el contenido completo del archivo .json
+     de la «cuenta de servicio» de Firebase (ver GUIA.md).
+   ============================================================ */
+import { initializeApp, cert, getApps } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { getMessaging } from 'firebase-admin/messaging';
+
+const RECIENTE_MS = 5 * 60 * 1000;   // solo se avisa de cosas creadas hace menos de 5 minutos
+const ORIGEN = 'https://suburi-app.vercel.app';
+
+function iniciar() {
+  if (getApps().length) return;
+  const txt = process.env.FIREBASE_SERVICE_ACCOUNT;
+  if (!txt) throw new Error('Falta la variable FIREBASE_SERVICE_ACCOUNT en Vercel (ver GUIA.md)');
+  initializeApp({ credential: cert(JSON.parse(txt)) });
+}
+
+const corta = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+const id = v => typeof v === 'string' && v.length > 0 && v.length <= 300 && !v.includes('/');
+const msDe = t => (t && t.toMillis ? t.toMillis() : 0);
+const nombreCorto = n => String(n || '').trim().split(/\s+/).slice(0, 2).join(' ');
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') { res.status(405).json({ error: 'Solo POST' }); return; }
+  try { iniciar(); } catch (e) { console.error(e); res.status(500).json({ error: e.message }); return; }
+  const db = getFirestore();
+
+  /* 1. ¿quién llama? */
+  const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+  if (!m) { res.status(401).json({ error: 'Sin sesión' }); return; }
+  let yo;
+  try { yo = (await getAuth().verifyIdToken(m[1])).uid; } catch (e) { res.status(401).json({ error: 'Sesión no válida' }); return; }
+
+  const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+  let clave, destinos = [], pref, titulo, cuerpo, url, tag;
+
+  try {
+    /* 2. ¿qué pasó y a quién avisar? */
+    if (b.tipo === 'msj' && id(b.chat) && id(b.msj)) {
+      const [c, s] = await Promise.all([db.doc(`chats/${b.chat}`).get(), db.doc(`chats/${b.chat}/msjs/${b.msj}`).get()]);
+      if (!c.exists || !s.exists) return res.status(404).json({ error: 'No existe' });
+      const ch = c.data(), x = s.data();
+      if (x.uid !== yo || !(ch.miembros || []).includes(yo)) return res.status(403).json({ error: 'No es tuyo' });
+      if (Date.now() - msDe(x.t) > RECIENTE_MS) return res.json({ ok: true, viejo: true });
+      destinos = (ch.miembros || []).filter(u => u !== yo);
+      const u = await db.doc(`usuarios/${yo}`).get();
+      titulo = nombreCorto(u.exists && u.data().nombre) || 'Nuevo mensaje';
+      cuerpo = corta((x.hist ? (x.hist.tipo === 'reac' ? 'Reaccionó a tu historia: ' : 'Respondió a tu historia: ') : '') + x.texto, 150);
+      url = '/#chat=' + encodeURIComponent(yo); tag = 'chat-' + b.chat; pref = 'msj';
+      clave = `msj_${b.chat}_${b.msj}`;
+    } else if (b.tipo === 'hist' && id(b.id)) {
+      const s = await db.doc(`historias/${b.id}`).get();
+      if (!s.exists) return res.status(404).json({ error: 'No existe' });
+      const x = s.data();
+      if (x.uid !== yo) return res.status(403).json({ error: 'No es tuya' });
+      if (!x.dojoId) return res.json({ ok: true, sinDojo: true });
+      if (Date.now() - msDe(x.creado) > RECIENTE_MS) return res.json({ ok: true, viejo: true });
+      const q = await db.collection('usuarios').where('dojoId', '==', x.dojoId).select().get();
+      destinos = q.docs.map(d => d.id).filter(u => u !== yo);
+      titulo = corta(x.autor, 60) || 'Tu dojo';
+      cuerpo = x.texto ? corta('Nueva historia: ' + x.texto, 150) : 'Subió una historia nueva';
+      url = '/#historia=' + encodeURIComponent(b.id); tag = 'hist-' + x.dojoId; pref = 'hist';
+      clave = 'hist_' + b.id;
+    } else if (b.tipo === 'enc' && id(b.dojo) && id(b.post)) {
+      const [d, s] = await Promise.all([db.doc(`dojos/${b.dojo}`).get(), db.doc(`dojos/${b.dojo}/muro/${b.post}`).get()]);
+      if (!d.exists || !s.exists) return res.status(404).json({ error: 'No existe' });
+      const x = s.data();
+      if (x.uid !== yo || x.tipo !== 'encuesta') return res.status(403).json({ error: 'No es tuya' });
+      if (Date.now() - msDe(x.creado) > RECIENTE_MS) return res.json({ ok: true, viejo: true });
+      const q = await db.collection('usuarios').where('dojoId', '==', b.dojo).select().get();
+      destinos = q.docs.map(u => u.id).filter(u => u !== yo);
+      titulo = 'Nueva encuesta · ' + corta(d.data().nombre, 50);
+      cuerpo = corta(x.texto, 150);
+      url = '/#dojo=' + encodeURIComponent(b.dojo); tag = 'enc-' + b.post; pref = 'enc';
+      clave = `enc_${b.dojo}_${b.post}`;
+    } else {
+      return res.status(400).json({ error: 'Datos incompletos' });
+    }
+
+    /* 3. una sola vez por cosa (si la app llama dos veces, la segunda no hace nada) */
+    try {
+      await db.doc(`avisosEnviados/${clave}`).create({ en: Timestamp.now(), expiraEn: Timestamp.fromMillis(Date.now() + 3 * 86400000) });
+    } catch (e) {
+      if (e.code === 6 || /already exists/i.test(e.message)) return res.json({ ok: true, repetido: true });
+      throw e;
+    }
+    if (!destinos.length) return res.json({ ok: true, enviados: 0 });
+
+    /* 4. dispositivos de esas personas que quieren este tipo de aviso */
+    const disp = [];
+    for (let i = 0; i < destinos.length; i += 30) {
+      const q = await db.collection('dispositivos').where('uid', 'in', destinos.slice(i, i + 30)).get();
+      q.docs.forEach(d => { const v = d.data(); if ((v.tipos || []).includes(pref)) disp.push({ ref: d.ref, token: v.token, origen: v.origen }); });
+    }
+    if (!disp.length) return res.json({ ok: true, enviados: 0 });
+
+    /* 5. enviar */
+    const mensajes = disp.map(x => ({
+      token: x.token,
+      notification: { title: titulo, body: cuerpo },
+      data: { url, tipo: pref },
+      android: { priority: 'high', notification: { channelId: 'suburi', tag } },
+      webpush: {
+        notification: { tag, renotify: true },
+        fcmOptions: { link: (/^https:\/\/[a-z0-9.-]+$/.test(x.origen || '') ? x.origen : ORIGEN) + url }
+      }
+    }));
+    let ok = 0;
+    for (let i = 0; i < mensajes.length; i += 500) {
+      const r = await getMessaging().sendEach(mensajes.slice(i, i + 500));
+      ok += r.successCount;
+      /* tokens que ya no sirven (app desinstalada, permiso quitado): se borran */
+      await Promise.all(r.responses.map((x, j) => {
+        const c = x.error && x.error.code;
+        return (c === 'messaging/registration-token-not-registered' || c === 'messaging/invalid-registration-token')
+          ? disp[i + j].ref.delete().catch(() => {}) : null;
+      }));
+    }
+    return res.json({ ok: true, enviados: ok });
+  } catch (e) {
+    console.error('notificar', e);
+    return res.status(500).json({ error: e.message || 'error' });
+  }
+}
