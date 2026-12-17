@@ -13,7 +13,6 @@ import { iniciarTiendas } from './tiendas.js';
 import { iniciarCompeticiones } from './competiciones.js';
 import { iniciarHistorias } from './historias.js';
 import { iniciarSocial } from './social.js';
-import { iniciarDojoPerfil } from './dojo-perfil.js';
 import { COLORES_PAIS, colorPrincipal, FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, comprimeImagen, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, bandera, crearEditorFoto, limpiaIg } from './datos-kendo.js';
 const NC = n => (typeof window.nc === 'function' ? window.nc(n) : n); /* nombre corto: primer nombre + primer apellido */
 window.KENDO_OK = true; // la app cargó: el aviso de «no terminó de cargar» no hace falta
@@ -1001,6 +1000,9 @@ async function iniciar() {
     if (window.KB && window.KB.refrescar) window.KB.refrescar();
   }
   function escuchaForoMercado() {
+    /* ¿soy moderador? (para poder borrar temas del foro de otros) */
+    SOY_MOD = false;
+    if (UID && !INVITADO) getDoc(doc(db, 'moderadores', UID)).then(m => { SOY_MOD = m.exists(); if (SOY_MOD && typeof pintaDetalle === 'function' && typeof abierto !== 'undefined' && abierto != null) pintaDetalle(); }).catch(() => {});
     parar.push(onSnapshot(query(collection(db, 'temas'), orderBy('creado', 'desc'), limit(300)), s => {
       RAW_TEMAS = s.docs.map(x => ({ id: x.id, d: x.data({ serverTimestamps: 'estimate' }) })); armaTemas();
     }, e => console.warn('temas', e)));
@@ -1008,7 +1010,11 @@ async function iniciar() {
       RAW_ARTS = s.docs.map(x => ({ id: x.id, d: x.data({ serverTimestamps: 'estimate' }) })); armaArts();
     }, e => console.warn('articulos', e)));
   }
+  let SOY_MOD = false;
   window.KB = Object.assign(window.KB || {}, {
+    /* borrar un tema del foro: su autor o un moderador */
+    puedeBorrarTema(t) { return !!(UID && !INVITADO && t && (t.uid === UID || SOY_MOD)); },
+    borrarTema(id) { return deleteDoc(doc(db, 'temas', String(id))); },
     async publicarTema(t, urls) {
       const media = await fotosA(urls, 4);
       await addDoc(collection(db, 'temas'), { uid: UID, autor: YO.nombre, pais: YO.pais, titulo: t.titulo.slice(0, 90), cat: t.cat.slice(0, 30),
@@ -1056,7 +1062,9 @@ async function iniciar() {
     iniciarCompeticiones({ db, F, parar, uid: () => UID, aviso, msDe });
     iniciarHistorias({ db, F, app, CDN, parar, uid: () => UID, invitado: () => INVITADO, aviso, hace, msDe });
     iniciarSocial({ db, F, parar, uid: () => UID, aviso, hace, msDe });
-    iniciarDojoPerfil({ db, F, app, CDN, parar, uid: () => UID, invitado: () => INVITADO, aviso, hace, msDe });
+    /* el perfil del dojo se carga aparte: si ese archivo fallara, el resto de la app sigue funcionando (y el dojo se abre con la ficha sencilla) */
+    import('./dojo-perfil.js').then(m => m.iniciarDojoPerfil({ db, F, app, CDN, parar, uid: () => UID, invitado: () => INVITADO, aviso, hace, msDe }))
+      .catch(e => console.warn('perfil del dojo', e));
     parar.push(onSnapshot(query(collection(db, 'posts'), orderBy('creado', 'desc'), limit(100)), snap => {
       RAW_POSTS = snap.docs.map(s => ({ id: s.id, d: s.data({ serverTimestamps: 'estimate' }) }));
       armaPosts(); repinta(); actualizaNotif();
