@@ -595,6 +595,10 @@ async function borrar(id, vpath, conVistas = true) {
 async function limpia() {
   if (!yo()) return;
   if (limpiado) return; limpiado = true;
+  /* AHORRO DE LECTURAS: la limpieza se hace como mucho una vez cada 6 horas por dispositivo
+     (las historias vencidas ya no se muestran: la fila solo pide las de las últimas 24 h) */
+  const kL = 'kd_hs_limpia_' + yo();
+  try { if (Date.now() - Number(localStorage.getItem(kL) || 0) < 6 * 36e5) return; localStorage.setItem(kL, String(Date.now())); } catch (e) {}
   try {
     const s = await C.F.getDocs(C.F.query(C.F.collection(C.db, 'historias'), C.F.where('uid', '==', yo())));
     for (const d of s.docs) { const v = d.data(), t = C.msDe(v.creado); if (t && t < Date.now() - DIA) await borrar(d.id, v.vpath); }
@@ -770,10 +774,12 @@ function nueva(dojo) {
         });
         video = await SS.getDownloadURL(r);
       }
-      await C.F.addDoc(C.F.collection(C.db, 'historias'), {
+      const nueva = await C.F.addDoc(C.F.collection(C.db, 'historias'), {
         uid: yo(), autor: (S.dojo ? S.dojo.nombre : ((typeof YO !== 'undefined' && YO.nombre) || '')).slice(0, 80), ...(S.dojo ? { dojoId: String(S.dojo.id) } : {}), foto: S.video ? '' : S.foto, video, vpath, texto, ...(S.video && S.poster ? { poster: S.poster } : {}),
         ty: Math.round(S.ty * 100) / 100, fondo: (S.foto || S.video) ? '' : S.fondo, ...(musDe(S.musica) ? { musica: { id: S.musica.id, ini: S.musica.ini } } : {}), creado: C.F.serverTimestamp(), expiraEn: expira()
       });
+      /* historia del dojo: aviso push a sus miembros (notificaciones.js) */
+      if (S.dojo && window.KB && window.KB.avisar) window.KB.avisar({ tipo: 'hist', id: nueva.id });
       delete m.dataset.subiendo; cerrarEd(m); C.aviso('Historia compartida');
     } catch (x) {
       if (vpath) borraVideo(vpath);
