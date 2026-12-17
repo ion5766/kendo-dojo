@@ -307,7 +307,7 @@ async function iniciar() {
     e$('#pfGrado').onchange = () => { verSho(); if (!porTocado) { e$('#pfPor').value = porDefecto(e$('#pfGrado').value); verFed(); } };
     verFed(); verSho();
     if (e$('#pfNo')) e$('#pfNo').onclick = capaCierra;
-    if (e$('#pfSalir')) e$('#pfSalir').onclick = () => A.signOut(auth);
+    if (e$('#pfSalir')) e$('#pfSalir').onclick = () => salirAvisos().finally(() => A.signOut(auth));
     e$('#pfOk').onclick = async () => {
       const nombre = nombreBonito(e$('#pfNom').value);
       if (!nombreCompletoOk(nombre)) { e$('#pfErr').textContent = 'Escribe tu nombre completo: al menos un nombre y un apellido (por ejemplo, Nayeli López). Así los moderadores pueden distinguir a dos personas con el mismo nombre.'; e$('#pfNom').focus(); return; }
@@ -391,7 +391,7 @@ async function iniciar() {
         tiempo: hace(d.creado && d.creado.toMillis ? d.creado.toMillis() : 0),
         texto: d.texto || '', foto: null, media: d.media || [], r, mia: reac[UID] || null,
         c: (d.c || []).map(c => { const cu = USERS[c.uid]; return { ...c, autor: (cu && cu.nombre) || c.autor, pais: (cu && cu.pais) || c.pais, tiempo: hace(c.t) }; }),
-        draft: a.draft, gd: a.gd
+        editado: !!d.editado, draft: a.draft, gd: a.gd
       };
     });
     POSTS.splice(0, POSTS.length, ...lista);
@@ -1002,7 +1002,7 @@ async function iniciar() {
   function escuchaForoMercado() {
     /* ¿soy moderador? (para poder borrar temas del foro de otros) */
     SOY_MOD = false;
-    if (UID && !INVITADO) getDoc(doc(db, 'moderadores', UID)).then(m => { SOY_MOD = m.exists(); if (SOY_MOD && typeof pintaDetalle === 'function' && typeof abierto !== 'undefined' && abierto != null) pintaDetalle(); }).catch(() => {});
+    if (UID && !INVITADO) getDoc(doc(db, 'moderadores', UID)).then(m => { SOY_MOD = m.exists(); if (SOY_MOD && typeof pintaDetalle === 'function' && typeof abierto !== 'undefined' && abierto != null) pintaDetalle(); if (SOY_MOD) repinta(); }).catch(() => {});
     parar.push(onSnapshot(query(collection(db, 'temas'), orderBy('creado', 'desc'), limit(300)), s => {
       RAW_TEMAS = s.docs.map(x => ({ id: x.id, d: x.data({ serverTimestamps: 'estimate' }) })); armaTemas();
     }, e => console.warn('temas', e)));
@@ -1013,6 +1013,9 @@ async function iniciar() {
   let SOY_MOD = false;
   window.KB = Object.assign(window.KB || {}, {
     /* borrar un tema del foro: su autor o un moderador */
+    /* publicaciones del muro: su autor las edita y borra; un moderador también puede borrarlas */
+    postMio(p) { return !!(UID && !INVITADO && p && p.uid === UID); },
+    puedeBorrarPost(p) { return !!(UID && !INVITADO && p && SOY_MOD); },
     puedeBorrarTema(t) { return !!(UID && !INVITADO && t && (t.uid === UID || SOY_MOD)); },
     borrarTema(id) { return deleteDoc(doc(db, 'temas', String(id))); },
     async publicarTema(t, urls) {
@@ -1065,6 +1068,9 @@ async function iniciar() {
     /* el perfil del dojo se carga aparte: si ese archivo fallara, el resto de la app sigue funcionando (y el dojo se abre con la ficha sencilla) */
     import('./dojo-perfil.js').then(m => m.iniciarDojoPerfil({ db, F, app, CDN, parar, uid: () => UID, invitado: () => INVITADO, aviso, hace, msDe }))
       .catch(e => console.warn('perfil del dojo', e));
+    /* notificaciones push (mensajes, historias y encuestas del dojo): también aparte, por si fallara */
+    import('./notificaciones.js').then(m => m.iniciarNotificaciones({ db, F, app, auth, CDN, uid: () => UID, aviso }))
+      .catch(e => console.warn('notificaciones', e));
     parar.push(onSnapshot(query(collection(db, 'posts'), orderBy('creado', 'desc'), limit(100)), snap => {
       RAW_POSTS = snap.docs.map(s => ({ id: s.id, d: s.data({ serverTimestamps: 'estimate' }) }));
       armaPosts(); repinta(); actualizaNotif();
@@ -1127,25 +1133,89 @@ async function iniciar() {
 
   /* ---------- reemplazar la capa de datos DB ---------- */
   DB.feed = async () => POSTS;
-  DB.publicar = async (texto, media) => {
-    const fotos = [];
-    for (const m of media || []) {
-      if (m.t === 'video') { aviso('Por ahora solo se guardan fotos; el video se omitió'); continue; }
-      fotos.push({ t: 'foto', u: await comprime(m.u) });
+  /* Firebase Storage (solo para los videos del muro; se carga la primera vez que se usa) */
+  let STP = null;
+  const storageP = async () => { if (!STP) { const S = await import(CDN + 'firebase-storage.js'); STP = { S, st: S.getStorage(app) }; } return STP; };
+  const MAX_VIDEO = 100 * 1024 * 1024;
+  const falla = t => { aviso(t); const e = new Error(t); e.avisado = true; return e; };
+
+  DB.publicar = async (texto, media, progreso) => {
+    const lista = media || [];
+    if (!texto && !lista.length) throw falla('Escribe algo o agrega una foto');
+    const nFotos = lista.filter(m => m.t !== 'video').length;
+    /* todas las fotos van dentro de la publicación, que en Firestore no puede pasar de 1 MB:
+       se reparte ese espacio entre las fotos y cada una se achica hasta que entra */
+    const porFoto = nFotos ? Math.min(280000, Math.floor(880000 / nFotos)) : 0;
+    for (const m of lista) {
+      if (m.t === 'video' && m.f && m.f.size > MAX_VIDEO) throw falla('El video pesa ' + Math.round(m.f.size / 1048576) + ' MB; el máximo es 100 MB. Recórtalo o grábalo en menor calidad.');
     }
-    let total = fotos.reduce((n, f) => n + f.u.length, 0);
-    if (total > 900000) { aviso('Las fotos pesan demasiado; prueba con menos fotos'); throw new Error('fotos muy grandes'); }
-    if (!texto && !fotos.length) { aviso('Escribe algo o agrega una foto'); throw new Error('vacío'); }
+    const fotos = [], subidos = [];
+    let iFoto = 0;
     try {
+      for (const m of lista) {
+        if (m.t === 'video') {
+          const archivo = m.f || await (await fetch(m.u)).blob();
+          const tipo = archivo.type || 'video/mp4';
+          const ext = (/(mp4|quicktime|webm|3gpp|x-m4v)/.exec(tipo) || ['mp4'])[0].replace('quicktime', 'mov').replace('3gpp', '3gp').replace('x-m4v', 'm4v');
+          const { S, st } = await storageP();
+          const ruta = `posts/${UID}/${Date.now()}-${subidos.length}.${ext}`;
+          const r = S.ref(st, ruta);
+          await new Promise((ok, mal) => {
+            const t = S.uploadBytesResumable(r, archivo, { contentType: /^video\//.test(tipo) ? tipo : 'video/mp4', cacheControl: 'public,max-age=604800' });
+            t.on('state_changed', x => { if (progreso) progreso('Subiendo video ' + Math.round(x.bytesTransferred / Math.max(1, x.totalBytes) * 100) + '%'); }, mal, ok);
+          });
+          subidos.push(ruta);
+          fotos.push({ t: 'video', u: await S.getDownloadURL(r), p: ruta });
+        } else {
+          iFoto++; if (progreso) progreso(nFotos > 1 ? `Preparando foto ${iFoto}/${nFotos}…` : 'Preparando foto…');
+          fotos.push({ t: 'foto', u: await comprimePost(m.f || m.u, porFoto) });
+        }
+      }
+      if (progreso) progreso('Publicando…');
       const ref = await addDoc(collection(db, 'posts'), {
         uid: UID, autor: YO.nombre, pais: YO.pais, texto: texto.slice(0, 2000), media: fotos, reac: {}, c: [], creado: serverTimestamp()
       });
       return { id: ref.id };
-    } catch (e) { aviso(msg(e)); throw e; }
+    } catch (e) {
+      /* si algo falló, se borran los videos que ya se habían subido */
+      subidos.forEach(ruta => storageP().then(({ S, st }) => S.deleteObject(S.ref(st, ruta))).catch(() => {}));
+      if (e && e.avisado) throw e;
+      const c = e && e.code;
+      throw falla(c === 'foto/ilegible' ? e.message
+        : c === 'storage/unauthorized' ? 'Firebase Storage rechazó el video. Hay que publicar las reglas nuevas de Storage (ver GUIA.md).'
+        : c === 'storage/unknown' || c === 'storage/retry-limit-exceeded' || c === 'storage/canceled' ? 'No se pudo subir el video. Revisa tu conexión e inténtalo otra vez.'
+        : /^storage\//.test(c || '') ? 'No se pudo subir el video (' + c + ').'
+        : msg(e));
+    }
+  };
+  DB.editarPost = (id, texto) => updateDoc(doc(db, 'posts', String(id)), { texto: String(texto).slice(0, 2000), editado: serverTimestamp() });
+  DB.borrarPost = async id => {
+    const raw = RAW_POSTS.find(x => x.id == id), rutas = ((raw && raw.d.media) || []).map(m => m && m.p).filter(Boolean);
+    await deleteDoc(doc(db, 'posts', String(id)));
+    for (const ruta of rutas) { try { const { S, st } = await storageP(); await S.deleteObject(S.ref(st, ruta)); } catch (e) { console.warn('video del post', e); } }
   };
 
-  /* Fotos: se reducen (máx. 1080 px, JPEG) y se guardan dentro de la publicación.
-     Así no hace falta Firebase Storage, que exige el plan de pago. */
+  /* Fotos: se reducen (JPEG) y se guardan dentro de la publicación, sin usar Storage.
+     Se lee el archivo original; si el navegador no sabe abrirlo con <img> (p. ej. HEIC del iPhone en Android o
+     en PC) se prueba con createImageBitmap, y si tampoco se puede se avisa con un mensaje claro. */
+  async function abreImagen(fuente) {
+    const url = typeof fuente === 'string' ? fuente : URL.createObjectURL(fuente);
+    try {
+      return await new Promise((ok, mal) => { const img = new Image(); img.onload = () => ok(img); img.onerror = mal; img.src = url; });
+    } catch (e) {
+      try {
+        const blob = typeof fuente === 'string' ? await (await fetch(fuente)).blob() : fuente;
+        return await createImageBitmap(blob);
+      } catch (e2) {
+        const nom = (fuente && fuente.name) || '', heic = /heic|heif/i.test(nom + ' ' + ((fuente && fuente.type) || ''));
+        const err = new Error(heic
+          ? 'Esta foto está en formato HEIC (iPhone) y este navegador no la puede abrir. En el iPhone ve a Ajustes → Cámara → Formatos → «Más compatible», o envíate la foto como JPG.'
+          : 'No se pudo leer una de las fotos' + (nom ? ' (' + nom + ')' : '') + '. Prueba con otra foto o tómale captura de pantalla.');
+        err.code = 'foto/ilegible'; throw err;
+      }
+    } finally { if (typeof fuente !== 'string') setTimeout(() => URL.revokeObjectURL(url), 0); }
+  }
+  /* (la usan el perfil, el dojo y los certificados) */
   function comprime(url, lado = 1080, calidad = 0.72) {
     return new Promise((ok, mal) => {
       const img = new Image();
@@ -1159,6 +1229,24 @@ async function iniciar() {
       };
       img.onerror = mal; img.src = url;
     });
+  }
+  async function comprimePost(fuente, maxBytes = 280000) {
+    const img = await abreImagen(fuente);
+    const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+    let lado = 1080, out = '';
+    for (let paso = 0; paso < 6; paso++) {
+      const f = Math.min(1, lado / Math.max(w0, h0));
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w0 * f)); c.height = Math.max(1, Math.round(h0 * f));
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      let q = 0.72; out = c.toDataURL('image/jpeg', q);
+      while (out.length > maxBytes && q > 0.45) { q -= 0.09; out = c.toDataURL('image/jpeg', q); }
+      c.width = c.height = 0;
+      if (out.length <= maxBytes) break;
+      lado = Math.round(lado * 0.78);
+    }
+    if (img.close) img.close();
+    if (!out || out.length < 100) { const err = new Error('No se pudo preparar una de las fotos. Prueba con otra.'); err.code = 'foto/ilegible'; throw err; }
+    return out;
   }
 
   /* Reacciones: la app cambia el contador en pantalla y aquí se guarda */
@@ -1194,8 +1282,11 @@ async function iniciar() {
     const caja = document.createElement('div'); caja.className = 'fb-cuenta';
     caja.innerHTML = `<div class="lb">Cuenta</div><p class="meta" id="fbQuien"></p><button type="button" class="btn claro" id="fbSalir" style="margin-top:8px">Cerrar sesión</button>`;
     acc.parentNode.insertBefore(caja, acc);
-    e$('#fbSalir').onclick = () => { e$('#mAj').hidden = true; if (INVITADO) { salirInvitado(); return; } A.signOut(auth); if (LOGIN_NATIVO) LOGIN_NATIVO.signOut().catch(() => {}); };
+    e$('#fbSalir').onclick = () => { e$('#mAj').hidden = true; if (INVITADO) { salirInvitado(); return; } salirAvisos().finally(() => A.signOut(auth)); if (LOGIN_NATIVO) LOGIN_NATIVO.signOut().catch(() => {}); };
   }
+
+  /* al cerrar sesión, este dispositivo deja de recibir los avisos push de esa cuenta (notificaciones.js) */
+  function salirAvisos() { try { return Promise.race([(window.KB && window.KB.notifSalir) ? window.KB.notifSalir() : Promise.resolve(), new Promise(r => setTimeout(r, 2500))]); } catch (e) { return Promise.resolve(); } }
 
   /* ---------- estado de la sesión ---------- */
   /* Vuelta de Google tras entrar «redirigiendo» (cuando el navegador bloquea la ventana) */
