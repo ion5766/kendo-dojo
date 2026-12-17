@@ -20,6 +20,29 @@
     this.unobserve=function(){};this.disconnect=function(){};};
 })();
 </script>
+<script>
+/* Recarga «limpia». A veces Chrome del celular deja a medias la descarga de un archivo de la app
+   (por ejemplo, si la pestaña quedó congelada cuando se subió una versión nueva) y, mientras tanto,
+   cualquier otra descarga de ESE MISMO archivo espera sin fin: la página se queda en «Cargando…».
+   Al reintentar, la dirección lleva ?r=número y aquí pedimos todos los archivos de la app con ese
+   número, así son descargas nuevas que no esperan a las atascadas.
+   Si se añade un módulo .js nuevo a la app, añádelo también a esta lista. */
+(function(){
+  var MODS=['firebase-app.js','firebase-config.js','datos-kendo.js','tiendas.js','competiciones.js','historias.js','social.js','dojo-perfil.js','mapa-paises.js'];
+  window.suburiRecarga=function(){
+    var q=location.search.replace(/([?&])r=\d+&?/,'$1').replace(/[?&]$/,'');
+    location.replace(location.pathname+(q?q+'&':'?')+'r='+Date.now()+location.hash);
+  };
+  var m=/[?&]r=(\d+)/.exec(location.search);
+  if(!m) return;
+  try{
+    var map={imports:{}},base=location.href.replace(/[?#].*$/,'').replace(/[^\/]*$/,'');
+    for(var i=0;i<MODS.length;i++){ map.imports[base+MODS[i]]=base+MODS[i]+'?r='+m[1]; map.imports['./'+MODS[i]]=base+MODS[i]+'?r='+m[1]; }
+    var sc=document.createElement('script'); sc.type='importmap'; sc.textContent=JSON.stringify(map);
+    document.currentScript.parentNode.insertBefore(sc,document.currentScript.nextSibling);
+  }catch(e){}
+})();
+</script>
 <title>Suburi – Comunidad de kendokas</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FFFFFF">
@@ -1115,7 +1138,7 @@ img,video,canvas,iframe{max-width:100%}
     <p id="arrTxt" style="margin:0;color:#5E6272">Cargando&hellip;</p>
     <div id="arrAyuda" hidden style="margin-top:14px">
       <p style="margin:0 0 12px">La p&aacute;gina est&aacute; tardando en cargar. Toca <b>Reintentar</b>.</p>
-      <button type="button" onclick="location.reload()" style="padding:10px 20px;font:inherit;border:0;border-radius:6px;background:#9E1B1E;color:#fff;cursor:pointer">Reintentar</button>
+      <button type="button" onclick="window.suburiRecarga?suburiRecarga():location.reload()" style="padding:10px 20px;font:inherit;border:0;border-radius:6px;background:#9E1B1E;color:#fff;cursor:pointer">Reintentar</button>
       <p style="margin:14px 0 0;color:#5E6272;font-size:.85rem">Si sigue igual, apaga el WiFi (o activa y desactiva el modo avi&oacute;n) unos segundos y vuelve a abrir la p&aacute;gina.</p>
     </div>
   </div>
@@ -1138,7 +1161,7 @@ img,video,canvas,iframe{max-width:100%}
     if(Date.now()-ya>120000){
       try{ sessionStorage.setItem('suburiReint',String(Date.now())); }catch(e){}
       var t=document.getElementById('arrTxt'); if(t) t.innerHTML='Reintentando&hellip;';
-      location.replace(location.pathname+(location.search?location.search+'&':'?')+'r='+Date.now()+location.hash);
+      if(window.suburiRecarga) suburiRecarga(); else location.reload();
       return;
     }
     var a=document.getElementById('arrAyuda'); if(a) a.hidden=false;
@@ -2597,7 +2620,7 @@ import('./firebase-app.js').catch(function(e){
     +'<p style="margin:0 0 10px">'+(arch?'Falta subir o hay que actualizar el archivo <b>'+arch+'</b>.':'Uno de los archivos de la página falta o quedó desactualizado.')
     +' Sube juntos, en un solo commit, la última versión de <b>index.html, firebase-app.js, datos-kendo.js, competiciones.js, tiendas.js, historias.js y social.js</b>.</p>'
     +'<p style="margin:0 0 14px;color:#6B6E78;font-size:.85rem;word-break:break-word">Detalle técnico: '+m.replace(/[<>&]/g,'')+'</p>'
-    +'<button type="button" onclick="location.reload()" style="padding:8px 16px;font:inherit;border:0;border-radius:6px;background:#9E1B1E;color:#fff;cursor:pointer">Recargar</button></div>';
+    +'<button type="button" onclick="window.suburiRecarga?suburiRecarga():location.reload()" style="padding:8px 16px;font:inherit;border:0;border-radius:6px;background:#9E1B1E;color:#fff;cursor:pointer">Recargar</button></div>';
   document.body.appendChild(d);
   console.error('Suburi: no cargó firebase-app.js', e);
 });
