@@ -232,18 +232,27 @@ export function activaVisor() {
 }
 
 /* ---------- Fotos de las sedes (subcolección dojos/{id}/fotos) ---------- */
+/* AHORRO DE LECTURAS: las fotos de un dojo se recuerdan 10 minutos; al abrir la misma ficha otra vez no se vuelven a leer.
+   Al guardar cambios en las fotos (guardaFotosDojo) se olvidan y se leen de nuevo. */
+const FOTOS_DOJO = new Map(), FOTOS_TTL = 10 * 60 * 1000;
 export async function cargaFotosDojo(F, db, dojoId) {
+  const k = String(dojoId), c = FOTOS_DOJO.get(k);
+  if (c && Date.now() - c.t < FOTOS_TTL) return c.l.map(x => ({ ...x }));
   const snap = await F.getDocs(F.collection(db, 'dojos', dojoId, 'fotos'));
-  return snap.docs.map(x => ({ id: x.id, ...x.data() }));
+  const l = snap.docs.map(x => ({ id: x.id, ...x.data() }));
+  FOTOS_DOJO.set(k, { t: Date.now(), l });
+  return l.map(x => ({ ...x }));
 }
 /* Aplica lo que devolvió leer().fotos: borra las quitadas y sube las nuevas */
 export async function guardaFotosDojo(F, db, dojoId, plan) {
   if (!plan) return;
+  FOTOS_DOJO.delete(String(dojoId));
   for (const id of plan.borrar) await F.deleteDoc(F.doc(db, 'dojos', dojoId, 'fotos', id));
   for (const n of plan.nuevas) {
     const img = await comprimeImagen(n.file, 900, 0.72, 'image/jpeg', 300000);
     await F.addDoc(F.collection(db, 'dojos', dojoId, 'fotos'), { sede: n.sede, img, creado: F.serverTimestamp() });
   }
+  FOTOS_DOJO.delete(String(dojoId));
 }
 /* Rellena los huecos [data-sede-fotos] de una ficha con las fotos ya cargadas */
 export function pintaFotosSedes(raiz, fotos) {
