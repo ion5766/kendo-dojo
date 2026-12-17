@@ -62,6 +62,30 @@ const err = e => C.aviso('No se pudo: ' + (e && (e.code || e.message) || 'error'
 const vKey = () => 'kd_hv_' + yo();
 const guardaVisto = () => { try { localStorage.setItem(vKey(), JSON.stringify([...VISTO].slice(-400))); } catch (e) {} };
 const activa = x => x.t > Date.now() - DIA;
+/* ---------- volumen (historias y todos los videos de la app) ---------- */
+let VOL = (() => { try { const v = parseFloat(localStorage.getItem('suburi_vol')); return v >= 0 && v <= 1 ? v : 1; } catch (e) { return 1; } })();
+/* en iPhone/iPad el volumen solo se cambia con los botones del teléfono: ahí no sale la barra */
+const VOL_OK = (() => { try { const a = document.createElement('audio'); a.volume = 0.5; return Math.abs(a.volume - 0.5) < 0.01; } catch (e) { return false; } })();
+const ponVol = v => { VOL = Math.max(0, Math.min(1, v)); try { localStorage.setItem('suburi_vol', String(VOL)); } catch (e) {} };
+const ICO_VOL = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+function volVideo(v) {
+  if (!VOL_OK || !v || v.closest('#hsVer,#mHist,.pv')) return;
+  if (!v.dataset.volListo) { v.dataset.volListo = '1'; v.volume = VOL; }
+  const par = v.parentElement; if (!par) return;
+  if (getComputedStyle(par).position === 'static') par.style.position = 'relative';
+  let c = v._volCtl;
+  if (!c) {
+    c = document.createElement('div'); c.className = 'vol-ctl';
+    c.innerHTML = `${ICO_VOL}<input type="range" min="0" max="1" step="0.05" aria-label="Volumen del video">`;
+    const r = c.querySelector('input'); r.value = v.muted ? 0 : v.volume;
+    r.oninput = () => { const n = +r.value; v.volume = n; v.muted = n === 0; ponVol(n); };
+    ['click', 'pointerdown', 'touchstart'].forEach(t => c.addEventListener(t, e => e.stopPropagation(), { passive: true }));
+    v.addEventListener('volumechange', () => { const n = v.muted ? 0 : v.volume; if (Math.abs(+r.value - n) > 0.01) r.value = n; });
+    par.appendChild(c); v._volCtl = c;
+  }
+  c.style.top = (v.offsetTop + 8) + 'px';
+  c.style.right = Math.max(8, par.clientWidth - (v.offsetLeft + v.offsetWidth) + 8) + 'px';
+}
 
 /* ---------- estilos (mismo diseño sobrio de la app) ---------- */
 function ponCss() {
@@ -86,6 +110,10 @@ function ponCss() {
 .hs-esc video.hs-foto{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;background:#000}
 .hs-prev video{width:100%;height:100%;object-fit:contain;pointer-events:none}
 .hs-son{font-size:1.15rem}
+.hs-vol{width:84px;accent-color:#fff;margin:0 2px;cursor:pointer}
+@media(max-width:380px){.hs-vol{width:64px}}
+.vol-ctl{position:absolute;z-index:3;display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:rgba(10,10,12,.6);color:#fff;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.vol-ctl input{width:84px;accent-color:#fff;margin:0;cursor:pointer}
 .hs-mus-et{font-size:.75rem;color:#fff;opacity:.85;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:6px}
 .hs-mus{border:1px solid #DAD6CE;border-radius:10px;padding:8px 10px;margin:6px 0;background:#fff}
 .hs-mus-l{display:grid;gap:4px;max-height:220px;overflow:auto}
@@ -232,6 +260,18 @@ function visor() {
   };
   esc.addEventListener('pointerup', suelta); esc.addEventListener('pointercancel', suelta);
   esc.addEventListener('contextmenu', e => e.preventDefault());
+  /* barra de volumen de la historia (al moverla la historia se pausa) */
+  m.addEventListener('input', e => {
+    if (!e.target.matches('[data-hs-vol]') || !V) return;
+    ponVol(+e.target.value);
+    const a = V.mus ? musVisor() : V.vid;
+    if (a) { a.volume = VOL; }
+    if (VOL > 0 && MUDO) { MUDO = false; if (a) a.muted = false; sonando(); }
+    else if (VOL === 0 && !MUDO) { MUDO = true; if (a) a.muted = true; }
+    pintaSon();
+  });
+  m.addEventListener('pointerdown', e => { if (e.target.matches('[data-hs-vol]')) pausa('vol', true); });
+  addEventListener('pointerup', () => { if (V && V.pausas.has('vol')) pausa('vol', false); });
   m.addEventListener('click', async e => {
     const fl = e.target.closest('[data-hs-ant],[data-hs-sig]'); if (fl && V) { fl.dataset.hsAnt !== undefined ? anterior() : siguiente(); return; }
     const b = e.target.closest('[data-hs-son],[data-hs-x],[data-hs-borrar],[data-hs-vistas],[data-hs-hojax],[data-hs-reac],[data-hs-cor],[data-hs-enviar],[data-hs-perfil]');
@@ -304,7 +344,7 @@ function sonando() {
   if (V.pausas.size) { if (!vd.paused) vd.pause(); }
   else if (V.cargada && vd.paused && !vd.ended) vd.play().catch(() => { vd.muted = true; MUDO = true; pintaSon(); vd.play().catch(() => {}); });
 }
-function pintaSon() { const b = $q('[data-hs-son]'); if (b) { b.textContent = MUDO ? '🔇' : '🔊'; b.setAttribute('aria-label', MUDO ? 'Activar sonido' : 'Silenciar'); } }
+function pintaSon() { const r = $q('[data-hs-vol]'); if (r) r.value = MUDO ? 0 : VOL; const b = $q('[data-hs-son]'); if (b) { b.textContent = MUDO ? '🔇' : '🔊'; b.setAttribute('aria-label', MUDO ? 'Activar sonido' : 'Silenciar'); } }
 function tic(t) {
   if (!V) return;
   const dt = V.ult ? Math.min(100, t - V.ult) : 0; V.ult = t;
@@ -359,11 +399,11 @@ function muestra() {
   V.el = 0; V.cargada = false; V.vid = null; V.dur = DUR;
   /* música: suena el fragmento elegido; con música, la foto dura lo que el fragmento y el video va sin su audio */
   const pista = musDe(x.musica); V.mus = pista ? { id: pista.id, ini: Math.max(0, Math.min(MUS_LARGO - MUS_CLIP, +x.musica.ini || 0)) } : null; V.musIntento = false;
-  { const a = musVisor(); a.pause(); if (V.mus) { if (!a.src.endsWith(musUrl(V.mus.id))) a.src = musUrl(V.mus.id); try { a.currentTime = V.mus.ini; } catch (e) {} a.muted = MUDO; if (!x.video) V.dur = MUS_CLIP * 1000; } }
+  { const a = musVisor(); a.pause(); if (V.mus) { if (!a.src.endsWith(musUrl(V.mus.id))) a.src = musUrl(V.mus.id); try { a.currentTime = V.mus.ini; } catch (e) {} a.muted = MUDO; if (VOL_OK) a.volume = VOL; if (!x.video) V.dur = MUS_CLIP * 1000; } }
   $q('#hsHoja').hidden = true; pausa('hoja', false);
   $q('#hsBarras').innerHTML = g.hs.map((y, k) => `<i><b class="${k === V.i ? 'on' : ''}" style="width:${k < V.i ? 100 : 0}%"></b></i>`).join('');
   const q = quien(claveH(x), x.autor), n = q.n;
-  $q('#hsQuien').innerHTML = `<button type="button" class="hs-btn" data-hs-perfil style="display:flex;align-items:center;gap:8px;padding:0">${q.av}<b>${h(x.dojoId ? n : mia ? 'Tu historia' : NC(n))}</b></button><span class="meta">${h(C.hace(x.t))}</span><span class="esp"></span>${musDe(x.musica) ? `<span class="hs-mus-et">🎵 ${h(musDe(x.musica).t)}</span>` : ''}${x.video || musDe(x.musica) ? `<button type="button" class="hs-btn hs-son" data-hs-son></button>` : ''}<button type="button" class="hs-btn hs-x" data-hs-x aria-label="Cerrar">×</button>`;
+  $q('#hsQuien').innerHTML = `<button type="button" class="hs-btn" data-hs-perfil style="display:flex;align-items:center;gap:8px;padding:0">${q.av}<b>${h(x.dojoId ? n : mia ? 'Tu historia' : NC(n))}</b></button><span class="meta">${h(C.hace(x.t))}</span><span class="esp"></span>${musDe(x.musica) ? `<span class="hs-mus-et">🎵 ${h(musDe(x.musica).t)}</span>` : ''}${x.video || musDe(x.musica) ? `<button type="button" class="hs-btn hs-son" data-hs-son></button>${VOL_OK ? `<input type="range" class="hs-vol" data-hs-vol min="0" max="1" step="0.05" value="${MUDO ? 0 : VOL}" aria-label="Volumen">` : ''}` : ''}<button type="button" class="hs-btn hs-x" data-hs-x aria-label="Cerrar">×</button>`;
   const cont = $q('#hsCont');
   /* fundido de entrada */
   cont.classList.add('otra'); void cont.offsetWidth; cont.classList.remove('otra');
@@ -371,7 +411,7 @@ function muestra() {
     cont.style.background = '';
     /* portada (o un fondo difuminado del avatar) mientras el video carga; el video aparece cuando ya se mueve */
     cont.innerHTML = `${x.poster ? `<img class="hs-portada" src="${x.poster}" alt="">` : ''}<span class="hs-carga" aria-hidden="true"></span>${textoHtml(x, true)}`;
-    const vd = videoDe(x); V.vid = vd; vd.muted = MUDO || !!V.mus;
+    const vd = videoDe(x); V.vid = vd; vd.muted = MUDO || !!V.mus; if (VOL_OK) vd.volume = VOL;
     try { vd.currentTime = 0; } catch (e) {}
     vd.classList.add('esperando'); cont.insertBefore(vd, cont.firstChild.nextSibling || null);
     const carga = cont.querySelector('.hs-carga'), tCarga = setTimeout(() => { if (carga && vd.classList.contains('esperando')) carga.classList.add('on'); }, 300);
@@ -797,6 +837,9 @@ export function iniciarHistorias(ctx) {
       const b = e.target.closest('#hsFila [data-hs-ver],#hsFila [data-hs-nueva]'); if (!b || !C || !yo()) return;
       if (b.dataset.hsNueva !== undefined) nueva(); else abre(b.dataset.hsVer);
     });
+    /* cualquier video de la app (publicaciones, foro, dojos, tiendas): barra de volumen y el volumen elegido */
+    document.addEventListener('play', e => { if (e.target instanceof HTMLVideoElement && e.target.controls) volVideo(e.target); }, true);
+    addEventListener('resize', () => document.querySelectorAll('.vol-ctl').forEach(c => { const v = [...c.parentElement.children].find(x => x._volCtl === c); if (v) volVideo(v); }));
     /* cada minuto: las historias de más de 24 h desaparecen */
     setInterval(() => { if (C && yo() && !V) pintaFila(); }, 60000);
   }
