@@ -636,10 +636,10 @@ function nueva(dojo) {
   m.innerHTML = `<div class="hoja"><h3>${dojo ? 'Historia de ' + h(dojo.nombre) : 'Nueva historia'}</h3>
     <div class="hs-prev" id="hsPrev"></div>
     <div class="hs-bts">
-      <label class="btn claro" for="hsFotoCam">📷 Foto</label><input type="file" id="hsFotoCam" accept="image/*" capture="environment" hidden>
-      <label class="btn claro" for="hsVidCam">🎥 Video</label><input type="file" id="hsVidCam" accept="video/*" capture="environment" hidden>
+      <label class="btn claro" for="hsFotoCam">Foto</label><input type="file" id="hsFotoCam" accept="image/*" capture="environment" hidden>
+      <label class="btn claro" for="hsVidCam">Video</label><input type="file" id="hsVidCam" accept="video/*" capture="environment" hidden>
       <label class="btn claro" for="hsArch">Galería</label><input type="file" id="hsArch" accept="image/*,video/*" hidden>
-      <button type="button" class="btn claro" id="hsMusB">🎵 Música</button>
+      <button type="button" class="btn claro" id="hsMusB">Música</button>
       <button type="button" class="btn claro" id="hsSinFoto" hidden>Quitar</button></div>
     <div class="hs-mus" id="hsMus" hidden></div>
     <div class="hs-cols" id="hsCols"><span class="meta">Fondo:</span>${Object.entries(FONDOS).map(([k, c]) => `<button type="button" data-f="${k}" style="background:${c}" aria-label="Fondo ${k}" class="${k === S.fondo ? 'on' : ''}"></button>`).join('')}</div>
