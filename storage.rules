@@ -1,0 +1,46 @@
+rules_version = '2';
+// Reglas de Firebase Storage de Suburi (videos de las historias, de los dojos y del muro).
+// Cópialas en Firebase → Storage → Reglas → Publicar.
+service firebase.storage {
+  match /b/{bucket}/o {
+    // historias/{uid}/{archivo}: cada persona sube solo a su carpeta.
+    // Solo videos, de hasta 100 MB. Los ve cualquiera que haya iniciado sesión.
+    match /historias/{uid}/{archivo} {
+      allow read: if request.auth != null;   // solo con sesión (el invitado no ve historias)
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.size < 100 * 1024 * 1024
+        && request.resource.contentType.matches('video/.*');
+      // Lo borra su dueño o, pasadas 24 horas, cualquiera conectado (limpieza).
+      allow delete: if request.auth != null
+        && (request.auth.uid == uid || resource.timeCreated < request.time - duration.value(24, 'h'));
+    }
+    // dojos/{dojoId}/{archivo}: videos del muro del dojo. Los suben sus senseis (o un moderador), hasta 60 MB.
+    // Los ve cualquiera (también los invitados), como el resto del perfil del dojo.
+    match /dojos/{dojoId}/{archivo} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && (request.auth.uid in firestore.get(/databases/(default)/documents/dojos/$(dojoId)).data.get('admins', [])
+            || firestore.exists(/databases/(default)/documents/moderadores/$(request.auth.uid)))
+        && request.resource.size < 60 * 1024 * 1024
+        && request.resource.contentType.matches('video/.*');
+      allow delete: if request.auth != null
+        && (request.auth.uid in firestore.get(/databases/(default)/documents/dojos/$(dojoId)).data.get('admins', [])
+            || firestore.exists(/databases/(default)/documents/moderadores/$(request.auth.uid)));
+    }
+    // posts/{uid}/{archivo}: videos de las publicaciones del muro. Cada persona sube solo a su carpeta, hasta 100 MB.
+    // Los ve cualquiera (también los invitados, que pueden ver el muro). Los borra su dueño o un moderador.
+    match /posts/{uid}/{archivo} {
+      allow read: if true;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.size < 100 * 1024 * 1024
+        && request.resource.contentType.matches('video/.*');
+      allow delete: if request.auth != null
+        && (request.auth.uid == uid
+            || firestore.exists(/databases/(default)/documents/moderadores/$(request.auth.uid)));
+    }
+    // Todo lo demás está cerrado.
+    match /{todo=**} {
+      allow read, write: if false;
+    }
+  }
+}

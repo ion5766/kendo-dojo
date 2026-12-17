@@ -397,7 +397,8 @@ async function enviar() {
       ult: { texto: texto.slice(0, 120), uid: yo(), t: ts }, leido: { [yo()]: ts }
     }, { merge: true });
     if (!CHATS.has(id)) CHATS.set(id, { id, miembros: [yo(), otro].sort(), act: Date.now(), ult: { texto, uid: yo(), t: Date.now() }, leido: {} });
-    await C.F.addDoc(C.F.collection(C.db, 'chats', id, 'msjs'), { uid: yo(), texto, t: ts });
+    const nuevo = await C.F.addDoc(C.F.collection(C.db, 'chats', id, 'msjs'), { uid: yo(), texto, t: ts });
+    if (window.KB && window.KB.avisar) window.KB.avisar({ tipo: 'msj', chat: id, msj: nuevo.id });   /* aviso push (notificaciones.js) */
     escuchaMsjs();
   } catch (e) {
     MSJS = MSJS.filter(x => x !== prov); pintaMsjs(); t.value = texto; err(e);
@@ -421,7 +422,8 @@ async function enviarA(uid, texto, hist) {
     if (hist.txt) m.hist.txt = String(hist.txt).slice(0, 60);
     if (hist.fondo) m.hist.fondo = String(hist.fondo).slice(0, 10);
   }
-  await C.F.addDoc(C.F.collection(C.db, 'chats', id, 'msjs'), m);
+  const nuevo = await C.F.addDoc(C.F.collection(C.db, 'chats', id, 'msjs'), m);
+  if (window.KB && window.KB.avisar) window.KB.avisar({ tipo: 'msj', chat: id, msj: nuevo.id });   /* aviso push (notificaciones.js) */
   if (ABIERTO === id) escuchaMsjs();
 }
 

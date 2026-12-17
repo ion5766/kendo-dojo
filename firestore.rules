@@ -1,10 +1,13 @@
 rules_version = '2';
-// Reglas de seguridad de Kendo Dojo.
+// Reglas de seguridad de Suburi.
 // Cópialas en Firebase → Firestore Database → Reglas → Publicar.
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function conectado() { return request.auth != null; }
+    // Lo público (publicaciones, historias, perfiles, foro, mercado, torneos) también lo ve un invitado sin cuenta.
+    // Los chats, solicitudes, vistas de historias y datos privados siguen exigiendo cuenta.
+    function lector() { return true; }
     function cambia() { return request.resource.data.diff(resource.data).affectedKeys(); }
     // Es moderador quien tenga un documento en moderadores/{su uid} (se crea a mano en la consola)
     function esMod() { return conectado() && exists(/databases/$(database)/documents/moderadores/$(request.auth.uid)); }
@@ -12,19 +15,79 @@ service cloud.firestore {
     // Perfiles: todos los miembros pueden verlos; cada uno solo edita el suyo.
     // Puntos, combates y logros no los puede cambiar el propio usuario.
     match /usuarios/{uid} {
-      allow read: if conectado();
+      // Nombre completo: al menos nombre y apellido (dos palabras), entre 5 y 60 letras
+      // Foto de perfil opcional: imagen pequeña (máx. ~60 KB)
+      function fotoOk() {
+        return !('foto' in request.resource.data)
+          || (request.resource.data.foto is string && request.resource.data.foto.size() < 100000);
+      }
+      // Edad obligatoria al crear la cuenta (y si se cambia): número entero entre 5 y 110
+      function edadOk() {
+        return request.resource.data.edad is int && request.resource.data.edad >= 5 && request.resource.data.edad <= 110;
+      }
+      // Kamae o estilo (opcional): texto corto
+      function kamaeOk() {
+        return !('kamae' in request.resource.data)
+          || (request.resource.data.kamae is string && request.resource.data.kamae.size() <= 40);
+      }
+      function nombreCompleto() {
+        return request.resource.data.nombre is string
+          && request.resource.data.nombre.size() >= 5 && request.resource.data.nombre.size() <= 60
+          && request.resource.data.nombre.matches('^[^ ]+( [^ ]+)+$');
+      }
+      // Examen de grado anunciado por el propio kendoka: { grado, fecha 'AAAA-MM-DD', estado '' | 'revision' }
+      // ('rechazado' solo lo pone un moderador)
+      function examenOk() {
+        return !('examen' in request.resource.data)
+          || (request.resource.data.examen is map
+              && request.resource.data.examen.keys().hasOnly(['grado', 'fecha', 'estado'])
+              && request.resource.data.examen.grado is string && request.resource.data.examen.grado.size() <= 20
+              && request.resource.data.examen.fecha is string && request.resource.data.examen.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+              && request.resource.data.examen.get('estado', '') in ['', 'revision']);
+      }
+      // Grado por validar: quien crea su cuenta con grado (no Shoshinsha) queda con verif 'pendiente'
+      // hasta que un moderador valida su certificado. Con Shoshinsha no hace falta.
+      function verifAlta() {
+        return (request.resource.data.grado == 'Shoshinsha' && !('verif' in request.resource.data))
+          || (request.resource.data.grado != 'Shoshinsha' && request.resource.data.get('verif', '') == 'pendiente');
+      }
+      function verifAprobado() {
+        let sid = request.resource.data.get('verifSol', '');
+        let sol = get(/databases/$(database)/documents/solicitudes/$(sid)).data;
+        return sid is string && sid.size() > 0
+          && sol.uid == request.auth.uid && sol.tipo == 'grado' && sol.estado == 'aprobada'
+          && sol.objetivo == request.resource.data.grado;
+      }
+      allow read: if lector();
       // Un moderador puede crear perfiles «sin reclamar» y editar o borrar cualquier perfil
       allow create, update, delete: if esMod();
       allow create: if conectado() && request.auth.uid == uid
         && request.resource.data.nombre is string
-        && request.resource.data.nombre.size() >= 3 && request.resource.data.nombre.size() <= 60
+        && nombreCompleto() && fotoOk() && edadOk()
         && request.resource.data.pts == 0 && request.resource.data.combates == 0
         && request.resource.data.logros == []
-        && !('reclamado' in request.resource.data);
+        && !('reclamado' in request.resource.data)
+        && !('rolFed' in request.resource.data)
+        && !('examen' in request.resource.data)
+        && request.resource.data.grado is string && verifAlta()
+        && kamaeOk();
+      // El rol de federación (rolFed) solo lo pone un moderador. El rol de sensei es estar en «admins» de un dojo.
       allow update: if conectado() && request.auth.uid == uid
-        && !cambia().hasAny(['pts', 'combates', 'logros', 'creado', 'reclamado'])
-        && request.resource.data.nombre is string
-        && request.resource.data.nombre.size() >= 3 && request.resource.data.nombre.size() <= 60;
+        // El grado solo lo cambia un moderador (al validar el certificado del examen)
+        && !cambia().hasAny(['pts', 'combates', 'logros', 'creado', 'reclamado', 'rolFed', 'grado'])
+        // verif solo lo quita un moderador; el kendoka solo puede volver a 'pendiente' al reenviar el certificado rechazado
+        && (!cambia().hasAny(['verif']) || (resource.data.get('verif', '') == 'rechazado' && request.resource.data.get('verif', '') == 'pendiente')
+            // o quitarlo él mismo si un moderador ya aprobó el certificado de su grado (verifSol = id de esa solicitud)
+            || (!('verif' in request.resource.data) && verifAprobado()))
+        && (!cambia().hasAny(['examen']) || examenOk())
+        && (!cambia().hasAny(['kamae']) || kamaeOk())
+        && (!cambia().hasAny(['nombre']) || nombreCompleto())
+        && (!cambia().hasAny(['edad']) || edadOk())
+        && (!cambia().hasAny(['sigue']) || (request.resource.data.sigue is list && request.resource.data.sigue.size() <= 3000))
+        // Fotos destacadas (máx. 3) y orden de las fotos del perfil
+        && (!cambia().hasAny(['fijados']) || (request.resource.data.fijados is list && request.resource.data.fijados.size() <= 3))
+        && (!cambia().hasAny(['ordenFotos']) || (request.resource.data.ordenFotos is list && request.resource.data.ordenFotos.size() <= 300))
+        && fotoOk();
     }
 
     // Moderadores: cada uno solo puede comprobar si él mismo lo es. Se añaden desde la consola.
@@ -36,6 +99,72 @@ service cloud.firestore {
     // Dojos. El id del documento es PAÍS_clave (ej.: PE_lima-kendo-kai), así no puede haber
     // dos dojos con el mismo nombre en el mismo país. Salen en el mapa cuando un moderador los aprueba.
     match /dojos/{id} {
+      function logoValido() { return !('logo' in request.resource.data)
+        || (request.resource.data.logo is string && request.resource.data.logo.size() < 120000); }
+      // Editan el dojo solo sus senseis (admins). Quien lo registró solo sube fotos mientras está pendiente.
+      function puedeEditar(d) { return conectado() && request.auth.uid in d.get('admins', []); }
+      function igOk() { return !('ig' in request.resource.data) || (request.resource.data.ig is string && request.resource.data.ig.matches('^[A-Za-z0-9._]{0,30}$')); }
+      function registroPendiente(d) { return conectado() && d.uid == request.auth.uid && d.get('estado', '') == 'pendiente'; }
+      function dojo() { return get(/databases/$(database)/documents/dojos/$(id)).data; }
+
+      // Fotos de las sedes (hasta 3 por sede; cada foto es un documento aparte por tamaño)
+      match /fotos/{foto} {
+        allow read: if dojo().estado == 'aprobado' || puedeEditar(dojo()) || registroPendiente(dojo()) || esMod();
+        allow create: if (puedeEditar(dojo()) || registroPendiente(dojo()) || esMod())
+          && request.resource.data.sede is string
+          && request.resource.data.img is string && request.resource.data.img.size() < 400000;
+        allow delete: if puedeEditar(dojo()) || registroPendiente(dojo()) || esMod();
+        allow update: if false;
+      }
+
+      // Muro del dojo: avisos, fotos, videos y encuestas. Publican solo sus senseis (admins) y los moderadores.
+      // Lo ve todo el mundo (también los invitados). Las encuestas las votan los miembros del dojo.
+      match /muro/{pid} {
+        allow read: if lector();
+        allow create: if (puedeEditar(dojo()) || esMod())
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'autor', 'tipo', 'texto', 'media', 'opciones', 'inicio', 'fin', 'creado'])
+          // inicio / fin: fechas opcionales de la encuesta (desde cuándo y hasta cuándo se vota)
+          && (!('inicio' in request.resource.data) || request.resource.data.inicio is timestamp)
+          && (!('fin' in request.resource.data) || (request.resource.data.fin is timestamp
+                && (!('inicio' in request.resource.data) || request.resource.data.fin > request.resource.data.inicio)))
+          && request.resource.data.tipo in ['aviso', 'encuesta']
+          && request.resource.data.texto is string && request.resource.data.texto.size() <= 2000
+          && request.resource.data.autor is string && request.resource.data.autor.size() <= 80
+          && request.resource.data.media is list && request.resource.data.media.size() <= 4
+          && (request.resource.data.tipo == 'aviso'
+              || (request.resource.data.opciones is list && request.resource.data.opciones.size() >= 2 && request.resource.data.opciones.size() <= 6
+                  && request.resource.data.texto.size() > 0 && request.resource.data.media.size() == 0))
+          && request.resource.data.creado == request.time;
+        allow delete: if puedeEditar(dojo()) || esMod();
+        allow update: if false;
+        // votos/{uid}: un voto por persona (se puede cambiar). Solo miembros del dojo (su perfil tiene este dojo) o sus senseis.
+        match /votos/{u} {
+          function encuesta() { return get(/databases/$(database)/documents/dojos/$(id)/muro/$(pid)).data; }
+          allow read: if lector();
+          allow create, update: if conectado() && request.auth.uid == u
+            && (get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.get('dojoId', '') == id || puedeEditar(dojo()))
+            && request.resource.data.keys().hasOnly(['op', 'en'])
+            && request.resource.data.op is int && request.resource.data.op >= 0
+            && request.resource.data.op < encuesta().opciones.size()
+            // solo dentro de las fechas de la encuesta, si las tiene
+            && (!('inicio' in encuesta()) || request.time >= encuesta().inicio)
+            && (!('fin' in encuesta()) || request.time <= encuesta().fin);
+          allow delete: if (conectado() && request.auth.uid == u) || puedeEditar(dojo()) || esMod();
+        }
+      }
+
+      // Foto de portada (banner) del perfil del dojo: un solo documento, portada/p
+      match /portada/{doc} {
+        allow read: if lector();
+        allow create, update: if (puedeEditar(dojo()) || esMod()) && doc == 'p'
+          && request.resource.data.keys().hasOnly(['img', 'en'])
+          && request.resource.data.img is string && request.resource.data.img.size() < 400000
+          && request.resource.data.img.matches('data:image/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+')
+          && request.resource.data.en == request.time;
+        allow delete: if puedeEditar(dojo()) || esMod();
+      }
+
       allow get: if resource == null
         || resource.data.estado == 'aprobado'
         || (conectado() && (resource.data.uid == request.auth.uid || esMod()));
@@ -43,28 +172,36 @@ service cloud.firestore {
         || (conectado() && (resource.data.uid == request.auth.uid || esMod()));
       allow create: if conectado()
         && request.resource.data.uid == request.auth.uid
+        // Solo registran dojos los moderadores o un sensei (indica de qué dojo aprobado es sensei)
+        && (esMod() || (('senseiDe' in request.resource.data) && request.resource.data.senseiDe is string && request.resource.data.senseiDe != ''
+            && request.auth.uid in get(/databases/$(database)/documents/dojos/$(request.resource.data.senseiDe)).data.get('admins', [])))
         && (request.resource.data.estado == 'pendiente' || (esMod() && request.resource.data.estado == 'aprobado'))
         && (!('admins' in request.resource.data) || esMod())
+        && (!('creadoPorMod' in request.resource.data) || esMod())
         && id == request.resource.data.pais + '_' + request.resource.data.clave
         && request.resource.data.nombre is string
         && request.resource.data.nombre.size() >= 2 && request.resource.data.nombre.size() <= 60
         && request.resource.data.clave is string && request.resource.data.clave.size() > 0
         && request.resource.data.pais is string && request.resource.data.pais.size() == 2
-        && request.resource.data.desc is string && request.resource.data.desc.size() <= 600
+        && request.resource.data.desc is string && request.resource.data.desc.size() <= 3000
         && (!('direccion' in request.resource.data) || (request.resource.data.direccion is string && request.resource.data.direccion.size() <= 150))
         && (!('sedes' in request.resource.data) || (request.resource.data.sedes is list && request.resource.data.sedes.size() <= 10))
+        && logoValido() && igOk()
         && request.resource.data.lat is number && request.resource.data.lon is number
         && request.resource.data.fotos is list && request.resource.data.fotos.size() <= 4
         && request.resource.data.creado == request.time;
-      // Los moderadores aprueban o cambian un dojo (sin cambiarle el nombre ni el país).
-      // Los administradores del dojo (sensei aprobados) solo pueden cambiar ciudad, descripción, sedes y horarios.
-      allow update: if (esMod() && !cambia().hasAny(['nombre', 'clave', 'pais', 'uid']))
-        || (conectado() && request.auth.uid in resource.data.get('admins', [])
-            && cambia().hasOnly(['ubic', 'desc', 'direccion', 'sedes', 'lat', 'lon'])
+      // Los moderadores aprueban o cambian un dojo, y pueden corregir su nombre y país (el id no cambia).
+      // Los senseis del dojo (admins) solo pueden cambiar ciudad, descripción, logo, sedes y horarios.
+      allow update: if (esMod() && !cambia().hasAny(['uid']) && logoValido() && igOk()
+            && (!cambia().hasAny(['nombre']) || (request.resource.data.nombre is string && request.resource.data.nombre.size() >= 2 && request.resource.data.nombre.size() <= 60))
+            && (!cambia().hasAny(['clave']) || (request.resource.data.clave is string && request.resource.data.clave.size() > 0))
+            && (!cambia().hasAny(['pais']) || (request.resource.data.pais is string && request.resource.data.pais.size() == 2)))
+        || (puedeEditar(resource.data) && logoValido() && igOk()
+            && cambia().hasOnly(['ubic', 'desc', 'direccion', 'sedes', 'lat', 'lon', 'logo', 'ig'])
             && request.resource.data.lat is number && request.resource.data.lon is number
             && (!('sedes' in request.resource.data) || (request.resource.data.sedes is list && request.resource.data.sedes.size() <= 10))
             && (!('direccion' in request.resource.data) || (request.resource.data.direccion is string && request.resource.data.direccion.size() <= 150))
-            && request.resource.data.desc is string && request.resource.data.desc.size() <= 600
+            && request.resource.data.desc is string && request.resource.data.desc.size() <= 3000
             && request.resource.data.ubic is string && request.resource.data.ubic.size() <= 60);
       // Lo borra un moderador (rechazar o eliminar) o su autor mientras está pendiente
       allow delete: if esMod()
@@ -78,12 +215,14 @@ service cloud.firestore {
       allow create: if conectado()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.estado == 'pendiente'
-        && request.resource.data.tipo in ['dojo', 'perfil']
-        && request.resource.data.objetivo is string
+        && request.resource.data.tipo in ['dojo', 'perfil', 'fed', 'nuevodojo', 'grado']
+        && request.resource.data.objetivo is string && request.resource.data.objetivo.size() <= 200
         && request.resource.data.nombreCompleto is string && request.resource.data.nombreCompleto.size() >= 5 && request.resource.data.nombreCompleto.size() <= 100
-        && request.resource.data.celular is string && request.resource.data.celular.size() >= 7 && request.resource.data.celular.size() <= 30
+        // Examen de grado: basta la foto del certificado (no pide celular)
+        && (request.resource.data.tipo == 'grado'
+            || (request.resource.data.celular is string && request.resource.data.celular.size() >= 7 && request.resource.data.celular.size() <= 30))
         && request.resource.data.correo is string && request.resource.data.correo.size() <= 120
-        && (request.resource.data.tipo == 'dojo'
+        && (request.resource.data.tipo in ['dojo', 'fed', 'nuevodojo']
             || (request.resource.data.docFoto is string && request.resource.data.docFoto.size() < 900000))
         && request.resource.data.creado == request.time;
       allow update: if esMod();
@@ -92,8 +231,349 @@ service cloud.firestore {
     }
 
     // Publicaciones del inicio
+    // ---------- Foro: temas con comentarios ----------
+    match /temas/{id} {
+      allow read: if lector();
+      allow create: if conectado()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.titulo is string && request.resource.data.titulo.size() > 0 && request.resource.data.titulo.size() <= 90
+        && request.resource.data.texto is string && request.resource.data.texto.size() > 0 && request.resource.data.texto.size() <= 3000
+        && request.resource.data.cat is string && request.resource.data.cat.size() > 0 && request.resource.data.cat.size() <= 30
+        && request.resource.data.media is list && request.resource.data.media.size() <= 4
+        && request.resource.data.coms == []
+        && request.resource.data.creado == request.time;
+      // Comentar: solo se añade un comentario propio al final
+      allow update: if conectado() && cambia().hasOnly(['coms'])
+        && request.resource.data.coms.size() == resource.data.coms.size() + 1
+        && request.resource.data.coms[request.resource.data.coms.size() - 1].uid == request.auth.uid
+        && request.resource.data.coms[request.resource.data.coms.size() - 1].texto.size() <= 1000;
+      allow delete: if conectado() && (resource.data.uid == request.auth.uid || esMod());
+    }
+
+    // ---------- Mercado: artículos de cada kendoka ----------
+    match /articulos/{id} {
+      function articuloOk() {
+        let d = request.resource.data;
+        return d.titulo is string && d.titulo.size() > 0 && d.titulo.size() <= 90
+          && d.cat is string && d.cat.size() <= 30
+          && d.tipo in ['Venta', 'Intercambio', 'Regalo']
+          && d.precio is number && d.precio >= 0
+          && d.tel is string && d.tel.size() <= 20
+          && d.est in ['Disponible', 'Reservado', 'Vendido']
+          && d.fotos is list && d.fotos.size() <= 4;
+      }
+      allow read: if lector();
+      allow create: if conectado() && request.resource.data.uid == request.auth.uid
+        && articuloOk() && request.resource.data.est == 'Disponible'
+        && request.resource.data.creado == request.time;
+      allow update: if conectado() && resource.data.uid == request.auth.uid
+        && !cambia().hasAny(['uid', 'creado']) && articuloOk();
+      allow delete: if conectado() && (resource.data.uid == request.auth.uid || esMod());
+    }
+
+    // ---------- Tiendas digitales: una por persona (su id es el uid del dueño) ----------
+    match /tiendas/{dueno} {
+      function tiendaOk() {
+        let d = request.resource.data;
+        return d.uid == dueno
+          && d.nombre is string && d.nombre.size() >= 2 && d.nombre.size() <= 60
+          && (!('desc' in d) || (d.desc is string && d.desc.size() <= 1000))
+          && (!('tel' in d) || (d.tel is string && d.tel.size() <= 20))
+          && (!('logo' in d) || (d.logo is string && d.logo.size() < 120000))
+          // personalización: eslogan, color, portada, moneda (código ISO), formas de pago, envíos, devoluciones, Instagram
+          && (!('eslogan' in d) || (d.eslogan is string && d.eslogan.size() <= 80))
+          && (!('color' in d) || (d.color is string && d.color.matches('^#[0-9A-Fa-f]{6}$')))
+          && (!('portada' in d) || (d.portada is string && d.portada.size() < 320000
+                && (d.portada == '' || d.portada.matches('data:image/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+'))))
+          && (!('moneda' in d) || (d.moneda is string && d.moneda.matches('^[A-Z]{3}$')))
+          && (!('pagos' in d) || (d.pagos is list && d.pagos.size() <= 12))
+          && (!('envios' in d) || (d.envios is string && d.envios.size() <= 500))
+          && (!('devol' in d) || (d.devol is string && d.devol.size() <= 500))
+          && (!('ig' in d) || (d.ig is string && d.ig.matches('^[A-Za-z0-9._]{0,30}$')));
+      }
+      allow read: if lector();
+      allow create: if conectado() && dueno == request.auth.uid && tiendaOk();
+      allow update: if conectado() && dueno == request.auth.uid && tiendaOk() && !cambia().hasAny(['uid', 'creado']);
+      allow delete: if conectado() && (dueno == request.auth.uid || esMod());
+
+      // Catálogo: solo el dueño crea, edita, cambia el stock o borra sus productos
+      match /productos/{pid} {
+        function productoOk() {
+          let d = request.resource.data;
+          return d.tienda == dueno
+            && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 80
+            && d.precio is number && d.precio >= 0
+            && d.stock is int && d.stock >= 0
+            && (!('desc' in d) || (d.desc is string && d.desc.size() <= 1000))
+            && d.fotos is list && d.fotos.size() <= 3
+            // modo: en stock o por pedido (con días de entrega); moneda; oferta; tallas o variantes; destacado
+            && (!('modo' in d) || d.modo in ['stock', 'pedido'])
+            && (!('dias' in d) || (d.dias is int && d.dias >= 0 && d.dias <= 365))
+            && (!('mon' in d) || (d.mon is string && d.mon.size() <= 6))
+            && (!('precioAnt' in d) || (d.precioAnt is number && d.precioAnt > d.precio))
+            && (!('opciones' in d) || (d.opciones is list && d.opciones.size() <= 20))
+            && (!('destacado' in d) || d.destacado is bool);
+        }
+        allow read: if lector();
+        allow create, update: if conectado() && dueno == request.auth.uid && productoOk();
+        allow delete: if conectado() && (dueno == request.auth.uid || esMod());
+      }
+    }
+    // Para el buscador: leer los productos de todas las tiendas
+    match /{ruta=**}/productos/{pid} {
+      allow read: if lector();
+    }
+
+    // ---------- Reseñas: una por persona a cada tienda o vendedor; nadie se califica a sí mismo ----------
+    match /resenas/{id} {
+      allow read: if lector();
+      allow create, update: if conectado()
+        && id == request.resource.data.objetivo + '_' + request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.objetivo is string
+        && request.resource.data.objetivo != request.auth.uid
+        && request.resource.data.estrellas is int
+        && request.resource.data.estrellas >= 1 && request.resource.data.estrellas <= 5
+        && (!('texto' in request.resource.data) || (request.resource.data.texto is string && request.resource.data.texto.size() <= 500));
+      allow delete: if conectado() && (resource.data.uid == request.auth.uid || esMod());
+    }
+
+    // Datos privados de cada persona: qué notificaciones ya vio (nfVistos) y sus publicaciones guardadas (guardados).
+    // Solo los ve y cambia ella.
+    match /privado/{uid} {
+      allow read, delete: if conectado() && request.auth.uid == uid;
+      allow create, update: if conectado() && request.auth.uid == uid
+        && (!('nfVistos' in request.resource.data) || (request.resource.data.nfVistos is list && request.resource.data.nfVistos.size() <= 1000))
+        && (!('guardados' in request.resource.data) || (request.resource.data.guardados is list && request.resource.data.guardados.size() <= 500));
+    }
+
+    // ===== Avisos push (notificaciones.js y api/notificar.js) =====
+    // dispositivos/{token}: un teléfono o navegador que quiere recibir avisos.
+    // Cada persona registra, cambia y borra solo los suyos. El servidor de avisos los lee con permisos de administrador.
+    match /dispositivos/{tok} {
+      function dispOk() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['uid', 'token', 'plat', 'tipos', 'origen', 'en'])
+          && d.uid == request.auth.uid && d.token == tok && tok.size() <= 1000
+          && d.plat in ['web', 'android']
+          && d.tipos is list && d.tipos.size() <= 3 && d.tipos.hasOnly(['msj', 'hist', 'enc'])
+          && d.origen is string && d.origen.size() <= 100
+          && d.en == request.time;
+      }
+      allow read, delete: if conectado() && resource.data.uid == request.auth.uid;
+      // update: el mismo teléfono puede pasar a otra cuenta (quien entra se queda con sus avisos)
+      allow create, update: if conectado() && dispOk();
+    }
+    // avisosEnviados: solo lo usa el servidor de avisos (nadie puede leerlo ni escribirlo desde la app)
+
+    // ===== Mensajes directos =====
+    // chats/{uidA_uidB}: los dos uids ordenados. Solo esas dos personas lo ven y escriben.
+    // Guarda el último mensaje (para la bandeja) y hasta cuándo leyó cada uno.
+    match /chats/{cid} {
+      function ultOk() {
+        let u = request.resource.data.ult;
+        return u.keys().hasOnly(['texto', 'uid', 't']) && u.uid == request.auth.uid
+          && u.texto is string && u.texto.size() <= 120 && u.t == request.time;
+      }
+      allow read: if conectado() && request.auth.uid in resource.data.miembros;
+      allow create: if conectado()
+        && request.resource.data.keys().hasOnly(['miembros', 'ult', 'act', 'leido'])
+        && request.resource.data.miembros is list && request.resource.data.miembros.size() == 2
+        && request.resource.data.miembros[0] < request.resource.data.miembros[1]
+        && cid == request.resource.data.miembros[0] + '_' + request.resource.data.miembros[1]
+        && request.auth.uid in request.resource.data.miembros
+        && ultOk() && request.resource.data.act == request.time
+        && request.resource.data.leido.keys().hasOnly([request.auth.uid]);
+      allow update: if conectado() && request.auth.uid in resource.data.miembros
+        && cambia().hasOnly(['ult', 'act', 'leido', 'entregado'])
+        // entregado (✓✓): cada uno marca solo lo suyo
+        && (!cambia().hasAny(['entregado'])
+            || request.resource.data.entregado.diff(resource.data.get('entregado', {})).affectedKeys().hasOnly([request.auth.uid]))
+        && (!cambia().hasAny(['ult']) || ultOk())
+        && (!cambia().hasAny(['act']) || request.resource.data.act == request.time)
+        && (!cambia().hasAny(['leido'])
+            || request.resource.data.leido.diff(resource.data.get('leido', {})).affectedKeys().hasOnly([request.auth.uid]));
+
+      match /msjs/{mid} {
+        function chat() { return get(/databases/$(database)/documents/chats/$(cid)).data; }
+        allow read: if conectado() && request.auth.uid in chat().miembros;
+        allow create: if conectado() && request.auth.uid in chat().miembros
+          && request.resource.data.keys().hasOnly(['uid', 'texto', 't', 'hist'])
+          // hist: el mensaje es una respuesta o reacción a una historia
+          && (!('hist' in request.resource.data)
+              || (request.resource.data.hist is map && request.resource.data.hist.keys().hasOnly(['id', 'tipo', 'ty', 'mini', 'txt', 'fondo'])
+                  && (!('mini' in request.resource.data.hist) || (request.resource.data.hist.mini is string && request.resource.data.hist.mini.size() < 20000
+                      && request.resource.data.hist.mini.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')))
+                  && (!('txt' in request.resource.data.hist) || (request.resource.data.hist.txt is string && request.resource.data.hist.txt.size() <= 60))
+                  && (!('fondo' in request.resource.data.hist) || (request.resource.data.hist.fondo is string && request.resource.data.hist.fondo.size() <= 10))
+                  && request.resource.data.hist.id is string && request.resource.data.hist.id.size() <= 60
+                  && request.resource.data.hist.tipo in ['resp', 'reac'] && request.resource.data.hist.ty in ['foto', 'video', 'texto']))
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.texto is string
+          && request.resource.data.texto.size() > 0 && request.resource.data.texto.size() <= 1000
+          && request.resource.data.t == request.time;
+        // Editar o eliminar (para todos) un mensaje propio. Un mensaje eliminado ya no se puede editar.
+        allow update: if conectado() && request.auth.uid in chat().miembros
+          && resource.data.uid == request.auth.uid && !resource.data.get('borrado', false)
+          && ((cambia().hasOnly(['texto', 'editado'])
+                && request.resource.data.texto is string
+                && request.resource.data.texto.size() > 0 && request.resource.data.texto.size() <= 1000
+                && request.resource.data.editado == request.time)
+            || (cambia().hasOnly(['texto', 'borrado', 'hist'])
+                && request.resource.data.borrado == true && request.resource.data.texto == ''
+                && !('hist' in request.resource.data)));
+        allow delete: if conectado() && resource.data.uid == request.auth.uid;
+      }
+    }
+
+    // ===== Historias (duran 24 horas, como en Instagram) =====
+    // Cada persona sube y borra solo las suyas. No se pueden editar.
+    // expiraEn: Firestore las borra solo (política TTL sobre «historias» y «vistas»).
+    // Pasadas 24 horas cualquiera conectado puede borrarlas (limpieza).
+    // Los videos están en Firebase Storage: aquí solo se guarda su enlace.
+    match /historias/{hid} {
+      function historiaOk() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['uid', 'autor', 'dojoId', 'foto', 'video', 'vpath', 'poster', 'texto', 'ty', 'fondo', 'musica', 'creado', 'expiraEn'])
+          // dojoId: historia publicada a nombre de un dojo (solo sus senseis o un moderador)
+          && (!('dojoId' in d) || (d.dojoId is string && d.dojoId.size() > 0 && d.dojoId.size() <= 120
+                && (request.auth.uid in get(/databases/$(database)/documents/dojos/$(d.dojoId)).data.get('admins', []) || esMod())))
+          // musica: pista de la biblioteca de Suburi y segundo desde el que suena
+          && (!('musica' in d) || (d.musica is map && d.musica.keys().hasOnly(['id', 'ini'])
+                && d.musica.id is string && d.musica.id.size() > 0 && d.musica.id.size() <= 30
+                && d.musica.ini is number && d.musica.ini >= 0 && d.musica.ini <= 600))
+          // poster: portada pequeña de un video (para la vista previa)
+          && (!('poster' in d) || (d.poster is string && d.poster.size() < 60000 && d.poster.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')))
+          && d.expiraEn is timestamp && d.expiraEn > request.time && d.expiraEn < request.time + duration.value(48, 'h')
+          && (!('video' in d) || (d.video is string && d.video.size() < 1500
+                && (d.video == '' || d.video.matches('https://firebasestorage[.]googleapis[.]com/.*'))))
+          && (!('vpath' in d) || (d.vpath is string
+                && (d.vpath == '' || d.vpath.matches('historias/' + request.auth.uid + '/[A-Za-z0-9_.-]+'))))
+          && d.uid == request.auth.uid && d.creado == request.time
+          && d.autor is string && d.autor.size() <= 80
+          && d.texto is string && d.texto.size() <= 200
+          && d.ty is number && d.ty >= 0 && d.ty <= 1
+          && d.fondo in ['', 'tinta', 'rojo', 'verde', 'azul', 'arena']
+          && d.foto is string && d.foto.size() < 750000
+          && (d.foto == '' || d.foto.matches('data:image/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+'))
+          && (d.foto.size() > 0 || d.texto.size() > 0 || ('video' in d && d.video.size() > 0));
+      }
+      allow read: if conectado();   // las historias solo con sesión (el invitado no las ve)
+      allow create: if conectado() && historiaOk();
+      allow delete: if conectado() && (resource.data.uid == request.auth.uid || esMod()
+        || resource.data.creado < request.time - duration.value(24, 'h'));
+
+      // Quién la vio, su reacción y su respuesta. Cada persona escribe solo la suya;
+      // las lee el autor de la historia (y quien la escribió).
+      match /vistas/{v} {
+        function historia() { return get(/databases/$(database)/documents/historias/$(hid)).data; }
+        function vistaOk() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['uid', 'nombre', 'dueno', 'en', 'reac', 'resp', 'respEn', 'expiraEn'])
+            && (!('expiraEn' in d) || (d.expiraEn is timestamp && d.expiraEn < request.time + duration.value(72, 'h')))
+            && d.uid == v && d.en == request.time
+            && d.nombre is string && d.nombre.size() <= 80
+            && (!('reac' in d) || d.reac in ['', '❤️', '👏', '🔥', '🙇', '😮', '😂'])
+            && (!('resp' in d) || (d.resp is string && d.resp.size() <= 300));
+        }
+        allow read: if conectado() && (request.auth.uid == v || historia().uid == request.auth.uid || esMod());
+        allow create: if conectado() && request.auth.uid == v && vistaOk()
+          && request.resource.data.dueno == historia().uid && historia().uid != v
+          && (!('respEn' in request.resource.data) || request.resource.data.respEn == request.time);
+        allow update: if conectado() && request.auth.uid == v && vistaOk()
+          && !cambia().hasAny(['uid', 'dueno'])
+          && (!cambia().hasAny(['respEn']) || request.resource.data.respEn == request.time);
+        allow delete: if conectado() && (request.auth.uid == v
+          || ('expiraEn' in resource.data && resource.data.expiraEn < request.time)
+          || historia().uid == request.auth.uid || esMod());
+      }
+    }
+
+    // ===== Competiciones (torneos) =====
+    // Quien crea el torneo elige al staff. El staff (creador + staff) edita el torneo,
+    // invita, arma las llaves y marca ganadores. Cada persona solo se inscribe o se retira ella misma.
+    function esStaffDe(t) { return conectado() && (request.auth.uid == t.uid || request.auth.uid in t.staff); }
+    function torneoOk(d) {
+      return d.nombre is string && d.nombre.size() >= 3 && d.nombre.size() <= 80
+        && d.fecha is string && d.fecha.size() <= 10
+        && d.lugar is string && d.lugar.size() <= 120
+        && d.desc is string && d.desc.size() <= 1500
+        && d.pais is string && d.pais.size() <= 3
+        && d.insc in ['abierto', 'invitacion']
+        && d.modo in ['individual', 'equipos']
+        && d.porEquipo is int && d.porEquipo >= 2 && d.porEquipo <= 7
+        && d.staff is list && d.staff.size() <= 20
+        && d.invitados is list && d.invitados.size() <= 500
+        && d.estado in ['inscripciones', 'cerrado', 'terminado']
+        // horas (HH:MM): ingreso de participantes y fin estimado
+        && (!('horaIngreso' in d) || (d.horaIngreso is string && d.horaIngreso.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$|^$')))
+        && (!('horaFin' in d) || (d.horaFin is string && d.horaFin.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$|^$')))
+        // federación que organiza (opcional) y nivel del torneo
+        && (!('fed' in d) || (d.fed is string && d.fed.size() <= 3))
+        && (!('nivel' in d) || (d.nivel is string && d.nivel.size() <= 40))
+        // dojo que organiza (opcional)
+        && (!('dojoId' in d) || (d.dojoId is string && d.dojoId.size() <= 150))
+        && (!('dojoNombre' in d) || (d.dojoNombre is string && d.dojoNombre.size() <= 120));
+    }
+    // Organizador: un dojo solo lo puede poner su sensei (admins del dojo); una federación, quien tenga ese rol.
+    function organizaOk(d) {
+      return ((!('dojoId' in d) || d.dojoId == '')
+          || esMod()
+          || request.auth.uid in get(/databases/$(database)/documents/dojos/$(d.dojoId)).data.get('admins', []))
+        && ((!('fed' in d) || d.fed == '')
+          || esMod()
+          || get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.get('rolFed', '') == d.fed);
+    }
+    match /torneos/{tid} {
+      function torneo() { return get(/databases/$(database)/documents/torneos/$(tid)).data; }
+      allow read: if lector();
+      allow create: if conectado()
+        && request.resource.data.uid == request.auth.uid
+        && torneoOk(request.resource.data)
+        && request.resource.data.estado == 'inscripciones'
+        && organizaOk(request.resource.data)
+        && request.resource.data.creado == request.time;
+      allow update: if conectado() && (
+        // el staff edita; solo el creador cambia la lista de staff; el creador y la fecha de creación no cambian
+        ( esStaffDe(resource.data)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.creado == resource.data.creado
+          && torneoOk(request.resource.data)
+          && (!cambia().hasAny(['staff']) || request.auth.uid == resource.data.uid)
+          && (!cambia().hasAny(['dojoId', 'fed']) || organizaOk(request.resource.data)) )
+        ||
+        // una persona invitada puede rechazar la invitación (quitarse ella misma de invitados)
+        ( cambia().hasOnly(['invitados'])
+          && request.auth.uid in resource.data.invitados
+          && !(request.auth.uid in request.resource.data.invitados)
+          && request.resource.data.invitados.size() == resource.data.invitados.size() - 1 )
+      );
+      allow delete: if conectado() && (resource.data.uid == request.auth.uid || esMod());
+
+      match /inscritos/{u} {
+        allow read: if lector();
+        allow create: if conectado() && request.auth.uid == u
+          && request.resource.data.uid == u
+          && request.resource.data.nombre is string && request.resource.data.nombre.size() <= 60
+          && torneo().estado == 'inscripciones'
+          && (torneo().insc == 'abierto' || u in torneo().invitados);
+        allow update: if false;
+        allow delete: if conectado() && (request.auth.uid == u || esStaffDe(torneo()) || esMod());
+      }
+      match /llaves/{lid} {
+        allow read: if lector();
+        allow create, update: if esStaffDe(torneo())
+          && request.resource.data.nombre is string
+          && request.resource.data.nombre.size() >= 1 && request.resource.data.nombre.size() <= 60
+          && request.resource.data.modo in ['individual', 'equipos']
+          && request.resource.data.primera is list && request.resource.data.primera.size() <= 128
+          && request.resource.data.ganadores is map;
+        allow delete: if esStaffDe(torneo()) || esMod();
+      }
+    }
+
     match /posts/{id} {
-      allow read: if conectado();
+      allow read: if lector();
 
       allow create: if conectado()
         && request.resource.data.uid == request.auth.uid
@@ -115,10 +595,17 @@ service cloud.firestore {
           && request.resource.data.c.size() == resource.data.c.size() + 1
           && request.resource.data.c[request.resource.data.c.size() - 1].uid == request.auth.uid
           && request.resource.data.c[request.resource.data.c.size() - 1].texto.size() <= 500 )
+        ||
+        // Editar: el autor cambia el texto de su publicación (las fotos y videos no se tocan).
+        ( resource.data.uid == request.auth.uid
+          && cambia().hasOnly(['texto', 'editado'])
+          && request.resource.data.texto is string
+          && request.resource.data.texto.size() <= 2000
+          && request.resource.data.editado == request.time )
       );
 
-      // El autor puede borrar su publicación.
-      allow delete: if conectado() && resource.data.uid == request.auth.uid;
+      // El autor (o un moderador) puede borrar la publicación.
+      allow delete: if conectado() && (resource.data.uid == request.auth.uid || esMod());
     }
   }
 }

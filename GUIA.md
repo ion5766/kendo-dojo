@@ -1,0 +1,200 @@
+# Suburi · Cómo publicar la app con Firebase y Vercel
+
+Esta carpeta tiene todo lo necesario:
+
+| Archivo | Para qué sirve |
+|---|---|
+| `index.html` | La app (la versión de escritorio con perfil estilo Instagram) |
+| `app.js` | El código principal de la app (antes iba dentro de index.html). Se separó para que el celular lo guarde y la web abra más rápido |
+| `estilos.css` | Colores, tamaños y diseño de la app (antes iban dentro de index.html) |
+| `globo.js` | Dibujo del globo de dojos y contorno de los continentes (archivo generado, no se edita) |
+| `firebase-app.js` | Conecta la app con Firebase: inicio de sesión, perfiles, publicaciones, reacciones y comentarios |
+| `firebase-config.js` | Aquí van los datos de tu proyecto de Firebase |
+| `datos-kendo.js` | Datos y herramientas compartidas (países, federaciones, fotos, dojos) |
+| `tiendas.js` | Tiendas, catálogo, reseñas y buscador |
+| `competiciones.js` | Torneos, staff, inscripciones y llaves |
+| `historias.js` | Historias del Inicio (duran 24 horas, como en Instagram) |
+| `social.js` | Seguir a otros kendokas y mensajes directos |
+| `actualiza.js` | Actualización automática: quien tenga la web o la app abierta pasa sola a la última versión cuando subes cambios |
+| `musica/` | Música de las historias (6 pistas originales de Suburi, libres de derechos). Para añadir otra, sube el .mp3 aquí y agrégala a la lista `MUSICA` en historias.js |
+| `mapa-paises.js` | Contornos de los países para el mapa de dojos (archivo generado, no se edita) |
+| `firestore.rules` | Reglas de seguridad de la base de datos |
+
+Si `firebase-config.js` todavía dice `PEGA_AQUI`, la app funciona en **modo demostración** con los datos de ejemplo.
+
+---
+
+## Paso 1 · Crear el proyecto de Firebase
+
+1. Entra a <https://console.firebase.google.com> con tu cuenta de Google.
+2. **Crear un proyecto** → nombre, por ejemplo `kendo-dojo` → puedes desactivar Google Analytics.
+3. Menú izquierdo → **Compilación → Authentication → Comenzar**.
+   En **Método de acceso** activa **Google** y **Correo electrónico/contraseña**.
+4. Menú → **Compilación → Firestore Database → Crear base de datos**.
+   Ubicación cercana (por ejemplo `southamerica-east1`, São Paulo) y modo **producción**.
+5. En Firestore, pestaña **Reglas**: borra lo que hay, pega todo el contenido de `firestore.rules` y pulsa **Publicar**.
+6. Rueda ⚙️ → **Configuración del proyecto** → **Tus apps** → icono **`</>`** (Web) → ponle un nombre → **no** marques Hosting → **Registrar app**.
+7. Copia los valores de `firebaseConfig` (apiKey, authDomain, projectId, storageBucket, messagingSenderId, appId) dentro de `firebase-config.js`, reemplazando cada `PEGA_AQUI`.
+
+> Esos datos no son secretos: es normal que estén en la página. Lo que protege la información son las reglas del punto 5.
+
+## Paso 2 · Subir los archivos a GitHub
+
+1. Crea una cuenta en <https://github.com> si no tienes.
+2. Arriba a la derecha **+ → New repository** → nombre `kendo-dojo` → **Private** o Public, como prefieras → **Create repository**.
+3. En la página del repositorio vacío pulsa **uploading an existing file**.
+4. Arrastra los 4 archivos de esta carpeta (`index.html`, `firebase-app.js`, `firebase-config.js`, `firestore.rules`) → **Commit changes**.
+
+## Paso 3 · Publicar en Vercel
+
+1. Entra a <https://vercel.com/signup> → **Continue with GitHub** (plan Hobby, gratis).
+2. **Add New… → Project** → busca el repositorio `kendo-dojo` → **Import**.
+   Si no aparece, pulsa **Adjust GitHub App Permissions** y dale acceso a ese repositorio.
+3. En **Framework Preset** deja **Other**. No cambies nada más → **Deploy**.
+4. En menos de un minuto tendrás una dirección del tipo `https://kendo-dojo-xxxx.vercel.app`.
+
+Cada vez que cambies un archivo en GitHub, Vercel vuelve a publicar la app solo.
+
+## Paso 4 · Autorizar la dirección de Vercel en Firebase
+
+Sin esto, el botón «Entrar con Google» da error de dominio.
+
+1. Firebase → **Authentication → Configuración → Dominios autorizados → Agregar dominio**.
+2. Escribe la dirección de Vercel **sin** `https://`, por ejemplo `kendo-dojo-xxxx.vercel.app` → **Agregar**.
+
+## Paso 5 · Probar
+
+1. Abre la dirección de Vercel. Debe salir la pantalla «Suburi · La comunidad de kendokas».
+2. Entra con Google o crea una cuenta con correo.
+3. Completa tu perfil (nombre, país, grado, dojo…).
+4. Publica algo, reacciona y comenta. Abre la app en otro navegador o en el celular con otra cuenta: verás todo en tiempo real.
+
+---
+
+## Qué guarda Firebase y qué no (todavía)
+
+**Se guarda de verdad:** cuentas, perfiles (con «Editar perfil» y quién otorgó el grado: el dojo o una federación elegida de la lista de miembros de la FIK), ranking de kendokas, publicaciones del inicio con fotos, reacciones y comentarios.
+
+**Sigue con datos de ejemplo:** foro (Comunidad), mercado, dojos y «Seguir». Se pueden conectar en un siguiente paso con el mismo método.
+
+**Límites a saber:**
+- Las fotos se reducen y se guardan dentro de cada publicación (máx. 4 archivos; las fotos se achican solas hasta entrar en ~900 KB en total).
+- Los videos de las publicaciones (hasta 100 MB) se suben a Firebase Storage, en la carpeta `posts/`. Para que funcione hay que publicar las reglas nuevas de `storage.rules` (ver «Videos» más abajo). La regla de borrado automático es solo para `historias/`, así que los videos del muro no se borran solos.
+- Cada persona puede **editar** el texto de sus publicaciones y **eliminarlas** (menú «⋯»). Un moderador puede eliminar cualquier publicación. Esto necesita las reglas nuevas de `firestore.rules`.
+- Reacciones: hay 7 (礼 Respeto, 気 Ánimo, 心 Espíritu, 恩 Gracias, 誉 Honor, 一本 ¡Ippon!, 笑 Divertido), cada una con su color y su nombre a la vista. Se eligen manteniendo presionado el botón o tocando la palabra «Reaccionar». Se guardan en Firebase (`posts/{id}.reac.{uid}`), así que se ven igual en el celular y en la PC. Si una reacción no llega al servidor (recargaste justo, sin conexión…), queda anotada en el navegador y se reenvía sola hasta que Firebase la confirma. Solo se quita si la persona la quita.
+- **Mi perfil:** las publicaciones guardadas (marcador) se ven en la pestaña «Guardados» de tu perfil (solo tú las ves; se guardan en `privado/{uid}`). En tu perfil puedes ordenar tus fotos y anclar hasta 3 como destacadas («Ordenar y destacar fotos»; se guarda en tu perfil, campos `fijados` y `ordenFotos`). Al tocar una foto de tu perfil puedes editarla, borrarla o guardarla (menú «⋯»). Esto necesita las reglas nuevas de `firestore.rules`.
+- Puntos, combates y logros no los puede cambiar el propio usuario (las reglas lo impiden). Más adelante se puede crear un panel de administrador para eso.
+- El plan gratuito de Firestore permite unas 50 000 lecturas y 20 000 escrituras al día, suficiente para empezar.
+
+## Si algo falla
+
+| Mensaje | Solución |
+|---|---|
+| «Este dominio no está autorizado…» | Haz el Paso 4 |
+| «Este método de acceso no está activado…» | Paso 1, punto 3 |
+| «Firebase rechazó la operación…» | Paso 1, punto 5 (publicar las reglas) |
+| «No se pudo conectar con Firebase…» | El aviso dice qué archivo falta o está viejo: vuelve a subir ese archivo (y los que cambiaron con él) en un solo commit. Si no dice ninguno, revisa `firebase-config.js` |
+
+---
+
+## Panel de moderadores (`/moderadores`)
+
+Los dojos nuevos quedan **en revisión** y solo salen en el mapa cuando un moderador los aprueba en `https://TU-APP.vercel.app/moderadores`. No puede haber dos dojos con el mismo nombre en el mismo país (se ignoran mayúsculas, tildes y espacios). En países distintos sí se permite, y cada uno lleva su bandera.
+
+Archivos que intervienen: `moderadores.html`, `datos-kendo.js`, `vercel.json` (hace que funcione la dirección sin `.html`) y las reglas de `firestore.rules`.
+
+**Cómo hacer moderador a alguien** (solo desde la consola de Firebase, nadie puede hacerse moderador desde la app):
+1. Firebase → **Authentication → Usuarios** → copia el **UID de usuario** de esa persona (debe haber entrado antes a la app).
+2. Firebase → **Firestore Database → Datos → + Iniciar colección** → ID de la colección: `moderadores` → Siguiente.
+3. **ID del documento**: pega el UID. Añade un campo `nombre` (string) con su nombre → **Guardar**.
+4. Para más moderadores: dentro de `moderadores` pulsa **+ Agregar documento** y repite.
+
+Si una cuenta que no es moderadora entra al panel, el propio panel le muestra su UID para copiarlo.
+
+### Dojos y perfiles creados por moderadores
+
+- **Crear dojo** (panel → «Crear dojo»): sale en el mapa al instante. Coordenadas: en Google Maps, clic derecho sobre el lugar y pulsar las coordenadas para copiarlas.
+- **Administrar un dojo:** en la ficha del dojo, cualquier usuario puede pulsar «¿Eres el sensei o responsable?» y enviar nombre completo, celular y correo. El moderador lo contacta y, si corresponde, lo aprueba en «Solicitudes». Desde ese momento esa persona puede editar la ciudad y la descripción del dojo.
+- **Crear perfil** (panel → «Perfiles»): queda «sin reclamar» y aparece en Kendokas. Si esa persona se registra, entra a ese perfil y pulsa «Es mi perfil». Envía su nombre completo, celular, correo y una **foto de su documento de identidad**. Al aprobarlo, su cuenta recibe todos los datos del perfil (grado, puntos, combates, logros) y el perfil sin reclamar se borra.
+- **Privacidad:** las solicitudes solo las pueden leer su autor y los moderadores (lo garantizan las reglas). La foto del documento se borra sola al aprobar o rechazar, y también se puede borrar antes con «Borrar foto del documento».
+
+## Historias con videos y borrado real a las 24 horas
+
+Las fotos y los textos se guardan en Firestore. Los videos se guardan en Firebase Storage. Hay que activar 4 cosas una sola vez:
+
+1. **Activar Storage.** En [console.firebase.google.com](https://console.firebase.google.com), abre el proyecto Suburi y entra en **Compilación → Storage → Comenzar**. Elige el modo de producción y la misma ubicación que Firestore.
+2. **Reglas de Storage.** En Storage, abre la pestaña **Reglas**, pega el contenido de `storage.rules` y pulsa **Publicar**.
+3. **Borrado automático en Firestore (TTL).** En [console.cloud.google.com](https://console.cloud.google.com), elige el proyecto suburi-cb88d y busca **Firestore**. Abre la base de datos **(default)** y entra en **Tiempo de vida (TTL)**. Ahí crea dos políticas:
+   - Pulsa **Crear política**. En grupo de colecciones escribe `historias` y en campo de marca de tiempo escribe `expiraEn`. Pulsa **Crear**.
+   - Repite lo mismo con el grupo de colecciones `vistas` y el campo `expiraEn`.
+4. **Borrado automático de videos.** En console.cloud.google.com, entra en **Cloud Storage → Buckets** y abre el bucket `suburi-cb88d.firebasestorage.app`.
+   - Ve a la pestaña **Ciclo de vida** y pulsa **Agregar una regla**.
+   - En la acción elige **Borrar objeto** y pulsa **Continuar**.
+   - En las condiciones marca **Edad: 1 día** y **El nombre del objeto coincide con el prefijo: `historias/`**. Pulsa **Crear**.
+
+Así funciona el borrado: a las 24 horas la historia deja de verse. Google la borra de Firestore y de Storage dentro de las 24 horas siguientes. Además, la app borra las historias vencidas cada vez que alguien entra.
+
+## Entrar con Google desde Brave (y otros navegadores que bloquean cookies)
+
+La ventana de Google se sirve desde la propia web: `vercel.json` reenvía `/__/auth` a Firebase y `firebase-app.js` usa la web como `authDomain`. Si el navegador bloquea la ventana, la app entra redirigiendo la página.
+
+Esto se hace una sola vez, **antes** de subir los archivos:
+1. Entra en [console.cloud.google.com](https://console.cloud.google.com), elige el proyecto suburi-cb88d y ve a **APIs y servicios → Credenciales**.
+2. En «IDs de clientes de OAuth 2.0», abre **Web client (auto created by Google Service)**.
+3. En **Orígenes autorizados de JavaScript**, agrega `https://suburi-app.vercel.app` y `https://kendo-dojo-six.vercel.app`.
+4. En **URIs de redireccionamiento autorizados**, agrega `https://suburi-app.vercel.app/__/auth/handler` y `https://kendo-dojo-six.vercel.app/__/auth/handler`.
+5. Pulsa **Guardar**. El cambio puede tardar unos minutos en aplicarse.
+6. En Firebase, ve a **Authentication → Configuración → Dominios autorizados** y agrega `suburi-app.vercel.app` (con **Agregar dominio**) y deja también `kendo-dojo-six.vercel.app`.
+
+Si algún día usas otro dominio, añádelo en `DOMINIOS_PROPIOS` (dentro de firebase-app.js) y repite estos pasos con ese dominio.
+
+### Mandar la dirección vieja a la nueva (opcional, después)
+
+Cuando el login con Google ya funcione en https://suburi-app.vercel.app, puedes hacer que quien entre a kendo-dojo-six.vercel.app pase solo a la dirección nueva: reemplaza `vercel.json` por el contenido de `vercel-redirigir.json`. Ojo: la app de Android que ya esté instalada con la dirección vieja tiene que actualizarse antes (ver GUIA-APP.md), si no, se abriría en Chrome.
+
+## Notificaciones push (avisos en el teléfono y el computador)
+
+Suburi avisa aunque la página o la app estén cerradas:
+- **Mensajes**: cuando alguien te escribe (o responde a tu historia).
+- **Historias de tu dojo**: cuando el sensei sube una historia a nombre del dojo.
+- **Encuestas de tu dojo**: cuando el sensei publica una encuesta en el muro.
+
+Cada persona los activa en la **campanita → «Activar avisos»** y puede elegir cuáles quiere. Los avisos van a quienes tienen ese dojo en su perfil.
+
+**No hace falta el plan Blaze ni Cloud Functions.** El envío lo hace un pequeño servidor que va dentro de la misma web en Vercel (`api/notificar.js`), y Firebase Cloud Messaging es gratis.
+
+Archivos: `notificaciones.js`, `firebase-messaging-sw.js`, `api/notificar.js`, `package.json` (nuevos) y `firebase-app.js`, `social.js`, `historias.js`, `dojo-perfil.js`, `firestore.rules`, `vercel.json` (cambiados).
+
+### Pasos (una sola vez, en este orden)
+
+1. **Sacar la llave del servidor.** Firebase → rueda ⚙️ → **Configuración del proyecto** → pestaña **Cuentas de servicio** → **Generar nueva clave privada** → **Generar clave**. Se descarga un archivo `.json`.
+   Esa llave **sí es secreta**: no la subas a GitHub ni la mandes por chat.
+2. **Guardarla en Vercel.** Vercel → tu proyecto → **Settings → Environment Variables**.
+   - Key: `FIREBASE_SERVICE_ACCOUNT`
+   - Value: abre el `.json` con el Bloc de notas, copia **todo** y pégalo.
+   - Deja marcados Production y Preview → **Save**.
+3. **Reglas.** Firestore → **Reglas** → pega el `firestore.rules` nuevo → **Publicar**.
+4. **Subir los archivos a GitHub en un solo commit.** Para la carpeta `api`: en GitHub pulsa **Add file → Create new file** y en el nombre escribe `api/notificar.js` (al escribir la `/` se crea la carpeta). Pega el contenido y guarda junto con los demás.
+   Vercel publica solo. Como la llave del paso 2 ya estaba guardada, el servidor la usa desde este despliegue.
+5. *(Opcional)* Borrado automático del registro de avisos: en **Tiempo de vida (TTL)** de Firestore crea otra política con el grupo `avisosEnviados` y el campo `expiraEn`, igual que las de historias.
+
+### Probar
+1. Abre la web en Chrome, entra, toca la **campanita → Activar avisos** y acepta el permiso.
+2. Desde otra cuenta (otro navegador o celular) mándale un mensaje. Debe llegar el aviso, también con la pestaña cerrada.
+3. En iPhone los avisos solo funcionan si Suburi está añadida a la pantalla de inicio (Compartir → «Añadir a inicio») y se abre desde ahí.
+
+### App Android
+La app necesita un complemento para recibir avisos. En la carpeta de la app (la de `GUIA-APP.md`), con la terminal:
+```
+npm install @capacitor/push-notifications
+npm run preparar
+```
+Luego vuelve a generar e instalar la app (o súbela otra vez a Play Store). El `google-services.json` del Paso 3 de GUIA-APP.md tiene que estar en `android/app/`. Mientras tanto, la app instalada dice «actualiza la app para recibir avisos».
+
+### Si algo falla
+| Qué pasa | Solución |
+|---|---|
+| «Firebase rechazó el registro…» al activar | Paso 3 (publicar las reglas) |
+| Se activa pero no llega nada | Revisa el paso 2 y vuelve a desplegar en Vercel (Deployments → ⋯ → Redeploy). En Vercel → **Logs** busca `notificar` para ver el error |
+| En los logs sale «Firebase Cloud Messaging API has not been used» | En console.cloud.google.com, proyecto suburi-cb88d, busca **Firebase Cloud Messaging API** y pulsa **Habilitar** |
+| «Los avisos están bloqueados» | El permiso se negó antes: en el candado junto a la dirección (o en Ajustes del teléfono → Apps → Suburi → Notificaciones) vuelve a permitirlo |

@@ -413,12 +413,14 @@ async function publicar(ev) {
       const poster = await portada(m.url).catch(() => '');
       media.push({ t: 'video', u: await S.getDownloadURL(r), path, ...(poster ? { poster } : {}) });
     }
-    await C.F.addDoc(C.F.collection(C.db, 'dojos', d.id, 'muro'), {
+    const nuevo = await C.F.addDoc(C.F.collection(C.db, 'dojos', d.id, 'muro'), {
       uid: yo(), autor: ((typeof YO !== 'undefined' && YO.nombre) || '').slice(0, 80), tipo: enc ? 'encuesta' : 'aviso', texto, media,
       ...(enc ? { opciones: ops.slice(0, 6).map(o => o.slice(0, 80)) } : {}),
       ...(fIni ? { inicio: C.F.Timestamp.fromDate(fIni) } : {}), ...(fFin ? { fin: C.F.Timestamp.fromDate(fFin) } : {}),
       creado: C.F.serverTimestamp()
     });
+    /* encuesta nueva: aviso push a los miembros del dojo (notificaciones.js) */
+    if (enc && window.KB && window.KB.avisar) window.KB.avisar({ tipo: 'enc', dojo: String(d.id), post: nuevo.id });
     NUEVO.media.forEach(m => m.url && URL.revokeObjectURL(m.url));
     NUEVO = { modo: 'aviso', media: [], ops: ['', ''], ini: '', fin: '' };
     C.aviso(enc ? 'Encuesta publicada' : 'Publicado en el muro del dojo'); pintaCuerpo();
