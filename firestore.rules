@@ -658,7 +658,7 @@ service cloud.firestore {
         && request.resource.data.texto is string
         && request.resource.data.texto.size() <= 2000
         && request.resource.data.media is list
-        && request.resource.data.media.size() <= 4
+        && request.resource.data.media.size() <= 10
         && request.resource.data.reac == {}
         && request.resource.data.c == []
         && request.resource.data.creado == request.time;

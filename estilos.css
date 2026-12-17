@@ -1224,3 +1224,16 @@ button.ring.pfa:focus-visible,.pfn:focus-visible{outline:2px solid var(--rojo);o
 .sug-a b{font-size:.82rem;max-width:118px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sug-a small{font-size:.72rem;color:var(--suave);max-width:118px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sug-p .btn.sm{min-height:34px;padding:4px 10px;font-size:.8rem;width:100%;justify-content:center}
+
+/* Carrusel de fotos de las publicaciones (inicio y visor): flechas en computadora, puntitos y contador */
+.car-f{position:absolute;top:50%;left:10px;transform:translateY(-50%);z-index:3;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.9);color:#1E1F24;display:grid;place-items:center;cursor:pointer;box-shadow:0 1px 6px rgba(0,0,0,.3);opacity:.85;transition:opacity .15s}
+.car-f:hover,.car-f:focus-visible{opacity:1}
+.car-f.sig{left:auto;right:10px}
+.car-f[hidden]{display:none}
+.car-f svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+@media(hover:none){.car-f{display:none}}
+.car-p{position:absolute;left:0;right:0;bottom:12px;z-index:3;display:flex;justify-content:center;gap:5px;pointer-events:none;transition:bottom .2s}
+.car-p i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.5);box-shadow:0 0 3px rgba(0,0,0,.45);transition:transform .2s,background .2s}
+.car-p i.on{background:#fff;transform:scale(1.25)}
+.car-vid .car-p{bottom:58px}
+.igw .cnt,.vp-n{z-index:3}

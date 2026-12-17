@@ -182,11 +182,13 @@ const irPerfilPost=id=>{const k=perfilDePost(fid(id));if(k&&window.verPerfil){wi
 async function pintaFeed(){if(typeof pnPinta==='function')try{pnPinta()}catch(e){}
   const ps=await DB.feed();
   const ae=document.activeElement,eId=ae&&ae.dataset&&ae.dataset.pet,eSel=eId?ae.selectionStart:0;
+  /* cada vez que se repinta el inicio (al reaccionar, comentar…) cada carrusel sigue en la foto donde estaba */
+  const carPos={};document.querySelectorAll('#feed .igw[data-pm] .igm').forEach(m=>{if(m.scrollLeft>0)carPos[m.parentNode.dataset.pm]=m.scrollLeft});
   $('#feed').innerHTML=(window.KB&&window.KB.sugFeed?window.KB.sugFeed():'')+ps.map(p=>{
     const n=TOTAL(p),mi=REAC.find(r=>r.k===p.mia),md=p.media||[];
     const top=REAC.filter(r=>p.r[r.k]>0).sort((x,y)=>p.r[y.k]-p.r[x.k]);
     let media;
-    if(md.length)media=`<div class="igw" data-pm="${p.id}"><div class="igm">${md.map(m=>`<div class="igs">${m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img loading="lazy" decoding="async" src="${m.u}" alt="" draggable="false">`}</div>`).join('')}</div>${md.length>1?`<span class="cnt">1/${md.length}</span>`:''}<span class="stamp" aria-hidden="true">礼</span></div>`;
+    if(md.length)media=`<div class="igw" data-pm="${p.id}"><div class="igm">${md.map(m=>`<div class="igs">${m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img loading="lazy" decoding="async" src="${m.u}" alt="" draggable="false">`}</div>`).join('')}</div>${md.length>1?`<span class="cnt">1/${md.length}</span>`:''}${carCtl(md.length)}<span class="stamp" aria-hidden="true">礼</span></div>`;
     else if(p.foto)media=`<div class="igw tile ph" data-pm="${p.id}"><span class="kz2" aria-hidden="true">道</span><span class="lab">${esc(p.foto)}</span><span class="stamp" aria-hidden="true">礼</span></div>`;
     const ed=EDT.has(p.id)?`<div class="pedit"><textarea data-pet="${p.id}" maxlength="2000" rows="3" aria-label="Editar publicación">${esc(EDT.get(p.id))}</textarea><div class="pedit-b"><button type="button" class="btn claro sm" data-pec="${p.id}">Cancelar</button><button type="button" class="btn rojo sm" data-pes="${p.id}">Guardar</button></div></div>`:'';
     if(!md.length&&!p.foto)media=ed||`<div class="igw igtx${(p.texto||'').length<90?' corto':''}" data-pm="${p.id}"><p>${ricoTxt(p.texto)}</p><span class="stamp" aria-hidden="true">礼</span></div>`;
@@ -205,6 +207,7 @@ async function pintaFeed(){if(typeof pnPinta==='function')try{pnPinta()}catch(e)
       </div>
       ${cnt}${cap}${cmHtml(p)}
     </article>`}).join('');
+  for(const k in carPos){const m=document.querySelector('#feed .igw[data-pm="'+k+'"] .igm');if(m){m.scrollLeft=carPos[k];carAct(m)}}
   if(eId){const t=document.querySelector('[data-pet="'+eId+'"]');if(t){t.focus({preventScroll:true});try{t.setSelectionRange(eSel,eSel)}catch(_){}}}
   if(typeof VISOR!=='undefined'&&VISOR!=null)pintaVisor();
 }
@@ -249,7 +252,7 @@ $('#p0').addEventListener('scroll',cierraPk,{passive:true});
 /* Doble toque en la foto = Respeto */
 const dt={x:0,y:0,t:0,id:null};
 $('#feed').addEventListener('pointerup',e=>{
-  const m=e.target.closest('[data-pm]');if(!m||e.target.tagName==='VIDEO'||lp.open)return;
+  const m=e.target.closest('[data-pm]');if(!m||e.target.tagName==='VIDEO'||e.target.closest('[data-car]')||lp.open)return;
   if(Math.hypot(e.clientX-dt.x,e.clientY-dt.y)>10)return;
   const id=m.dataset.pm,now=Date.now();
   if(dt.id===id&&now-dt.t<320){dt.t=0;const p=fid(id);
@@ -257,8 +260,20 @@ $('#feed').addEventListener('pointerup',e=>{
     const mm=document.querySelector('[data-pm="'+id+'"]');if(mm)mm.classList.add('dbl')}
   else{dt.id=id;dt.t=now}
 });
-/* Contador de fotos al deslizar */
-$('#feed').addEventListener('scroll',e=>{const m=e.target;if(m.classList&&m.classList.contains('igm')){const c=m.parentNode.querySelector('.cnt');if(c)c.textContent=(Math.round(m.scrollLeft/m.clientWidth)+1)+'/'+m.children.length}},true);
+/* Carrusel de fotos (como en Instagram): se desliza con el dedo; en computadora también con las flechas ‹ ›.
+   Debajo van los puntitos y arriba el contador 2/5. Al pasar de foto se pausa el video que estaba sonando. */
+function carCtl(n){return n>1?`<button type="button" class="car-f" data-car="-1" aria-label="Foto anterior" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="car-f sig" data-car="1" aria-label="Foto siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><span class="car-p" aria-hidden="true"><i class="on"></i>${'<i></i>'.repeat(n-1)}</span>`:''}
+function carAct(m){const w=m.parentNode,n=m.children.length;if(!n)return;
+  const i=Math.min(n-1,Math.max(0,Math.round(m.scrollLeft/Math.max(1,m.clientWidth))));
+  const c=w.querySelector(':scope>.cnt,:scope>.vp-n');if(c)c.textContent=(i+1)+'/'+n;
+  w.querySelectorAll(':scope>.car-p i').forEach((d,k)=>d.classList.toggle('on',k===i));
+  const a=w.querySelector(':scope>[data-car="-1"]'),s=w.querySelector(':scope>[data-car="1"]');if(a)a.hidden=i===0;if(s)s.hidden=i>=n-1;
+  const it=m.children[i];w.classList.toggle('car-vid',!!it&&(it.tagName==='VIDEO'||!!it.querySelector('video')));
+  if(w.dataset.ci!==String(i)){w.dataset.ci=String(i);m.querySelectorAll('video').forEach((v,k)=>{if(!v.paused&&!(it===v||it.contains(v)))v.pause()})}}
+function carMueve(b){const w=b.parentNode,m=w.querySelector(':scope>.igm,:scope>.vp-tira');if(!m)return;
+  const i=Math.round(m.scrollLeft/Math.max(1,m.clientWidth))+Number(b.dataset.car);
+  m.scrollTo({left:Math.max(0,Math.min(m.children.length-1,i))*m.clientWidth,behavior:'smooth'})}
+$('#feed').addEventListener('scroll',e=>{const m=e.target;if(m.classList&&m.classList.contains('igm'))carAct(m)},true);
 async function compartir(id){const p=fid(id),tx=p.autor+': '+(p.texto||'');
   try{if(navigator.share){await navigator.share({title:'Suburi',text:tx});return}await navigator.clipboard.writeText(tx);aviso('Texto copiado')}catch(e){}}
 const cierraPm=()=>document.querySelectorAll('.pmenu:not([hidden])').forEach(x=>{x.hidden=true;const a=x.closest('.ig');if(a)a.classList.remove('pm-on')});
@@ -278,6 +293,7 @@ $('#feed').addEventListener('keydown',e=>{const t=e.target.closest&&e.target.clo
   if(e.key==='Escape'){const p=fid(t.dataset.pet);if(p){EDT.delete(p.id);pintaFeed()}}
   if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();guardaEdicion(t.dataset.pet)}});
 $('#feed').onclick=e=>{
+  const cb=e.target.closest('[data-car]');if(cb){carMueve(cb);return}
   const t=e.target;
   const pfp=t.closest('[data-pfp]');if(pfp){irPerfilPost(pfp.dataset.pfp);return}
   const rpk=t.closest('[data-rpk]');if(rpk){const pk=document.querySelector('[data-pk="'+rpk.dataset.rpk+'"]');if(pk&&!pk.hidden)cierraPk();else abrePk(rpk.dataset.rpk);return}
@@ -502,6 +518,7 @@ pintaMercado();
 
 /* ===== Inicio: comentarios y fotos ===== */
 const abC=new Set();let adjP=[];
+const MAX_POST=10;   /* fotos o videos por publicación (carrusel); el mismo número va en firestore.rules */
 const fid=x=>POSTS.find(p=>p.id==x);
 /* ===== Visor de publicación ===== */
 let VISOR=null,VPE=null;   /* VPE: texto mientras se edita la publicación abierta en el visor */
@@ -527,12 +544,12 @@ function pintaVisor(){
   const md=p.media||[],foco=document.activeElement&&document.activeElement.matches('[data-vp-d]');
   const sc=$('#mPostC .vp-tira')?$('#mPostC .vp-tira').scrollLeft:0;
   $('#mPostC').innerHTML=`<div class="vp-top"><button type="button" class="ring pfa" data-vp-pf aria-label="Ver el perfil de ${esc(nc(p.autor))}">${av(p.autor)}</button><div><button type="button" class="pfn" data-vp-pf><b>${esc(nc(p.autor))}</b></button><div class="meta">${PAISES[p.pais]||''}${p.tiempo?' · '+p.tiempo:''}${p.editado?' · editado':''}</div></div><button type="button" class="ib gd vp-gd ${p.gd?'on':''}" data-vp-gd aria-pressed="${!!p.gd}" aria-label="${p.gd?'Quitar de Guardados':'Guardar'}">${IC.gd}</button>${mn}<button type="button" class="vp-x" data-vp-x aria-label="Cerrar">×</button></div>
-  <div class="vp-in">${md.length?`<div class="vp-media"><div class="vp-tira">${md.map(m=>m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img src="${m.u}" alt="">`).join('')}</div>${md.length>1?`<span class="vp-n">1/${md.length}</span>`:''}</div>`:`<div class="vp-txt">${p.foto?esc(p.foto):ricoTxt(p.texto||'')}</div>`}
+  <div class="vp-in">${md.length?`<div class="vp-media"><div class="vp-tira">${md.map(m=>m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img src="${m.u}" alt="">`).join('')}</div>${md.length>1?`<span class="vp-n">1/${md.length}</span>`:''}${carCtl(md.length)}</div>`:`<div class="vp-txt">${p.foto?esc(p.foto):ricoTxt(p.texto||'')}</div>`}
   <div class="vp-body">${ed||(md.length&&p.texto?`<p><b>${esc(nc(p.autor))}</b> ${ricoTxt(p.texto)}</p>`:'')}
     <div class="vp-reac">${REAC.map(r=>`<button type="button" class="vp-r ${p.mia===r.k?'on':''}" data-vp-r="${r.k}" aria-pressed="${p.mia===r.k}" title="${r.n}" style="--rc:${r.c}"><i>${r.kj}</i>${r.n}<span>${(p.r&&p.r[r.k])||0}</span></button>`).join('')}</div>
     <div class="vp-coms">${(p.c||[]).length?p.c.map(cLine).join(''):'<p class="meta">Aún no hay comentarios.</p>'}</div>
     <div class="cnew"><input data-vp-d value="${esc(p.draft||'')}" placeholder="Agrega un comentario…" aria-label="Agrega un comentario" maxlength="500" autocomplete="off"><button type="button" class="pbtn" data-vp-send>Publicar</button></div></div></div>`;
-  const t=$('#mPostC .vp-tira');if(t){t.scrollLeft=sc;t.onscroll=()=>{const n=$('#mPostC .vp-n');if(n)n.textContent=(Math.round(t.scrollLeft/t.clientWidth)+1)+'/'+t.children.length}}
+  const t=$('#mPostC .vp-tira');if(t){t.scrollLeft=sc;t.onscroll=()=>carAct(t);carAct(t)}
   if(foco){const i=$('#mPostC [data-vp-d]');i.focus();i.setSelectionRange(i.value.length,i.value.length)}
   if(edFoco){const x=$('#mPostC [data-vp-et]');if(x){x.focus({preventScroll:true});try{x.setSelectionRange(edSel,edSel)}catch(_){}}}
 }
@@ -540,6 +557,7 @@ function abreVisor(id){VISOR=id;$('#mPost').hidden=false;pintaVisor()}
 function cierraVisor(){VISOR=null;VPE=null;$('#mPost').hidden=true;$('#mPostC').innerHTML=''}
 $('#mPost').addEventListener('click',e=>{
   if(e.target.id==='mPost'||e.target.closest('[data-vp-x]')){cierraVisor();return}
+  const cb=e.target.closest('[data-car]');if(cb){carMueve(cb);return}
   const vm=$('#mPostC [data-vp-mn]');
   if(e.target.closest('[data-vp-menu]')){if(vm)vm.hidden=!vm.hidden;return}
   if(vm&&!vm.hidden&&!e.target.closest('.pmenu'))vm.hidden=true;
@@ -567,7 +585,7 @@ function enviaCom(id){const p=fid(id),tx=(p.draft||'').trim();
 $('#feed').addEventListener('input',e=>{const d=e.target.closest('[data-d]');if(d){const p=fid(d.dataset.d);if(p)p.draft=d.value;const b=d.nextElementSibling;if(b)b.disabled=!d.value.trim()}});
 $('#feed').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-d]')){e.preventDefault();enviaCom(e.target.dataset.d)}});
 const pintaPrevP=()=>{$('#pPrev').innerHTML=adjP.map((a,i)=>`<div class="pv">${a.t==='video'?`<video src="${a.u}" muted playsinline></video>`:`<img src="${a.u}" alt="">`}<button type="button" data-q="${i}" aria-label="Quitar archivo">×</button></div>`).join('')};
-$('#pArch').onchange=e=>{if(e.target.files.length)pnAbre(false);for(const f of e.target.files){if(adjP.length>=4){aviso('Máximo 4 archivos');break}const vid=f.type.startsWith('video')||/\.(mp4|mov|m4v|webm|3gp)$/i.test(f.name);adjP.push({t:vid?'video':'foto',u:URL.createObjectURL(f),f})}e.target.value='';pintaPrevP()};
+$('#pArch').onchange=e=>{if(e.target.files.length)pnAbre(false);for(const f of e.target.files){if(adjP.length>=MAX_POST){aviso('Máximo '+MAX_POST+' archivos');break}const vid=f.type.startsWith('video')||/\.(mp4|mov|m4v|webm|3gp)$/i.test(f.name);adjP.push({t:vid?'video':'foto',u:URL.createObjectURL(f),f})}e.target.value='';pintaPrevP()};
 $('#pPrev').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;const [a]=adjP.splice(+b.dataset.q,1);URL.revokeObjectURL(a.u);pintaPrevP()};
 
 pintaFeed();pintaRank();pintaPerfil();pintaTemas();

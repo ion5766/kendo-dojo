@@ -107,6 +107,23 @@ function ponCss() {
 .msj-dia{align-self:center;font-size:.72rem;color:#6B6E78;margin:8px 0 2px}
 .msj-f{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--linea,#E4E1DA);background:#fff}
 .msj-f textarea{flex:1;min-width:0;resize:none;height:42px;min-height:0!important;box-sizing:border-box;max-height:120px;border:1px solid #CFCBC2;border-radius:21px;padding:10px 14px;font:inherit;font-size:16px;line-height:1.3}
+.msj-emo-b{flex:none;align-self:flex-end;width:42px;height:42px;padding:0;border:0;border-radius:50%;background:none;color:#6B6E78;cursor:pointer;display:grid;place-items:center}
+.msj-emo-b:hover,.msj-emo-b.on{color:#9E1B1E;background:#F1EFEA}
+.msj-emo-b svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+.msj-emo{border-top:1px solid var(--linea,#E4E1DA);background:#fff;height:220px;display:flex;flex-direction:column;min-height:0;flex:none}
+.msj-emo[hidden]{display:none}
+.msj-emo-t{display:flex;gap:4px;padding:8px 10px 6px;overflow-x:auto;scrollbar-width:none;flex:none;border-bottom:1px solid var(--linea,#E4E1DA)}
+.msj-emo-t::-webkit-scrollbar{display:none}
+.msj-emo-t button{flex:none;border:0;border-radius:999px;background:#F1EFEA;color:#4A4D55;font:inherit;font-size:.78rem;font-weight:600;padding:5px 11px;cursor:pointer;white-space:nowrap}
+.msj-emo-t button.on{background:#1E1F24;color:#fff}
+.msj-emo-g{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:2px;padding:6px 8px;align-content:start}
+.msj-emo-g button{border:0;background:none;border-radius:8px;height:40px;font-size:1.5rem;line-height:1;cursor:pointer;padding:0;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.msj-emo-g button:hover,.msj-emo-g button:focus-visible{background:#F1EFEA}
+.msj-emo-pal{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;padding:8px 10px;align-content:start}
+.msj-emo-pal button{border:1px solid var(--linea,#E4E1DA);background:#FBFAF8;border-radius:10px;padding:7px 10px;text-align:left;cursor:pointer;font:inherit;color:inherit}
+.msj-emo-pal button:hover{border-color:#9E1B1E}
+.msj-emo-pal b{display:block;font-size:.95rem;font-family:"Shippori Mincho","Noto Serif JP",serif}
+.msj-emo-pal small{display:block;font-size:.7rem;color:#6B6E78;margin-top:1px}
 .msj-nada{margin:auto;text-align:center;color:#6B6E78;padding:20px}
 @media(max-width:759px){
   .msj{padding:0!important;align-items:stretch!important}
@@ -220,8 +237,13 @@ function modal() {
     const q = e.target.closest('[data-ms-perfil]'); if (q) { const u = q.dataset.msPerfil; cierra(); if (window.verPerfil) window.verPerfil(u); return; }
     if (e.target.closest('[data-ms-noedita]')) { terminaEdicion(); return; }
     const op = e.target.closest('[data-ms-op]'); if (op) { const r = op.getBoundingClientRect(); menuMsj(op.dataset.msOp, r.right, r.bottom); return; }
+    if (e.target.closest('[data-ms-emo]')) { alternaEmojis(); return; }
+    const et = e.target.closest('[data-ms-et]'); if (et) { pintaEmojis(et.dataset.msEt); return; }
+    const em = e.target.closest('[data-ms-e]'); if (em) { ponEmoji(em.dataset.msE); return; }
     if (e.target.closest('[data-ms-enviar]')) enviar();
   });
+  /* en el celular, al tocar el cuadro de texto sale el teclado: se esconde el panel de emojis */
+  m.addEventListener('focusin', e => { if (e.target.id === 'msTxt' && matchMedia('(hover:none)').matches) alternaEmojis(false); });
   /* mantener pulsado (o clic derecho) sobre un mensaje abre sus opciones */
   m.addEventListener('contextmenu', e => { const b = e.target.closest('[data-ms-id]'); if (!b) return; e.preventDefault(); menuMsj(b.dataset.msId, e.clientX, e.clientY); });
   let lp = null;
@@ -241,7 +263,7 @@ function abre(uid) {
   else { m.classList.remove('en-chat'); if (!ABIERTO) $q('#msChat').innerHTML = '<p class="msj-nada">Elige una conversación o busca a un kendoka para escribirle.</p>'; }
 }
 function cierra() { const m = $q('#mMsj'); if (m) { m.hidden = true; m.classList.remove('en-chat'); } cierraChat(); }
-function cierraChat() { if (paraMsj) { paraMsj(); paraMsj = null; } ABIERTO = null; OTRO = null; MSJS = []; EDITA = null; cierraMenu(); }
+function cierraChat() { EMO_TAB = null; if (paraMsj) { paraMsj(); paraMsj = null; } ABIERTO = null; OTRO = null; MSJS = []; EDITA = null; cierraMenu(); }
 
 function pintaLista() {
   const L = $q('#msLista'); if (!L) return;
@@ -261,6 +283,54 @@ function pintaLista() {
   L.innerHTML = html || `<p class="sc-vacio">${q ? 'No hay nadie con ese nombre.' : 'Aún no tienes mensajes.<br>Busca a un kendoka arriba o entra en su perfil y pulsa «Mensaje».'}</p>`;
 }
 
+/* ---------- emojis del chat ----------
+   Solo una selección respetuosa y afín al kendo (sin gestos groseros ni dobles sentidos).
+   En «Palabras» van los saludos del dojo en japonés. Los últimos usados se guardan en este
+   dispositivo (localStorage «kd_emo»). Es lo único de la app que usa emojis. */
+const EMOJIS = [
+  ['kendo', 'Kendo y Japón', '🙇 🙏 🥋 ⚔️ 🏯 ⛩️ 🗾 🗻 🎌 🌸 🎋 🎍 🏮 🎐 🎎 💮 🈴 ㊗️ 🍵 🍙 🍱 🍣 🍜 🥢'],
+  ['animo', 'Ánimo y logros', '💪 🔥 ✨ 🌟 ⭐ 💯 🏆 🥇 🥈 🥉 🏅 🎖️ 🎯 🎉 🎊 👏 🙌 🤝 👍 👌 ✌️ 🫡 ✅ 👋'],
+  ['caras', 'Caras', '😊 🙂 😄 😁 😆 😅 😂 🥲 🥹 😌 😇 🤗 🤔 🧐 😮 😲 😯 😓 😥 😢 😭 😴 🥳 😎 🤩'],
+  ['keiko', 'Entrenamiento', '🧘 🏃 🚶 🧠 👀 ⏰ 📅 🗓️ 📍 🏫 🚗 🚆 ✈️ 📸 🎥 📖 ✍️ 📝 🩹 🧊 💧 🌅 ☀️ 🌙 ❄️ 🌧️'],
+  ['cora', 'Corazones', '❤️ 🤍 🖤 💙 💚 💛 🧡 💜 🤎 💕 💖 ❤️‍🩹']
+].map(([k, n, l]) => ({ k, n, l: l.split(' ') }));
+const PALABRAS = [['お願いします', 'Onegaishimasu · antes de practicar'], ['ありがとうございました', 'Arigatō gozaimashita · al terminar'],
+  ['お疲れ様でした', 'Otsukaresama deshita · buen trabajo'], ['頑張って', 'Ganbatte · ¡ánimo!'], ['おめでとう', 'Omedetō · felicidades'],
+  ['礼', 'Rei · respeto'], ['一本', 'Ippon'], ['残心', 'Zanshin'], ['気剣体', 'Ki-ken-tai'], ['道', 'Dō · el camino'], ['心', 'Kokoro']];
+let EMO_TAB = null;
+const recientes = () => { try { const r = JSON.parse(localStorage.getItem('kd_emo') || '[]'); return Array.isArray(r) ? r.filter(x => typeof x === 'string').slice(0, 24) : []; } catch (e) { return []; } };
+function alternaEmojis(abrir) {
+  const p = $q('#msEmo'), b = $q('[data-ms-emo]'); if (!p) return;
+  const si = abrir === undefined ? p.hidden : abrir;
+  if (si && !p.innerHTML) pintaEmojis(recientes().length ? 'rec' : 'kendo');
+  if (si && matchMedia('(hover:none)').matches && document.activeElement && document.activeElement.id === 'msTxt') document.activeElement.blur();
+  p.hidden = !si; if (b) { b.setAttribute('aria-expanded', String(si)); b.classList.toggle('on', si); }
+}
+function pintaEmojis(tab) {
+  const p = $q('#msEmo'); if (!p) return;
+  EMO_TAB = tab;
+  const rec = recientes();
+  const tabs = [...(rec.length ? [{ k: 'rec', n: 'Recientes' }] : []), ...EMOJIS, { k: 'pal', n: 'Palabras' }];
+  const cuerpo = tab === 'pal'
+    ? `<div class="msj-emo-pal">${PALABRAS.map(([w, t]) => `<button type="button" data-ms-e="${h(w)}" title="${h(t)}"><b lang="ja">${h(w)}</b><small>${h(t)}</small></button>`).join('')}</div>`
+    : `<div class="msj-emo-g">${(tab === 'rec' ? rec : (EMOJIS.find(g => g.k === tab) || EMOJIS[0]).l).map(x => `<button type="button" data-ms-e="${h(x)}" aria-label="${h(x)}">${h(x)}</button>`).join('')}</div>`;
+  p.innerHTML = `<div class="msj-emo-t" role="tablist">${tabs.map(t => `<button type="button" role="tab" data-ms-et="${t.k}" aria-selected="${t.k === tab}" class="${t.k === tab ? 'on' : ''}">${h(t.n)}</button>`).join('')}</div>${cuerpo}`;
+}
+function ponEmoji(s) {
+  const t = $q('#msTxt'); if (!t || !s) return;
+  const a = t.selectionStart == null ? t.value.length : t.selectionStart, b = t.selectionEnd == null ? a : t.selectionEnd;
+  const pal = !/\p{Extended_Pictographic}/u.test(s);   /* las palabras van separadas con un espacio */
+  const ins = pal && a > 0 && !/\s$/.test(t.value.slice(0, a)) ? ' ' + s : s;
+  if (t.value.length - (b - a) + ins.length > 1000) return;
+  t.value = t.value.slice(0, a) + ins + t.value.slice(b);
+  const pos = a + ins.length; try { t.setSelectionRange(pos, pos); } catch (e) {}
+  t.dispatchEvent(new Event('input', { bubbles: true }));
+  if (matchMedia('(hover:hover)').matches) t.focus();
+  if (!pal) { try { localStorage.setItem('kd_emo', JSON.stringify([s, ...recientes().filter(x => x !== s)].slice(0, 24))); } catch (e) {} }
+}
+/* un mensaje de solo 1 a 3 emojis se ve grande, sin burbuja (como en WhatsApp e Instagram) */
+const soloEmoji = t => { const x = String(t || '').replace(/[\s\u200d\ufe0f\u{1F3FB}-\u{1F3FF}]/gu, ''); return !!x && /^\p{Extended_Pictographic}{1,3}$/u.test(x); };
+
 function abreChat(uid) {
   if (!uid || uid === yo()) return;
   if (bloq(uid)) { C.aviso('Bloqueaste a esta persona. Desbloquéala desde su perfil para escribirle.'); return; }
@@ -272,7 +342,8 @@ function abreChat(uid) {
     <button type="button" class="quien" data-ms-perfil="${h(uid)}">${avatar(n)}<span>${h(NC(n))}</span></button>
     <button type="button" class="msj-x" data-ms-cerrar aria-label="Cerrar">×</button></header>
     <div class="msj-ms" id="msMs" aria-live="polite"></div>
-    <div class="msj-f"><textarea id="msTxt" maxlength="1000" rows="1" placeholder="Escribe un mensaje…" aria-label="Mensaje" enterkeyhint="send"></textarea><button type="button" class="btn rojo" data-ms-enviar>Enviar</button></div>`;
+    <div class="msj-emo" id="msEmo" hidden></div>
+    <div class="msj-f"><button type="button" class="msj-emo-b" data-ms-emo aria-label="Emojis" aria-expanded="false" title="Emojis"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c.9 1.3 2.1 2 3.5 2s2.6-.7 3.5-2"/><circle cx="9" cy="10" r=".6"/><circle cx="15" cy="10" r=".6"/></svg></button><textarea id="msTxt" maxlength="1000" rows="1" placeholder="Escribe un mensaje…" aria-label="Mensaje" enterkeyhint="send"></textarea><button type="button" class="btn rojo" data-ms-enviar>Enviar</button></div>`;
   pintaLista(); pintaMsjs(); escuchaMsjs();
   setTimeout(() => { const t = $q('#msTxt'); if (t && matchMedia('(min-width:760px)').matches) t.focus(); }, 50);
 }
@@ -313,7 +384,7 @@ function pintaMsjs() {
     /* Como en Instagram: textito gris + miniatura de la historia sola (sin burbuja), y debajo la burbuja normal */
     if (x.hist) html += `<div class="msj-ctx${mio ? ' mio' : ''}"><button type="button" class="msj-hist" data-ms-hist="${h(x.hist.id)}">${x.hist.tipo === 'reac' ? (mio ? 'Reaccionaste a su historia' : 'Reaccionó a tu historia') : (mio ? 'Respondiste a su historia' : 'Respondió a tu historia')}</button>${previa(x.hist)}</div>`;
     const hs = '';
-    html += `<div class="msj-b${mio ? ' mio' : ''}${x.hist && x.hist.tipo === 'reac' ? ' msj-reac' : ''}" data-ms-id="${h(x.id)}">${x.id.startsWith('tmp') ? '' : `<button type="button" class="msj-op" data-ms-op="${h(x.id)}" aria-label="Opciones del mensaje">⌄</button>`}${hs}${h(x.texto)}<small>${x.editado ? '<span class="ed">editado</span>' : ''}${hr}${mio ? palomitas(c, x.t, x.pend || x.id.startsWith('tmp')) : ''}</small></div>`;
+    html += `<div class="msj-b${mio ? ' mio' : ''}${(x.hist && x.hist.tipo === 'reac') || soloEmoji(x.texto) ? ' msj-reac' : ''}" data-ms-id="${h(x.id)}">${x.id.startsWith('tmp') ? '' : `<button type="button" class="msj-op" data-ms-op="${h(x.id)}" aria-label="Opciones del mensaje">⌄</button>`}${hs}${h(x.texto)}<small>${x.editado ? '<span class="ed">editado</span>' : ''}${hr}${mio ? palomitas(c, x.t, x.pend || x.id.startsWith('tmp')) : ''}</small></div>`;
   });
   const abajo = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   box.innerHTML = html;
