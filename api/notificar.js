@@ -5,6 +5,8 @@
      { tipo: 'msj',  chat, msj }   → mensaje directo nuevo
      { tipo: 'hist', id }          → historia nueva publicada a nombre de un dojo
      { tipo: 'enc',  dojo, post }  → encuesta nueva en el muro de un dojo
+     { tipo: 'menc', post [, t] }  → te mencionaron con @ en una publicación
+                                     (o en un comentario, si viene t)
    Comprueba quién llama (con su sesión de Firebase), que el mensaje,
    la historia o la encuesta existen y son suyos, y que no se avisó antes.
    Luego busca los dispositivos de quienes deben enterarse y les manda
@@ -33,6 +35,16 @@ const corta = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); retur
 const id = v => typeof v === 'string' && v.length > 0 && v.length <= 300 && !v.includes('/');
 const msDe = t => (t && t.toMillis ? t.toMillis() : 0);
 const nombreCorto = n => String(n || '').trim().split(/\s+/).slice(0, 2).join(' ');
+const sinTilde = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+/* ¿el texto dice @Nombre de esa persona? (nombre completo o los dos primeros nombres) */
+const nombra = (texto, nombre) => {
+  const t = sinTilde(texto);
+  return [nombre, nombreCorto(nombre)].some(n => {
+    n = sinTilde(n); if (n.length < 2) return false;
+    const i = t.indexOf('@' + n); if (i < 0) return false;
+    const d = t.charAt(i + 1 + n.length); return !d || !/[\p{L}\p{N}_]/u.test(d);
+  });
+};
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') { res.status(405).json({ error: 'Solo POST' }); return; }
@@ -45,7 +57,10 @@ export default async function handler(req, res) {
   let yo;
   try { yo = (await getAuth().verifyIdToken(m[1])).uid; } catch (e) { res.status(401).json({ error: 'Sesión no válida' }); return; }
 
-  const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+  let b;
+  try { b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}); }
+  catch (e) { res.status(400).json({ error: 'Datos no válidos' }); return; }
+  if (!b || typeof b !== 'object') { res.status(400).json({ error: 'Datos no válidos' }); return; }
   let clave, destinos = [], pref, titulo, cuerpo, url, tag;
 
   try {
@@ -87,6 +102,30 @@ export default async function handler(req, res) {
       cuerpo = corta(x.texto, 150);
       url = '/#dojo=' + encodeURIComponent(b.dojo); tag = 'enc-' + b.post; pref = 'enc';
       clave = `enc_${b.dojo}_${b.post}`;
+    } else if (b.tipo === 'menc' && id(b.post)) {
+      const s = await db.doc(`posts/${b.post}`).get();
+      if (!s.exists) return res.status(404).json({ error: 'No existe' });
+      const x = s.data();
+      let texto, lista, cuando, clavePart;
+      if (b.t != null) {
+        const c = (x.c || []).find(c => c && c.uid === yo && c.t === Number(b.t));
+        if (!c) return res.status(404).json({ error: 'No existe' });
+        texto = c.texto; lista = c.m; cuando = Number(c.t) || 0; clavePart = `${b.post}_c${c.t}`;
+      } else {
+        if (x.uid !== yo) return res.status(403).json({ error: 'No es tuya' });
+        texto = x.texto; lista = x.menc; cuando = msDe(x.creado); clavePart = b.post;
+      }
+      /* la hora de un comentario la pone el teléfono: no se aceptan horas del futuro */
+      if (Date.now() - cuando > RECIENTE_MS || cuando > Date.now() + RECIENTE_MS) return res.json({ ok: true, viejo: true });
+      /* solo se avisa a quien de verdad aparece nombrado con @ en el texto */
+      const uids = [...new Set((Array.isArray(lista) ? lista : []).filter(u => id(u) && u !== yo))].slice(0, 10);
+      const docs = uids.length ? await db.getAll(...uids.map(u => db.doc(`usuarios/${u}`))) : [];
+      destinos = docs.filter(d => d.exists && nombra(texto, d.data().nombre)).map(d => d.id);
+      const u = await db.doc(`usuarios/${yo}`).get();
+      titulo = (nombreCorto(u.exists && u.data().nombre) || 'Un kendoka') + (b.t != null ? ' te mencionó en un comentario' : ' te mencionó');
+      cuerpo = corta(texto, 150);
+      url = '/#post=' + encodeURIComponent(b.post); tag = 'menc-' + b.post; pref = 'menc';
+      clave = 'menc_' + clavePart;
     } else {
       return res.status(400).json({ error: 'Datos incompletos' });
     }
@@ -97,6 +136,12 @@ export default async function handler(req, res) {
     } catch (e) {
       if (e.code === 6 || /already exists/i.test(e.message)) return res.json({ ok: true, repetido: true });
       throw e;
+    }
+    /* quien me bloqueó no recibe avisos míos (privado/{uid}.bloqueados) */
+    if (destinos.length) {
+      const priv = await db.getAll(...destinos.map(u => db.doc(`privado/${u}`)), { fieldMask: ['bloqueados'] });
+      const meBloquearon = new Set(priv.filter(d => d.exists && (d.get('bloqueados') || []).includes(yo)).map(d => d.id));
+      destinos = destinos.filter(u => !meBloquearon.has(u));
     }
     if (!destinos.length) return res.json({ ok: true, enviados: 0 });
 
@@ -133,6 +178,6 @@ export default async function handler(req, res) {
     return res.json({ ok: true, enviados: ok });
   } catch (e) {
     console.error('notificar', e);
-    return res.status(500).json({ error: e.message || 'error' });
+    return res.status(500).json({ error: 'Error del servidor' });   /* el detalle queda en los registros de Vercel */
   }
 }
