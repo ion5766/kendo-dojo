@@ -152,6 +152,16 @@ function ponCss() {
 .kb-r .kb-logo{width:40px;height:40px;border-radius:8px;font-size:.9rem}
 .kb-r small{display:block;color:var(--suave);font-size:.78rem}
 .kb-busb svg{width:22px;height:22px}
+.kb-chips{display:flex;gap:6px;overflow-x:auto;padding:12px 0 2px;scrollbar-width:none}
+.kb-chips::-webkit-scrollbar{display:none}
+.kb-chip{flex:none;border:1px solid var(--linea);background:#fff;border-radius:999px;padding:6px 12px;font:600 .8rem inherit;color:var(--sumi);cursor:pointer;white-space:nowrap}
+.kb-chip b{color:var(--rojo);margin-left:2px}
+.kb-grupo span{color:var(--sumi);margin-left:4px}
+.kb-grupo{scroll-margin-top:70px}
+.kb-ht{font:700 1.2rem inherit;color:var(--rojo)}
+.kb-r small{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.kb-mas{border:0;background:none;color:var(--rojo);font:700 .85rem inherit;cursor:pointer;padding:4px 10px 8px}
+.kb-pie{margin:14px 0 4px;font-size:.78rem}
 .kb-tienda{--kc:#9E1B1E}
 .kb-hero{position:relative;height:170px;background:linear-gradient(135deg,var(--kc),#14161C);overflow:hidden}
 .kb-hero img{width:100%;height:100%;object-fit:cover;display:block}
@@ -531,34 +541,80 @@ function pintaBuscador(H) {
   const yaHay = H.querySelector('#kbQB');
   if (!yaHay) {
     H.classList.add('kb-bus');
-    H.innerHTML = cab('Buscar en Suburi') + `<div class="kb-in"><input class="buscar" id="kbQB" type="search" placeholder="Kendokas, dojos, tiendas, productos, artículos, temas…" aria-label="Buscar en toda la app" value="${C.h(QB)}"><div id="kbRB"></div></div>`;
+    H.innerHTML = cab('Buscar en Suburi') + `<div class="kb-in"><input class="buscar" id="kbQB" type="search" placeholder="Personas, posts, #hashtags, dojos, tiendas…" aria-label="Buscar en toda la app" value="${C.h(QB)}"><div id="kbRB"></div></div>`;
     const i = H.querySelector('#kbQB'); setTimeout(() => i.focus(), 30);
-    i.oninput = () => { QB = i.value; resultados(); };
+    let tm = null; i.oninput = () => { QB = i.value; EXP.clear(); clearTimeout(tm); tm = setTimeout(resultados, 120); };
     cargaTodosProds().then(resultados);
   }
   resultados();
 }
+/* Busca a la vez en kendokas, publicaciones, hashtags, dojos, tiendas, productos, mercado y foro.
+   Todo sale de lo que la app ya tiene cargado en memoria: escribir en el buscador no hace lecturas
+   nuevas en Firebase (solo los productos de tiendas se leen una vez por sesión, igual que antes). */
+const EXP = new Set();             // grupos que el usuario abrió con «Ver todos»
+const corto = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+const lista = v => (Array.isArray(v) ? v : []);
+function hashtagsTodos() {
+  const ht = window.hashtagsDe, n = new Map(); if (typeof ht !== 'function') return n;
+  const suma = s => ht(s).forEach(t => n.set(t, (n.get(t) || 0) + 1));
+  lista(typeof POSTS !== 'undefined' ? POSTS : []).forEach(p => { suma(p.texto); lista(p.c).forEach(c => suma(c.texto)); });
+  lista(typeof TEMAS !== 'undefined' ? TEMAS : []).forEach(t => { suma(t.titulo); suma(t.texto); lista(t.coms).forEach(c => suma(c.texto)); });
+  return n;
+}
 function resultados() {
   const R = $q('#kbRB'); if (!R) return;
-  const q = sinTildes(QB.trim());
-  if (q.length < 2) { R.innerHTML = '<p class="meta" style="margin-top:14px">Escribe al menos 2 letras.</p>'; return; }
-  const ok = s => sinTildes(s).includes(q), max = 6;
+  const bruto = sinTildes(QB.trim()), esTag = bruto.startsWith('#');
+  const q = bruto.replace(/^#+/, '').trim();
+  if (q.length < 2) { R.innerHTML = '<p class="meta" style="margin-top:14px">Escribe al menos 2 letras. Empieza con # para buscar hashtags.</p>'; return; }
+  const pal = q.split(/\s+/).filter(Boolean);
+  /* todas las palabras deben aparecer, en cualquier orden; lo que empieza igual sale primero */
+  const ok = s => { const t = sinTildes(s); return pal.every(w => t.includes(w)); };
+  const pts = s => { const t = sinTildes(s); return t.startsWith(q) ? 0 : (' ' + t).includes(' ' + pal[0]) ? 1 : 2; };
+  const orden = (l, f) => l.map((x, i) => [x, pts(f(x)), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(x => x[0]);
+  const POS = lista(typeof POSTS !== 'undefined' ? POSTS : []);
+  const tags = [...hashtagsTodos().entries()].filter(([t]) => t.includes(q.replace(/\s+/g, ''))).sort((a, b) => (b[0].startsWith(q) - a[0].startsWith(q)) || b[1] - a[1]);
+  const fotoPost = p => { const m = lista(p.media).find(x => x && x.t !== 'video' && x.u); return m ? m.u : (p.foto || ''); };
+  const conTag = (s, t) => typeof window.hashtagsDe === 'function' && window.hashtagsDe(s).some(x => x.startsWith(t));
+  const postsQ = esTag
+    ? POS.filter(p => conTag(p.texto, q) || lista(p.c).some(c => conTag(c.texto, q)))
+    : orden(POS.filter(p => ok((p.texto || '') + ' ' + (p.autor || ''))), p => p.texto || '');
   const g = [
-    ['Kendokas', JUGADORES.filter(j => ok(j.nombre + ' ' + (j.dojo || ''))).slice(0, max).map(j => [`kendoka|${j.id}`, av(j.nombre), NC(j.nombre), [j.grado, j.dojo, paisN(j.pais)].filter(Boolean).join(' · ')])],
-    ['Dojos', DOJOS.filter(d => !d.pendiente && ok(d.nombre + ' ' + (d.ubic || ''))).slice(0, max).map(d => [`dojo|${d.id}`, `<span class="kb-logo">${d.logo ? `<img src="${d.logo}" alt="">` : '道'}</span>`, d.nombre, (d.ubic ? d.ubic + ', ' : '') + paisN(d.pais)])],
-    ['Tiendas', [...TIENDAS.values()].filter(t => ok(t.nombre + ' ' + t.desc + ' ' + t.ciudad)).slice(0, max).map(t => [`tienda|${t.uid}`, logoH(t), t.nombre, (t.ciudad ? t.ciudad + ', ' : '') + paisN(t.pais)])],
-    ['Productos de tiendas', (PRODS_ALL || []).filter(p => ok(p.nombre + ' ' + p.cat + ' ' + p.desc)).slice(0, max).map(p => [`prod|${p.tienda}|${p.id}`, `<span class="kb-logo">${p.fotos[0] ? `<img src="${p.fotos[0]}" alt="" style="object-fit:cover">` : '店'}</span>`, p.nombre, dinero(p.precio, p.mon) + ' · ' + ((TIENDAS.get(p.tienda) || {}).nombre || '') + (p.modo === 'pedido' ? ' · Por pedido' : p.stock > 0 ? '' : ' · Agotado')])],
-    ['Artículos del mercado', ART.filter(a => ok(a.titulo + ' ' + a.cat + ' ' + a.ciudad)).slice(0, max).map(a => [`art|${a.id}`, `<span class="kb-logo">${a.fotos[0] ? `<img src="${a.fotos[0]}" alt="" style="object-fit:cover">` : '市'}</span>`, a.titulo, precioTxt(a) + ' · ' + a.est])],
-    ['Temas del foro', TEMAS.filter(t => ok(t.titulo + ' ' + t.texto + ' ' + t.cat)).slice(0, max).map(t => [`tema|${t.id}`, '<span class="kb-logo">論</span>', t.titulo, t.cat + ' · ' + t.coms.length + ' comentarios'])]
-  ].filter(([, l]) => l.length);
-  R.innerHTML = g.length ? g.map(([n, l]) => `<div class="kb-grupo">${n}</div>${l.map(([k, ic, t, s]) => `<button type="button" class="kb-r" data-kb-ir="${C.h(k)}">${ic}<span><b>${C.h(t)}</b><small>${C.h(s)}</small></span></button>`).join('')}`).join('')
-    : '<p class="meta" style="margin-top:14px">No se encontró nada.</p>';
+    ['Hashtags', tags.map(([t, n]) => [`tag|${t}`, '<span class="kb-logo kb-ht">#</span>', '#' + t, n + (n === 1 ? ' vez' : ' veces')])],
+    ['Kendokas', orden(lista(JUGADORES).filter(j => ok(j.nombre + ' ' + (j.dojo || ''))), j => j.nombre).map(j => [`kendoka|${j.id}`, av(j.nombre), NC(j.nombre), [j.grado, j.dojo, paisN(j.pais)].filter(Boolean).join(' · ')])],
+    ['Publicaciones', postsQ.map(p => { const f = fotoPost(p); return [`post|${p.id}`, f ? `<span class="kb-logo"><img src="${C.h(f)}" alt="" loading="lazy" style="object-fit:cover"></span>` : av(p.autor || ''), NC(p.autor || ''), corto(p.texto || (lista(p.media).length ? 'Foto o video' : ''), 110) + (p.tiempo ? ' · ' + p.tiempo : '')]; })],
+    ['Dojos', orden(lista(DOJOS).filter(d => !d.pendiente && ok(d.nombre + ' ' + (d.ubic || '') + ' ' + paisN(d.pais))), d => d.nombre).map(d => [`dojo|${d.id}`, `<span class="kb-logo">${d.logo ? `<img src="${C.h(d.logo)}" alt="">` : '道'}</span>`, d.nombre, (d.ubic ? d.ubic + ', ' : '') + paisN(d.pais)])],
+    ['Tiendas', orden([...TIENDAS.values()].filter(t => ok(t.nombre + ' ' + t.desc + ' ' + t.ciudad + ' ' + (t.eslogan || '') + ' ' + paisN(t.pais))), t => t.nombre).map(t => [`tienda|${t.uid}`, logoH(t), t.nombre, (t.ciudad ? t.ciudad + ', ' : '') + paisN(t.pais)])],
+    ['Productos de tiendas', orden((PRODS_ALL || []).filter(p => ok(p.nombre + ' ' + p.cat + ' ' + p.desc)), p => p.nombre).map(p => [`prod|${p.tienda}|${p.id}`, `<span class="kb-logo">${p.fotos[0] ? `<img src="${C.h(p.fotos[0])}" alt="" style="object-fit:cover">` : '店'}</span>`, p.nombre, dinero(p.precio, p.mon) + ' · ' + ((TIENDAS.get(p.tienda) || {}).nombre || '') + (p.modo === 'pedido' ? ' · Por pedido' : p.stock > 0 ? '' : ' · Agotado')])],
+    ['Artículos del mercado', orden(lista(ART).filter(a => ok(a.titulo + ' ' + a.cat + ' ' + a.ciudad)), a => a.titulo).map(a => [`art|${a.id}`, `<span class="kb-logo">${a.fotos[0] ? `<img src="${C.h(a.fotos[0])}" alt="" style="object-fit:cover">` : '市'}</span>`, a.titulo, precioTxt(a) + ' · ' + a.est])],
+    ['Temas del foro', (esTag ? lista(TEMAS).filter(t => conTag(t.titulo, q) || conTag(t.texto, q) || lista(t.coms).some(c => conTag(c.texto, q))) : orden(lista(TEMAS).filter(t => ok(t.titulo + ' ' + t.texto + ' ' + t.cat)), t => t.titulo)).map(t => [`tema|${t.id}`, '<span class="kb-logo">論</span>', t.titulo, t.cat + ' · ' + lista(t.coms).length + ' comentarios'])]
+  ].filter(([, l]) => l.length)
+   /* con # delante solo interesan hashtags, publicaciones y temas */
+   .filter(([n]) => !esTag || n === 'Hashtags' || n === 'Publicaciones' || n === 'Temas del foro');
+  const max = 5, total = g.reduce((a, [, l]) => a + l.length, 0);
+  R.innerHTML = g.length
+    ? `<div class="kb-chips">${g.map(([n, l]) => `<button type="button" class="kb-chip" data-kb-salta="${C.h(n)}">${C.h(n)} <b>${l.length}</b></button>`).join('')}</div>`
+      + g.map(([n, l]) => { const abierto = EXP.has(n), ver = abierto ? l : l.slice(0, max);
+        return `<div class="kb-grupo" data-kb-g="${C.h(n)}">${C.h(n)} <span>${l.length}</span></div>${ver.map(([k, ic, t, s]) => `<button type="button" class="kb-r" data-kb-ir="${C.h(k)}">${ic}<span><b>${C.h(t)}</b><small>${C.h(s)}</small></span></button>`).join('')}`
+          + (l.length > max ? `<button type="button" class="kb-mas" data-kb-mas="${C.h(n)}">${abierto ? 'Ver menos' : 'Ver todos (' + l.length + ')'}</button>` : ''); }).join('')
+      + `<p class="meta kb-pie">${total} resultado${total === 1 ? '' : 's'}. Las publicaciones son las 100 más recientes.</p>`
+    : `<p class="meta" style="margin-top:14px">No se encontró nada${esTag ? ' con #' + C.h(q) : ''}.</p>`;
+  if (!R.dataset.kbMas) {
+    R.dataset.kbMas = '1';
+    R.addEventListener('click', e => {
+      const m = e.target.closest('[data-kb-mas]');
+      if (m) { const n = m.dataset.kbMas; EXP.has(n) ? EXP.delete(n) : EXP.add(n); resultados(); e.preventDefault(); return; }
+      const c = e.target.closest('[data-kb-salta]');
+      if (c) { const n = c.dataset.kbSalta, d = [...R.querySelectorAll('[data-kb-g]')].find(x => x.dataset.kbG === n); if (d) d.scrollIntoView({ block: 'start', behavior: 'smooth' }); e.preventDefault(); }
+    });
+  }
 }
 function irA(k) {
   const [tipo, a, b] = k.split('|');
   if (tipo === 'tienda') { abreTienda(a); return; }
   if (tipo === 'prod') { abreTienda(a, b); return; }
   cerrar();
+  if (tipo === 'post') { const x = typeof fid === 'function' ? fid(a) : null; if (x && typeof abreVisor === 'function') abreVisor(x.id); return; }
+  if (tipo === 'tag') { if (typeof window.abreTag === 'function') window.abreTag(a); return; }
   if (tipo === 'kendoka') window.verPerfil(a);
   else if (tipo === 'dojo') { ir(idxPag('p5')); const d = DOJOS.find(x => x.id === a); if (d) setTimeout(() => abreDojo(d), 350); }
   else if (tipo === 'art') { const x = ART.find(y => String(y.id) === a); verTab('art'); ir(idxPag('p4')); if (x) { $q('#mbuscar').value = x.titulo; pintaMercado(); } }
