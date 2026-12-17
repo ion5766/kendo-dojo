@@ -513,8 +513,9 @@ service cloud.firestore {
           && (!('dojoId' in d) || (d.dojoId is string && d.dojoId.size() > 0 && d.dojoId.size() <= 120
                 && (request.auth.uid in get(/databases/$(database)/documents/dojos/$(d.dojoId)).data.get('admins', []) || esMod())))
           // musica: pista de la biblioteca de Suburi y segundo desde el que suena
-          && (!('musica' in d) || (d.musica is map && d.musica.keys().hasOnly(['id', 'ini'])
+          && (!('musica' in d) || (d.musica is map && d.musica.keys().hasOnly(['id', 'ini', 'oculta'])
                 && d.musica.id is string && d.musica.id.size() > 0 && d.musica.id.size() <= 30
+                && (!('oculta' in d.musica) || d.musica.oculta is bool)
                 && d.musica.ini is number && d.musica.ini >= 0 && d.musica.ini <= 600))
           // poster: portada pequeña de un video (para la vista previa)
           && (!('poster' in d) || (d.poster is string && d.poster.size() < 60000 && d.poster.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')))

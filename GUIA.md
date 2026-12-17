@@ -17,7 +17,7 @@ Esta carpeta tiene todo lo necesario:
 | `historias.js` | Historias del Inicio (duran 24 horas, como en Instagram) |
 | `social.js` | Seguir a otros kendokas y mensajes directos |
 | `actualiza.js` | Actualización automática: quien tenga la web o la app abierta pasa sola a la última versión cuando subes cambios |
-| `musica/` | Música de las historias (6 pistas originales de Suburi, libres de derechos). Para añadir otra, sube el .mp3 aquí y agrégala a la lista `MUSICA` en historias.js |
+| `musica/` | Música de las historias. Para añadir una canción: sube el .mp3 a esta carpeta y agrega una línea en `musica/lista.json` con el nombre del archivo, el título y la categoría. Las categorías salen en el orden en que aparecen en ese archivo. El nombre del archivo (sin .mp3) puede tener hasta 30 letras, mejor sin espacios ni tildes |
 | `mapa-paises.js` | Contornos de los países para el mapa de dojos (archivo generado, no se edita) |
 | `firestore.rules` | Reglas de seguridad de la base de datos |
 | `api/perfiles.js` | Entrega la lista de kendokas desde la caché de Vercel, para que entrar a la app no gaste lecturas de Firestore |

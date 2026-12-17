@@ -18,9 +18,10 @@ const paraV = new Map();             // id de MI historia → dejar de escuchar 
 let VISTO = new Set();               // ids de historias que ya vi (en este dispositivo)
 let limpiado = false;
 const DIA = 864e5, DUR = 6000, VID_MAX_S = 60, VID_MAX_MB = 100;
-/* Música de las historias: pistas originales de Suburi (libres de derechos), en la carpeta /musica de la web.
-   Para añadir otra: sube el .mp3 a /musica y agrégala a esta lista. */
-const MUSICA = [
+/* Música de las historias: archivos de audio en la carpeta /musica de la web.
+   La lista de canciones y sus categorías está en /musica/lista.json (se edita sin tocar este código).
+   Si ese archivo falta o tiene un error, se usa esta lista de respaldo. */
+let MUSICA = [
   { id: 'taiko', t: 'Taiko', cat: 'Japonesa' },
   { id: 'shakuhachi', t: 'Shakuhachi y koto', cat: 'Japonesa' },
   { id: 'koto', t: 'Koto en calma', cat: 'Japonesa' },
@@ -28,9 +29,28 @@ const MUSICA = [
   { id: 'kiai', t: 'Kiai', cat: 'Épica' },
   { id: 'entrenamiento', t: 'Keiko intenso', cat: 'Entrenamiento' }
 ];
-const MUS_CLIP = 15, MUS_LARGO = 40;   // segundos que suena en la historia / largo de cada pista
+const MUS_CLIP = 15, MUS_LARGO = 40, MUS_MAX_INI = 585;   // segundos que suena / largo por defecto / inicio máximo (las reglas permiten hasta 600)
 const musDe = m => m && MUSICA.find(x => x.id === m.id);
-const musUrl = id => '/musica/' + id + '.mp3';
+const musUrl = id => { const p = MUSICA.find(x => x.id === id); return '/musica/' + encodeURIComponent(p && p.a ? p.a : id + '.mp3'); };
+/* lee /musica/lista.json: [{ "archivo": "taiko.mp3", "titulo": "Taiko", "categoria": "Japonesa" }, …] */
+let musCargada = null;
+function cargaMusica() {
+  if (musCargada) return musCargada;
+  musCargada = fetch('/musica/lista.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(l => {
+    if (!Array.isArray(l)) return;
+    const vistos = new Set(), ok = [];
+    l.forEach(x => {
+      if (!x || typeof x.archivo !== 'string') return;
+      const a = x.archivo.trim().replace(/^\/?musica\//, '');
+      const m = /^(.+)\.(mp3|m4a|aac|ogg|wav)$/i.exec(a); if (!m) return;
+      const id = m[1].slice(0, 30); if (!id || vistos.has(id)) return; vistos.add(id);
+      ok.push({ id, a, t: String(x.titulo || m[1]).slice(0, 60), cat: String(x.categoria || 'Otras').slice(0, 30) });
+    });
+    if (ok.length) MUSICA = ok;
+  }).catch(() => {});
+  return musCargada;
+}
+const sinTildes = t => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 let MUS = null;   // un solo reproductor para el visor (así el navegador deja que suene)
 const musVisor = () => { if (!MUS) { MUS = new Audio(); MUS.preload = 'auto'; MUS.addEventListener('timeupdate', () => { if (V && V.mus && MUS.currentTime > V.mus.ini + MUS_CLIP) MUS.currentTime = V.mus.ini; }); } return MUS; };
 let ST = null, MUDO = false;   // Firebase Storage (se carga al usarlo) y sonido de los videos
@@ -226,6 +246,17 @@ function ponCss() {
 .hse-hoja .hs-mus-sel{padding:6px 0 10px;border-bottom:1px solid rgba(255,255,255,.1);margin-bottom:6px}
 .hse-hoja .hs-mus-sel .meta{color:rgba(255,255,255,.65)}
 .hse-hoja .hs-mus-sel input[type=range]{accent-color:#fff}
+.hse-chip.oculto{background:rgba(255,255,255,.55)}
+.hse-sw{display:flex;align-items:center;gap:10px;padding:4px 0 10px;font-size:.9rem;cursor:pointer}
+.hse-sw input{position:absolute;opacity:0;pointer-events:none}
+.hse-sw i{width:40px;height:24px;border-radius:12px;background:rgba(255,255,255,.25);position:relative;flex:none;transition:background .2s}
+.hse-sw i::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s}
+.hse-sw input:checked+i{background:#9E1B1E}
+.hse-sw input:checked+i::after{transform:translateX(16px)}
+.hse-sw input:focus-visible+i{outline:2px solid #fff}
+.hse-busca{width:100%;margin:2px 0 8px;padding:10px 14px;border:0;border-radius:10px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:16px;outline:0}
+.hse-busca::placeholder{color:rgba(255,255,255,.5)}
+.hse-nada{color:rgba(255,255,255,.6)!important;text-transform:none!important;font-size:.9rem!important;letter-spacing:0!important;padding:10px 0}
 .hse-mini{border:1px solid rgba(255,255,255,.4);background:none;color:#fff;border-radius:999px;padding:5px 12px;font:600 .82rem system-ui,sans-serif;cursor:pointer}
 .hse-hoja .hs-mus-l{max-height:none;overflow:auto;flex:1}
 .hse-hoja .hs-mus-l p{color:rgba(255,255,255,.5)}
@@ -445,12 +476,12 @@ function muestra() {
   const viejo = $q('#hsCont video'); if (viejo) { viejo.pause(); viejo.onplaying = viejo.oncanplay = viejo.onended = viejo.onerror = viejo.onloadedmetadata = viejo.onwaiting = null; }
   V.el = 0; V.cargada = false; V.vid = null; V.dur = DUR;
   /* música: suena el fragmento elegido; con música, la foto dura lo que el fragmento y el video va sin su audio */
-  const pista = musDe(x.musica); V.mus = pista ? { id: pista.id, ini: Math.max(0, Math.min(MUS_LARGO - MUS_CLIP, +x.musica.ini || 0)) } : null; V.musIntento = false;
+  const pista = musDe(x.musica); V.mus = pista ? { id: pista.id, ini: Math.max(0, Math.min(MUS_MAX_INI, +x.musica.ini || 0)) } : null; V.musIntento = false;
   { const a = musVisor(); a.pause(); if (V.mus) { if (!a.src.endsWith(musUrl(V.mus.id))) a.src = musUrl(V.mus.id); try { a.currentTime = V.mus.ini; } catch (e) {} a.muted = MUDO; if (VOL_OK) a.volume = VOL; if (!x.video) V.dur = MUS_CLIP * 1000; } }
   $q('#hsHoja').hidden = true; pausa('hoja', false);
   $q('#hsBarras').innerHTML = g.hs.map((y, k) => `<i><b class="${k === V.i ? 'on' : ''}" style="width:${k < V.i ? 100 : 0}%"></b></i>`).join('');
   const q = quien(claveH(x), x.autor), n = q.n;
-  $q('#hsQuien').innerHTML = `<button type="button" class="hs-btn" data-hs-perfil style="display:flex;align-items:center;gap:8px;padding:0">${q.av}<b>${h(x.dojoId ? n : mia ? 'Tu historia' : NC(n))}</b></button><span class="meta">${h(C.hace(x.t))}</span><span class="esp"></span>${musDe(x.musica) ? `<span class="hs-mus-et"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:13px;height:13px;vertical-align:-2px;margin-right:4px;fill:none;stroke:currentColor;stroke-width:2.2"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>${h(musDe(x.musica).t)}</span>` : ''}${x.video || musDe(x.musica) ? `<button type="button" class="hs-btn hs-son" data-hs-son></button>${VOL_OK ? `<input type="range" class="hs-vol" data-hs-vol min="0" max="1" step="0.05" value="${MUDO ? 0 : VOL}" aria-label="Volumen">` : ''}` : ''}<button type="button" class="hs-btn hs-x" data-hs-x aria-label="Cerrar">×</button>`;
+  $q('#hsQuien').innerHTML = `<button type="button" class="hs-btn" data-hs-perfil style="display:flex;align-items:center;gap:8px;padding:0">${q.av}<b>${h(x.dojoId ? n : mia ? 'Tu historia' : NC(n))}</b></button><span class="meta">${h(C.hace(x.t))}</span><span class="esp"></span>${musDe(x.musica) && !x.musica.oculta ? `<span class="hs-mus-et"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:13px;height:13px;vertical-align:-2px;margin-right:4px;fill:none;stroke:currentColor;stroke-width:2.2"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>${h(musDe(x.musica).t)}</span>` : ''}${x.video || musDe(x.musica) ? `<button type="button" class="hs-btn hs-son" data-hs-son></button>${VOL_OK ? `<input type="range" class="hs-vol" data-hs-vol min="0" max="1" step="0.05" value="${MUDO ? 0 : VOL}" aria-label="Volumen">` : ''}` : ''}<button type="button" class="hs-btn hs-x" data-hs-x aria-label="Cerrar">×</button>`;
   const cont = $q('#hsCont');
   /* fundido de entrada */
   cont.classList.add('otra'); void cont.offsetWidth; cont.classList.remove('otra');
@@ -793,30 +824,50 @@ function nueva(dojo) {
   const oye = m._oye || (m._oye = new Audio());
   oye.ontimeupdate = () => { if (S.musica && oye.currentTime > S.musica.ini + MUS_CLIP) oye.currentTime = S.musica.ini; };
   const mmss = n => Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2, '0');
-  const chip = () => { const c = m.querySelector('#hsMusChip'), p = musDe(S.musica); c.hidden = !p; c.innerHTML = p ? svgE('mus') + `<span>${h(p.t)}</span>` : ''; };
-  const pintaMus = abierta => {
-    const box = m.querySelector('#hsMus'), p = musDe(S.musica);
-    chip();
-    if (!abierta) { box.hidden = true; box.innerHTML = ''; return; }
-    box.hidden = false;
-    const cats = [...new Set(MUSICA.map(x => x.cat))];
-    box.innerHTML = `<div class="hse-hoja-c"><i class="hse-asa"></i><b>Música</b><button type="button" class="hse-ic" id="hsMusX" aria-label="Cerrar">${svgE('x')}</button></div>`
-      + (p ? `<div class="hs-mus-sel"><b>${h(p.t)}</b><span class="meta">desde ${mmss(S.musica.ini)}</span>
-        <input type="range" id="hsMusIni" min="0" max="${MUS_LARGO - MUS_CLIP}" step="1" value="${S.musica.ini}" aria-label="Desde qué segundo suena">
-        <button type="button" class="hse-mini" id="hsMusNo">Quitar</button></div>` : '')
-      + `<div class="hs-mus-l">${cats.map(c => `<p>${h(c)}</p>` + MUSICA.filter(x => x.cat === c).map(x => `<button type="button" class="hs-mus-i${p && p.id === x.id ? ' on' : ''}" data-mus="${x.id}"><span>${p && p.id === x.id ? '▶' : '♪'}</span><b>${h(x.t)}</b></button>`).join('')).join('')}</div>`;
-    const ini = box.querySelector('#hsMusIni');
-    if (ini) ini.oninput = () => { S.musica.ini = +ini.value; box.querySelector('.hs-mus-sel .meta').textContent = 'desde ' + mmss(S.musica.ini); oye.currentTime = S.musica.ini; if (oye.paused) oye.play().catch(() => {}); };
-    box.querySelector('#hsMusX').onclick = () => pintaMus(false);
-    const no = box.querySelector('#hsMusNo'); if (no) no.onclick = () => { S.musica = null; oye.pause(); pintaMus(false); };
-    box.querySelectorAll('[data-mus]').forEach(bt => bt.onclick = () => {
-      S.musica = { id: bt.dataset.mus, ini: S.musica && S.musica.id === bt.dataset.mus ? S.musica.ini : 0 };
+  const chip = () => { const c = m.querySelector('#hsMusChip'), p = musDe(S.musica); c.hidden = !p; c.classList.toggle('oculto', !!(p && S.musica.oculta)); c.innerHTML = p ? svgE('mus') + `<span>${S.musica.oculta ? 'Música (nombre oculto)' : h(p.t)}</span>` : ''; };
+  let busca = '';
+  const largo = () => isFinite(oye.duration) && oye.duration > MUS_CLIP ? Math.min(MUS_MAX_INI, Math.floor(oye.duration - MUS_CLIP)) : MUS_LARGO - MUS_CLIP;
+  const lista = () => {
+    const p = musDe(S.musica), q = sinTildes(busca.trim());
+    const l = q ? MUSICA.filter(x => sinTildes(x.t + ' ' + x.cat).includes(q)) : MUSICA;
+    if (!l.length) return '<p class="hse-nada">No hay canciones con ese nombre.</p>';
+    const cats = [...new Set(l.map(x => x.cat))];
+    return cats.map(c => `<p>${h(c)}</p>` + l.filter(x => x.cat === c).map(x => `<button type="button" class="hs-mus-i${p && p.id === x.id ? ' on' : ''}" data-mus="${h(x.id)}"><span>${p && p.id === x.id ? '▶' : '♪'}</span><b>${h(x.t)}</b></button>`).join('')).join('');
+  };
+  const pintaLista = box => {
+    const l = box.querySelector('.hs-mus-l'); l.innerHTML = lista();
+    l.querySelectorAll('[data-mus]').forEach(bt => bt.onclick = () => {
+      S.musica = { id: bt.dataset.mus, ini: S.musica && S.musica.id === bt.dataset.mus ? S.musica.ini : 0, oculta: !!(S.musica && S.musica.oculta) };
       oye.src = musUrl(S.musica.id); oye.currentTime = S.musica.ini; oye.play().catch(() => {});
       pintaMus(true);
     });
   };
-  m.querySelector('#hsMusB').onclick = () => pintaMus(m.querySelector('#hsMus').hidden);
-  m.querySelector('#hsMusChip').onclick = () => pintaMus(true);
+  const pintaMus = abierta => {
+    const box = m.querySelector('#hsMus'), p = musDe(S.musica);
+    chip();
+    if (!abierta) { box.hidden = true; box.innerHTML = ''; busca = ''; return; }
+    box.hidden = false;
+    box.innerHTML = `<div class="hse-hoja-c"><i class="hse-asa"></i><b>Música</b><button type="button" class="hse-ic" id="hsMusX" aria-label="Cerrar">${svgE('x')}</button></div>
+      <input type="search" class="hse-busca" id="hsMusQ" placeholder="Buscar canción" value="${h(busca)}" autocomplete="off" enterkeyhint="search">`
+      + (p ? `<div class="hs-mus-sel"><b>${h(p.t)}</b><span class="meta">desde ${mmss(S.musica.ini)}</span>
+        <input type="range" id="hsMusIni" min="0" max="${Math.max(largo(), S.musica.ini)}" step="1" value="${S.musica.ini}" aria-label="Desde qué segundo suena">
+        <button type="button" class="hse-mini" id="hsMusNo">Quitar</button></div>
+        <label class="hse-sw"><input type="checkbox" id="hsMusVer"${S.musica.oculta ? '' : ' checked'}><i></i>Mostrar el nombre de la canción</label>` : '')
+      + '<div class="hs-mus-l"></div>';
+    pintaLista(box);
+    const q = box.querySelector('#hsMusQ'); q.oninput = () => { busca = q.value; pintaLista(box); };
+    const ini = box.querySelector('#hsMusIni');
+    if (ini) {
+      ini.oninput = () => { S.musica.ini = +ini.value; box.querySelector('.hs-mus-sel .meta').textContent = 'desde ' + mmss(S.musica.ini); oye.currentTime = S.musica.ini; if (oye.paused) oye.play().catch(() => {}); };
+      oye.onloadedmetadata = () => { ini.max = Math.max(largo(), S.musica ? S.musica.ini : 0); };
+      if (oye.readyState >= 1) ini.max = Math.max(largo(), S.musica.ini);
+    }
+    box.querySelector('#hsMusX').onclick = () => pintaMus(false);
+    const no = box.querySelector('#hsMusNo'); if (no) no.onclick = () => { S.musica = null; oye.pause(); pintaMus(false); };
+    const ver = box.querySelector('#hsMusVer'); if (ver) ver.onchange = () => { S.musica.oculta = !ver.checked; chip(); };
+  };
+  m.querySelector('#hsMusB').onclick = () => { if (m.querySelector('#hsMus').hidden) cargaMusica().then(() => pintaMus(true)); else pintaMus(false); };
+  m.querySelector('#hsMusChip').onclick = () => cargaMusica().then(() => pintaMus(true));
   const recibe = async f => {
     er$('');
     if (!f) return;
@@ -866,7 +917,7 @@ function nueva(dojo) {
       }
       const nueva = await C.F.addDoc(C.F.collection(C.db, 'historias'), {
         uid: yo(), autor: (S.dojo ? S.dojo.nombre : ((typeof YO !== 'undefined' && YO.nombre) || '')).slice(0, 80), ...(S.dojo ? { dojoId: String(S.dojo.id) } : {}), foto: S.video ? '' : S.foto, video, vpath, texto, ...(S.video && S.poster ? { poster: S.poster } : {}),
-        ty: Math.round(S.ty * 100) / 100, fondo: (S.foto || S.video) ? '' : S.fondo, ...(musDe(S.musica) ? { musica: { id: S.musica.id, ini: S.musica.ini } } : {}), creado: C.F.serverTimestamp(), expiraEn: expira()
+        ty: Math.round(S.ty * 100) / 100, fondo: (S.foto || S.video) ? '' : S.fondo, ...(musDe(S.musica) ? { musica: { id: S.musica.id, ini: S.musica.ini, ...(S.musica.oculta ? { oculta: true } : {}) } } : {}), creado: C.F.serverTimestamp(), expiraEn: expira()
       });
       /* historia del dojo: aviso push a sus miembros (notificaciones.js) */
       if (S.dojo && window.KB && window.KB.avisar) window.KB.avisar({ tipo: 'hist', id: nueva.id });
@@ -915,7 +966,7 @@ function eventos() {
 
 /* ============================================================ */
 export function iniciarHistorias(ctx) {
-  C = ctx; ponCss();
+  C = ctx; ponCss(); cargaMusica();   // lista de canciones (musica/lista.json)
   try { const r = localStorage.getItem(vKey()); VISTO = new Set(r ? JSON.parse(r) : []); } catch (e) { VISTO = new Set(); }
   HIST.clear(); MIS_V.clear(); REVISADAS.clear(); LEYENDO.clear(); limpiado = false;
   window.KB = window.KB || {};
@@ -956,7 +1007,7 @@ export function iniciarHistorias(ctx) {
     s.docs.forEach(d => {
       const v = d.data({ serverTimestamps: 'estimate' });
       if (bloq(v.uid)) return;
-      HIST.set(d.id, { id: d.id, uid: v.uid, dojoId: v.dojoId || '', autor: v.autor || '', foto: v.foto || '', video: v.video || '', vpath: v.vpath || '', poster: typeof v.poster === 'string' && v.poster.startsWith('data:image/jpeg;base64,') ? v.poster : '', texto: v.texto || '', ty: typeof v.ty === 'number' ? v.ty : .5, fondo: v.fondo || '', musica: v.musica && typeof v.musica.id === 'string' ? { id: v.musica.id, ini: +v.musica.ini || 0 } : null, t: C.msDe(v.creado) || Date.now() });
+      HIST.set(d.id, { id: d.id, uid: v.uid, dojoId: v.dojoId || '', autor: v.autor || '', foto: v.foto || '', video: v.video || '', vpath: v.vpath || '', poster: typeof v.poster === 'string' && v.poster.startsWith('data:image/jpeg;base64,') ? v.poster : '', texto: v.texto || '', ty: typeof v.ty === 'number' ? v.ty : .5, fondo: v.fondo || '', musica: v.musica && typeof v.musica.id === 'string' ? { id: v.musica.id, ini: +v.musica.ini || 0, oculta: v.musica.oculta === true } : null, t: C.msDe(v.creado) || Date.now() });
     });
     escuchaVistas(); sincronizaVistas();
     if (!V) pintaFila();
