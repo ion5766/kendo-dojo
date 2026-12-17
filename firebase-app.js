@@ -488,6 +488,13 @@ async function iniciar() {
       Object.entries(d.reac || {}).forEach(([u, k]) => { if (u !== UID) ev.push({ id: `r:${id}:${u}:${k}`, post: id, uid: u, tipo: 'reac', k, resumen, t: 0 }); });
       (d.c || []).forEach(c => { if (c.uid !== UID) ev.push({ id: `c:${id}:${c.uid}:${c.t}`, post: id, uid: c.uid, tipo: 'com', texto: c.texto, autor: c.autor, resumen, t: c.t || 0 }); });
     });
+    /* menciones (@tu nombre) en publicaciones y comentarios de otros */
+    const meNombra = (tx, lista) => (Array.isArray(lista) && lista.includes(UID)) || (window.meMenciona && window.meMenciona(tx, YO.nombre));
+    RAW_POSTS.forEach(({ id, d }) => {
+      if (d.uid !== UID && meNombra(d.texto, d.menc)) ev.push({ id: `m:${id}:${d.uid}`, post: id, uid: d.uid, tipo: 'menc', donde: 'post', texto: d.texto, autor: d.autor, t: msDe(d.creado) || 0 });
+      if (d.uid === UID) return;   /* en mis publicaciones ya llega el aviso del comentario */
+      (d.c || []).forEach(c => { if (c.uid !== UID && meNombra(c.texto, c.m)) ev.push({ id: `mc:${id}:${c.uid}:${c.t}`, post: id, uid: c.uid, tipo: 'menc', donde: 'com', texto: c.texto, autor: c.autor, t: c.t || 0 }); });
+    });
     /* invitaciones y staff de torneos (competiciones.js) */
     if (window.KB && window.KB.eventosTorneos) ev.push(...window.KB.eventosTorneos());
     /* reacciones y respuestas a mis historias (historias.js) */
@@ -499,6 +506,7 @@ async function iniciar() {
   const nombreDe = e => (USERS[e.uid] && USERS[e.uid].nombre) || e.autor || 'Un kendoka';
   const textoDe = e => {
     if (e.tipo === 'torneo' || e.tipo === 'historia' || e.tipo === 'sigue') return e.html;
+    if (e.tipo === 'menc') return `<b>${h(NC(nombreDe(e)))}</b> te mencionó en ${e.donde === 'com' ? 'un comentario' : 'una publicación'}: «${h((e.texto || '').replace(/\s+/g, ' ').slice(0, 80))}»`;
     if (e.tipo === 'com') return `<b>${h(NC(nombreDe(e)))}</b> comentó tu publicación: «${h((e.texto || '').slice(0, 80))}»`;
     const r = REAC.find(x => x.k === e.k);
     return `<b>${h(NC(nombreDe(e)))}</b> reaccionó ${r ? r.kj + ' ' + h(r.n) : ''} a tu publicación${e.resumen ? ' «' + h(e.resumen) + '»' : ''}`;
@@ -514,7 +522,7 @@ async function iniciar() {
   function pintaNotif() {
     const l = [...EVENTOS].sort((a, b) => (VISTO.has(a.id) - VISTO.has(b.id)) || (b.t - a.t)).slice(0, 50);
     e$('#nfLista').innerHTML = l.length ? l.map(e => `<button type="button" class="nf-it ${VISTO.has(e.id) ? '' : 'nuevo'}" ${e.tipo === 'torneo' ? `data-nf-torneo="${h(e.torneo)}"` : e.tipo === 'historia' ? `data-nf-historia="${h(e.historia)}"` : e.tipo === 'sigue' ? `data-nf-perfil="${h(e.perfil)}"` : `data-nf-post="${h(e.post)}"`}>${av(nombreDe(e))}<span><p>${textoDe(e)}</p>${e.t ? `<span class="meta">${hace(e.t)}</span>` : ''}</span></button>`).join('')
-      : '<p class="nf-vacio">Aún no tienes notificaciones.<br>Aquí verás las reacciones y comentarios que reciban tus publicaciones.</p>';
+      : '<p class="nf-vacio">Aún no tienes notificaciones.<br>Aquí verás las reacciones y comentarios que reciban tus publicaciones, y cuando alguien te mencione con @.</p>';
   }
   window.actualizaNotif = actualizaNotif;
   function abreNotif() {
@@ -1223,8 +1231,10 @@ async function iniciar() {
       }
       if (progreso) progreso('Publicando…');
       const ref = await addDoc(collection(db, 'posts'), {
-        uid: UID, autor: YO.nombre, pais: YO.pais, texto: texto.slice(0, 2000), media: fotos, reac: {}, c: [], creado: serverTimestamp()
+        uid: UID, autor: YO.nombre, pais: YO.pais, texto: texto.slice(0, 2000), media: fotos, reac: {}, c: [], creado: serverTimestamp(),
+        menc: uidsMencionados(texto)
       });
+      avisaMenc({ post: ref.id }, texto);
       return { id: ref.id };
     } catch (e) {
       /* si algo falló, se borran los videos que ya se habían subido */
@@ -1238,6 +1248,15 @@ async function iniciar() {
         : msg(e));
     }
   };
+  /* Menciones: uid de los kendokas nombrados con @ (máximo 10, sin contarme a mí) */
+  function uidsMencionados(texto) {
+    if (!window.mencionados) return [];
+    return window.mencionados(texto).map(j => j.uid || (j.id === 'yo' ? UID : j.id)).filter(u => u && u !== UID).slice(0, 10);
+  }
+  /* aviso push a los mencionados (notificaciones.js → /api/notificar) */
+  function avisaMenc(datos, texto) {
+    if (uidsMencionados(texto).length && window.KB && window.KB.avisar) window.KB.avisar({ tipo: 'menc', ...datos });
+  }
   DB.editarPost = (id, texto) => updateDoc(doc(db, 'posts', String(id)), { texto: String(texto).slice(0, 2000), editado: serverTimestamp() });
   DB.borrarPost = async id => {
     const raw = RAW_POSTS.find(x => x.id == id), rutas = ((raw && raw.d.media) || []).map(m => m && m.p).filter(Boolean);
@@ -1335,9 +1354,10 @@ async function iniciar() {
     const p = fid(id), tx = p && (p.draft || '').trim();
     enviaComOrig(id);
     if (!p || !tx || !UID) return;
+    const t = Date.now(), m = uidsMencionados(tx);
     updateDoc(doc(db, 'posts', String(p.id)), {
-      c: arrayUnion({ uid: UID, autor: YO.nombre, pais: YO.pais, texto: tx.slice(0, 500), t: Date.now() })
-    }).catch(e => aviso(msg(e)));
+      c: arrayUnion({ uid: UID, autor: YO.nombre, pais: YO.pais, texto: tx.slice(0, 500), t, ...(m.length ? { m } : {}) })
+    }).then(() => avisaMenc({ post: String(p.id), t }, tx), e => aviso(msg(e)));
   };
 
   /* Botón «Editar perfil» */
