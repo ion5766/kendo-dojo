@@ -142,7 +142,8 @@ const FIS=[0,1,6,2,3,5,4];   /* Mercado, Comunidad, Torneos, INICIO, Kendokas, D
 const PAG=[...pistas.querySelectorAll(':scope>.pagina')];
 PAG.forEach((p,i)=>p.dataset.i=i);FIS.forEach(i=>pistas.appendChild(PAG[i]));
 const POS=i=>FIS.indexOf(i);
-const ir=i=>{i=Math.max(0,Math.min(6,i));pistas.scrollTo({left:POS(i)*pistas.clientWidth})};
+/* Al tocar una sección se salta directo, sin pasar deslizando por las demás. Solo se desliza si el usuario arrastra con el dedo. */
+const ir=i=>{i=Math.max(0,Math.min(6,i));pistas.scrollTo({left:POS(i)*pistas.clientWidth,behavior:'instant'})};
 const vecino=d=>FIS[Math.max(0,Math.min(6,POS(actual)+d))];
 tabs.forEach(b=>b.onclick=()=>ir(+b.dataset.i));
 $('#prev').onclick=()=>ir(vecino(-1));$('#next').onclick=()=>ir(vecino(1));

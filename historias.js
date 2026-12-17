@@ -177,18 +177,61 @@ function ponCss() {
 .hs-v .av{width:38px;height:38px;font-size:.8rem;margin:0}
 .hs-v p{margin:2px 0 0;font-size:.88rem;color:#4A4D57;overflow-wrap:anywhere}
 .hs-v .r{margin-left:auto;font-size:1.3rem}
-.hs-ed .hoja{max-width:430px}
-.hs-prev{position:relative;height:min(34vh,360px);width:auto;aspect-ratio:9/16;margin:0 auto 10px;background:#1E1F24;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none}
-.hs-prev img{width:100%;height:100%;object-fit:contain;pointer-events:none}
-.hs-prev .hs-tx{cursor:grab;pointer-events:auto;font-size:1rem}
-.hs-prev .hs-tx.solo{font-size:1.2rem}
-.hs-cols{display:flex;gap:8px;margin:6px 0 10px;flex-wrap:wrap;align-items:center}
-.hs-cols button{width:28px;height:28px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #CFCBC2;cursor:pointer}
-.hs-cols button.on{box-shadow:0 0 0 2px #9E1B1E}
-.hs-bts{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:0 0 6px}.hs-bts .btn{flex:0 1 auto;padding-inline:12px}
-.hs-ed textarea{width:100%;min-height:48px;resize:vertical}
-.hs-ed .acc2{position:sticky;bottom:-18px;background:var(--papel,#F6F5F2);padding:10px 0 18px;margin-bottom:-18px;z-index:1}
-.hs-ayuda{font-size:.8rem;color:#6B6E78;margin:4px 0 0}
+/* editor de historias a pantalla completa (como Instagram) */
+#mHist.modal{position:fixed;inset:0;z-index:9000;background:#0E0F12;display:flex;align-items:center;justify-content:center;padding:0;animation:none}
+#mHist.modal[hidden]{display:none}
+.hse-esc{position:relative;width:100vw;height:100vh;height:100dvh;background:#000;overflow:hidden;color:#fff;font-family:system-ui,sans-serif}
+@media(min-width:700px){.hse-esc{height:min(92vh,860px);width:calc(min(92vh,860px) * 9 / 16);border-radius:12px}}
+.hse-esc .hs-prev{position:absolute;inset:0;height:auto;width:auto;aspect-ratio:auto;margin:0;border-radius:0;display:flex;align-items:center;justify-content:center;touch-action:none;transition:background .25s}
+.hse-esc .hs-prev img,.hse-esc .hs-prev video{width:100%;height:100%;object-fit:contain;pointer-events:none}
+.hse-esc .hs-prev .hs-tx{cursor:grab;pointer-events:auto;font-size:1.35rem;touch-action:none}
+.hse-esc .hs-prev .hs-tx.solo{font-size:1.8rem;font-weight:700}
+.hse-toca{font-size:1.7rem;font-weight:600;color:rgba(255,255,255,.55);pointer-events:none}
+.hse-top{position:absolute;left:0;right:0;top:0;z-index:3;display:flex;align-items:center;gap:6px;padding:calc(10px + env(safe-area-inset-top)) 10px 28px;background:linear-gradient(rgba(0,0,0,.4),transparent)}
+.hse-esp{flex:1}
+.hse-dojo{font-weight:600;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}
+.hse-ic{width:42px;height:42px;border-radius:50%;border:0;background:rgba(0,0,0,.28);color:#fff;display:grid;place-items:center;cursor:pointer;padding:0;flex:none}
+.hse-ic[hidden]{display:none}
+.hse-ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.hse-col i{width:24px;height:24px;border-radius:50%;border:2.5px solid #fff;display:block}
+.hse-chip{position:absolute;top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:6px;max-width:70%;border:0;border-radius:999px;padding:7px 14px;background:rgba(255,255,255,.92);color:#1E1F24;font:600 .85rem system-ui,sans-serif;cursor:pointer}
+.hse-chip[hidden]{display:none}
+.hse-chip svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.hse-chip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hse-err{position:absolute;left:12px;right:12px;bottom:calc(120px + env(safe-area-inset-bottom));z-index:3;margin:0;text-align:center;font-size:.88rem}
+.hse-err:empty{display:none}
+.hse-err:not(:empty){background:rgba(158,27,30,.92);padding:8px 12px;border-radius:10px}
+.hse-bot{position:absolute;left:0;right:0;bottom:0;z-index:3;display:flex;align-items:center;justify-content:space-between;padding:30px 28px calc(26px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.45))}
+.hse-bot[hidden]{display:none}
+.hse-bot2{padding-inline:14px}
+.hse-gal{width:46px;height:46px;border-radius:12px;border:2px solid rgba(255,255,255,.9);background:rgba(0,0,0,.25)}
+.hse-disp{width:76px;height:76px;border-radius:50%;border:5px solid #fff;display:grid;place-items:center;cursor:pointer}
+.hse-disp i{width:58px;height:58px;border-radius:50%;background:#fff;transition:transform .12s}
+.hse-disp:active i{transform:scale(.88)}
+.hse-ok{display:flex;align-items:center;gap:8px;border:0;border-radius:999px;background:#fff;color:#1E1F24;font:700 .95rem system-ui,sans-serif;padding:0 8px 0 18px;height:46px;cursor:pointer}
+.hse-ok svg{width:30px;height:30px;padding:5px;border-radius:50%;background:#9E1B1E;color:#fff;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.hse-ok[disabled]{opacity:.8;cursor:default}
+.hse-txt{position:absolute;inset:0;z-index:4;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:70px 6% 0}
+.hse-txt[hidden]{display:none}
+#mHist.escribe .hse-top,#mHist.escribe .hse-bot,#mHist.escribe .hse-chip{visibility:hidden}
+.hse-listo{position:absolute;top:calc(14px + env(safe-area-inset-top));right:14px;border:0;background:none;color:#fff;font:700 1.05rem system-ui,sans-serif;padding:8px;cursor:pointer}
+.hse-in{width:100%;max-height:70%;overflow:auto;outline:0;color:#fff;text-align:center;font:600 1.6rem/1.3 system-ui,sans-serif;caret-color:#fff;white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.3em;-webkit-user-select:text;user-select:text}
+.hse-in.solo{font-size:1.9rem;font-weight:700}
+.hse-hoja{position:absolute;left:0;right:0;bottom:0;z-index:5;max-height:66%;display:flex;flex-direction:column;background:#1C1D22;color:#fff;border-radius:16px 16px 0 0;padding:6px 14px calc(14px + env(safe-area-inset-bottom));animation:hseSube .22s ease-out}
+.hse-hoja[hidden]{display:none}
+@keyframes hseSube{from{transform:translateY(30%);opacity:.4}to{transform:none;opacity:1}}
+.hse-hoja-c{display:flex;align-items:center;justify-content:space-between;padding:8px 0 6px;position:relative}
+.hse-hoja-c .hse-ic{background:none;width:36px;height:36px}
+.hse-asa{position:absolute;left:50%;top:0;width:38px;height:4px;margin-left:-19px;border-radius:2px;background:rgba(255,255,255,.3)}
+.hse-hoja .hs-mus-sel{padding:6px 0 10px;border-bottom:1px solid rgba(255,255,255,.1);margin-bottom:6px}
+.hse-hoja .hs-mus-sel .meta{color:rgba(255,255,255,.65)}
+.hse-hoja .hs-mus-sel input[type=range]{accent-color:#fff}
+.hse-mini{border:1px solid rgba(255,255,255,.4);background:none;color:#fff;border-radius:999px;padding:5px 12px;font:600 .82rem system-ui,sans-serif;cursor:pointer}
+.hse-hoja .hs-mus-l{max-height:none;overflow:auto;flex:1}
+.hse-hoja .hs-mus-l p{color:rgba(255,255,255,.5)}
+.hse-hoja .hs-mus-i{background:rgba(255,255,255,.06);color:#fff}
+.hse-hoja .hs-mus-i span{color:rgba(255,255,255,.6)}
+.hse-hoja .hs-mus-i.on{border-color:#fff;background:rgba(255,255,255,.14)}
 `;
   document.head.appendChild(st);
 }
@@ -407,7 +450,7 @@ function muestra() {
   $q('#hsHoja').hidden = true; pausa('hoja', false);
   $q('#hsBarras').innerHTML = g.hs.map((y, k) => `<i><b class="${k === V.i ? 'on' : ''}" style="width:${k < V.i ? 100 : 0}%"></b></i>`).join('');
   const q = quien(claveH(x), x.autor), n = q.n;
-  $q('#hsQuien').innerHTML = `<button type="button" class="hs-btn" data-hs-perfil style="display:flex;align-items:center;gap:8px;padding:0">${q.av}<b>${h(x.dojoId ? n : mia ? 'Tu historia' : NC(n))}</b></button><span class="meta">${h(C.hace(x.t))}</span><span class="esp"></span>${musDe(x.musica) ? `<span class="hs-mus-et">🎵 ${h(musDe(x.musica).t)}</span>` : ''}${x.video || musDe(x.musica) ? `<button type="button" class="hs-btn hs-son" data-hs-son></button>${VOL_OK ? `<input type="range" class="hs-vol" data-hs-vol min="0" max="1" step="0.05" value="${MUDO ? 0 : VOL}" aria-label="Volumen">` : ''}` : ''}<button type="button" class="hs-btn hs-x" data-hs-x aria-label="Cerrar">×</button>`;
+  $q('#hsQuien').innerHTML = `<button type="button" class="hs-btn" data-hs-perfil style="display:flex;align-items:center;gap:8px;padding:0">${q.av}<b>${h(x.dojoId ? n : mia ? 'Tu historia' : NC(n))}</b></button><span class="meta">${h(C.hace(x.t))}</span><span class="esp"></span>${musDe(x.musica) ? `<span class="hs-mus-et"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:13px;height:13px;vertical-align:-2px;margin-right:4px;fill:none;stroke:currentColor;stroke-width:2.2"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>${h(musDe(x.musica).t)}</span>` : ''}${x.video || musDe(x.musica) ? `<button type="button" class="hs-btn hs-son" data-hs-son></button>${VOL_OK ? `<input type="range" class="hs-vol" data-hs-vol min="0" max="1" step="0.05" value="${MUDO ? 0 : VOL}" aria-label="Volumen">` : ''}` : ''}<button type="button" class="hs-btn hs-x" data-hs-x aria-label="Cerrar">×</button>`;
   const cont = $q('#hsCont');
   /* fundido de entrada */
   cont.classList.add('otra'); void cont.offsetWidth; cont.classList.remove('otra');
@@ -671,95 +714,142 @@ function comprimeVideo(url, info, prog) {
     v.play().catch(() => fin(null));   // se llama dentro del toque en «Compartir»
   });
 }
+/* Íconos del editor (trazos simples, sin emojis) */
+const ICE = {
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  aa: '<path d="M3 19l5-14 5 14M5 14h6"/><path d="M14.5 13.5a3 3 0 1 1 6 0V19M20.5 15.5c-1-1-5.5-1-5.5 1.5 0 1.6 1.3 2.2 2.6 2 1.6-.2 2.9-1.3 2.9-3.5"/>',
+  mus: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+  gal: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/>',
+  vid: '<rect x="2" y="6" width="14" height="12" rx="3"/><path d="M16 10l6-3v10l-6-3z"/>',
+  bas: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  env: '<path d="M5 12h14M13 6l6 6-6 6"/>'
+};
+const svgE = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICE[k]}</svg>`;
 function nueva(dojo) {
   let m = $q('#mHist');
   if (!m) {
     m = document.createElement('div'); m.className = 'modal hs-ed'; m.id = 'mHist'; m.hidden = true;
     m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Nueva historia');
     document.body.appendChild(m);
-    m.addEventListener('click', e => { if (e.target === m && !m.dataset.subiendo) cerrarEd(m); });
   }
   const S = { foto: '', video: null, vurl: '', poster: '', texto: '', ty: .5, fondo: 'tinta', musica: null, dojo: dojo || null };
   m._S = S;
-  m.innerHTML = `<div class="hoja"><h3>${dojo ? 'Historia de ' + h(dojo.nombre) : 'Nueva historia'}</h3>
+  m.innerHTML = `<div class="hse-esc">
     <div class="hs-prev" id="hsPrev"></div>
-    <div class="hs-bts">
-      <label class="btn claro" for="hsFotoCam">Foto</label><input type="file" id="hsFotoCam" accept="image/*" capture="environment" hidden>
-      <label class="btn claro" for="hsVidCam">Video</label><input type="file" id="hsVidCam" accept="video/*" capture="environment" hidden>
-      <label class="btn claro" for="hsArch">Galería</label><input type="file" id="hsArch" accept="image/*,video/*" hidden>
-      <button type="button" class="btn claro" id="hsMusB">Música</button>
-      <button type="button" class="btn claro" id="hsSinFoto" hidden>Quitar</button></div>
-    <div class="hs-mus" id="hsMus" hidden></div>
-    <div class="hs-cols" id="hsCols"><span class="meta">Fondo:</span>${Object.entries(FONDOS).map(([k, c]) => `<button type="button" data-f="${k}" style="background:${c}" aria-label="Fondo ${k}" class="${k === S.fondo ? 'on' : ''}"></button>`).join('')}</div>
-    <label for="hsTexto">Texto (opcional)</label><textarea id="hsTexto" maxlength="200" placeholder="Escribe algo…"></textarea>
-    <p class="hs-ayuda">«Foto» y «Video» abren la cámara del celular (puedes cambiar a la cámara frontal). Videos de hasta ${VID_MAX_S} segundos. Arrastra el texto para moverlo. La historia dura 24 horas y luego se borra.</p>
-    <p class="fb-err" id="hsErr" role="alert"></p>
-    <div class="acc2"><button type="button" class="btn claro" id="hsCancel">Cancelar</button><button type="button" class="btn rojo" id="hsOk">Compartir</button></div></div>`;
+    <div class="hse-top">
+      <button type="button" class="hse-ic" id="hsCancel" aria-label="Cerrar">${svgE('x')}</button>
+      ${dojo ? `<span class="hse-dojo">${h(dojo.nombre)}</span>` : ''}
+      <span class="hse-esp"></span>
+      <button type="button" class="hse-ic" id="hsAa" aria-label="Escribir texto">${svgE('aa')}</button>
+      <button type="button" class="hse-ic" id="hsMusB" aria-label="Música">${svgE('mus')}</button>
+      <button type="button" class="hse-ic hse-col" id="hsCol" aria-label="Cambiar color de fondo"><i></i></button>
+    </div>
+    <button type="button" class="hse-chip" id="hsMusChip" hidden></button>
+    <p class="hse-err" id="hsErr" role="alert"></p>
+    <div class="hse-bot" id="hsBotCam">
+      <label class="hse-ic hse-gal" for="hsArch" aria-label="Elegir de la galería">${svgE('gal')}</label>
+      <label class="hse-disp" for="hsFotoCam" aria-label="Tomar foto"><i></i></label>
+      <label class="hse-ic hse-gal" for="hsVidCam" aria-label="Grabar video">${svgE('vid')}</label>
+    </div>
+    <div class="hse-bot hse-bot2" id="hsBotOk" hidden>
+      <button type="button" class="hse-ic" id="hsSinFoto" aria-label="Quitar foto o video">${svgE('bas')}</button>
+      <span class="hse-esp"></span>
+      <button type="button" class="hse-ok" id="hsOk"><span>Tu historia</span>${svgE('env')}</button>
+    </div>
+    <input type="file" id="hsFotoCam" accept="image/*" capture="environment" hidden>
+    <input type="file" id="hsVidCam" accept="video/*" capture="environment" hidden>
+    <input type="file" id="hsArch" accept="image/*,video/*" hidden>
+    <div class="hse-txt" id="hsTxtEd" hidden>
+      <button type="button" class="hse-listo" id="hsListo">Listo</button>
+      <div id="hsTexto" class="hse-in" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Texto de la historia" spellcheck="false"></div>
+    </div>
+    <div class="hse-hoja" id="hsMus" hidden></div>
+  </div>`;
   const prev = m.querySelector('#hsPrev'), er$ = t => { m.querySelector('#hsErr').textContent = t; };
+  const ta = m.querySelector('#hsTexto'), edT = m.querySelector('#hsTxtEd');
   const quitaVideo = () => { if (S.vurl) URL.revokeObjectURL(S.vurl); S.video = null; S.vurl = ''; S.poster = ''; };
   const pinta = () => {
-    const hay = S.foto || S.vurl;
+    const hay = !!(S.foto || S.vurl);
     prev.style.background = hay ? '#000' : FONDOS[S.fondo];
     prev.innerHTML = (S.vurl ? `<video src="${S.vurl}" muted autoplay loop playsinline></video>` : S.foto ? `<img src="${S.foto}" alt="">` : '')
-      + (S.texto ? textoHtml(S, !!hay) : (hay ? '' : '<span class="meta" style="color:rgba(255,255,255,.7);padding:0 14px;text-align:center">Toma una foto, graba un video o escribe un texto</span>'));
-    m.querySelector('#hsCols').hidden = !!hay; m.querySelector('#hsSinFoto').hidden = !hay;
+      + (S.texto && edT.hidden ? textoHtml(S, hay) : (hay || !edT.hidden ? '' : '<span class="hse-toca">Toca para escribir</span>'));
+    m.querySelector('#hsCol').hidden = hay;
+    m.querySelector('#hsCol i').style.background = FONDOS[S.fondo];
+    m.querySelector('#hsBotCam').hidden = hay || !!S.texto.trim();
+    m.querySelector('#hsBotOk').hidden = !(hay || S.texto.trim());
+    m.querySelector('#hsSinFoto').hidden = !hay;
   };
+  /* ---- texto: se escribe grande sobre la historia, como en Instagram ---- */
+  /* máximo 200 letras */
+  const ajustaTa = () => { if (ta.textContent.length > 200) { ta.textContent = ta.textContent.slice(0, 200); const r = document.createRange(); r.selectNodeContents(ta); r.collapse(false); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } };
+  const abreTexto = () => { edT.hidden = false; m.classList.add('escribe'); ta.textContent = S.texto; ta.classList.toggle('solo', !(S.foto || S.vurl)); pinta(); ta.focus(); const r = document.createRange(); r.selectNodeContents(ta); r.collapse(false); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); };
+  const cierraTexto = () => { S.texto = (ta.innerText || '').replace(/\n+$/, '').slice(0, 200); edT.hidden = true; m.classList.remove('escribe'); ta.blur(); pinta(); };
+  ta.oninput = ajustaTa;
+  m.querySelector('#hsAa').onclick = abreTexto;
+  m.querySelector('#hsListo').onclick = cierraTexto;
+  edT.addEventListener('click', e => { if (e.target === edT) cierraTexto(); });
+  m.querySelector('#hsCol').onclick = () => { const k = Object.keys(FONDOS); S.fondo = k[(k.indexOf(S.fondo) + 1) % k.length]; pinta(); };
   /* ---- música: elegir pista y desde qué segundo suena (fragmento de 15 s) ---- */
   const oye = m._oye || (m._oye = new Audio());
   oye.ontimeupdate = () => { if (S.musica && oye.currentTime > S.musica.ini + MUS_CLIP) oye.currentTime = S.musica.ini; };
   const mmss = n => Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2, '0');
+  const chip = () => { const c = m.querySelector('#hsMusChip'), p = musDe(S.musica); c.hidden = !p; c.innerHTML = p ? svgE('mus') + `<span>${h(p.t)}</span>` : ''; };
   const pintaMus = abierta => {
     const box = m.querySelector('#hsMus'), p = musDe(S.musica);
-    m.querySelector('#hsMusB').textContent = p ? '🎵 ' + p.t : '🎵 Música';
-    if (!abierta && !p) { box.hidden = true; box.innerHTML = ''; return; }
+    chip();
+    if (!abierta) { box.hidden = true; box.innerHTML = ''; return; }
     box.hidden = false;
     const cats = [...new Set(MUSICA.map(x => x.cat))];
-    box.innerHTML = (p ? `<div class="hs-mus-sel"><b>🎵 ${h(p.t)}</b><span class="meta">desde ${mmss(S.musica.ini)}</span>
+    box.innerHTML = `<div class="hse-hoja-c"><i class="hse-asa"></i><b>Música</b><button type="button" class="hse-ic" id="hsMusX" aria-label="Cerrar">${svgE('x')}</button></div>`
+      + (p ? `<div class="hs-mus-sel"><b>${h(p.t)}</b><span class="meta">desde ${mmss(S.musica.ini)}</span>
         <input type="range" id="hsMusIni" min="0" max="${MUS_LARGO - MUS_CLIP}" step="1" value="${S.musica.ini}" aria-label="Desde qué segundo suena">
-        <button type="button" class="btn claro" id="hsMusOtra" style="min-height:34px;padding:0 10px">Cambiar</button><button type="button" class="btn claro" id="hsMusNo" style="min-height:34px;padding:0 10px">Quitar</button></div>
-        <p class="hs-ayuda" style="margin-top:4px">Mueve la barra para elegir el fragmento de ${MUS_CLIP} segundos que sonará.</p>` : '')
-      + (abierta ? `<div class="hs-mus-l">${cats.map(c => `<p>${h(c)}</p>` + MUSICA.filter(x => x.cat === c).map(x => `<button type="button" class="hs-mus-i${p && p.id === x.id ? ' on' : ''}" data-mus="${x.id}"><span>${p && p.id === x.id ? '▶' : '♪'}</span><b>${h(x.t)}</b><span>${h(x.cat)}</span></button>`).join('')).join('')}</div>` : '');
+        <button type="button" class="hse-mini" id="hsMusNo">Quitar</button></div>` : '')
+      + `<div class="hs-mus-l">${cats.map(c => `<p>${h(c)}</p>` + MUSICA.filter(x => x.cat === c).map(x => `<button type="button" class="hs-mus-i${p && p.id === x.id ? ' on' : ''}" data-mus="${x.id}"><span>${p && p.id === x.id ? '▶' : '♪'}</span><b>${h(x.t)}</b></button>`).join('')).join('')}</div>`;
     const ini = box.querySelector('#hsMusIni');
     if (ini) ini.oninput = () => { S.musica.ini = +ini.value; box.querySelector('.hs-mus-sel .meta').textContent = 'desde ' + mmss(S.musica.ini); oye.currentTime = S.musica.ini; if (oye.paused) oye.play().catch(() => {}); };
-    const otra = box.querySelector('#hsMusOtra'); if (otra) otra.onclick = () => pintaMus(true);
+    box.querySelector('#hsMusX').onclick = () => pintaMus(false);
     const no = box.querySelector('#hsMusNo'); if (no) no.onclick = () => { S.musica = null; oye.pause(); pintaMus(false); };
     box.querySelectorAll('[data-mus]').forEach(bt => bt.onclick = () => {
       S.musica = { id: bt.dataset.mus, ini: S.musica && S.musica.id === bt.dataset.mus ? S.musica.ini : 0 };
       oye.src = musUrl(S.musica.id); oye.currentTime = S.musica.ini; oye.play().catch(() => {});
-      pintaMus(false);
+      pintaMus(true);
     });
   };
-  m.querySelector('#hsMusB').onclick = () => pintaMus(m.querySelector('#hsMus').hidden || !m.querySelector('.hs-mus-l'));
+  m.querySelector('#hsMusB').onclick = () => pintaMus(m.querySelector('#hsMus').hidden);
+  m.querySelector('#hsMusChip').onclick = () => pintaMus(true);
   const recibe = async f => {
     er$('');
     if (!f) return;
     if (/^video\//.test(f.type) || /\.(mp4|mov|webm|m4v|3gp)$/i.test(f.name || '')) {
-      if (f.size > VID_MAX_MB * 1048576) { er$(`El video pesa ${Math.round(f.size / 1048576)} MB. El máximo es ${VID_MAX_MB} MB: graba uno más corto.`); return; }
+      if (f.size > VID_MAX_MB * 1048576) { er$(`El video pesa ${Math.round(f.size / 1048576)} MB. El máximo es ${VID_MAX_MB} MB.`); return; }
       const url = URL.createObjectURL(f), info = await infoVideo(url), d = info.d;
-      if (d > VID_MAX_S + 0.5) { URL.revokeObjectURL(url); er$(`El video dura ${Math.round(d)} segundos. El máximo es ${VID_MAX_S}: recórtalo o graba uno más corto.`); return; }
+      if (d > VID_MAX_S + 0.5) { URL.revokeObjectURL(url); er$(`El video dura ${Math.round(d)} segundos. El máximo es ${VID_MAX_S}.`); return; }
       quitaVideo(); S.foto = ''; S.video = f; S.vurl = url; S.vinfo = info; pinta(); portada(url).then(p => { if (S.vurl === url) S.poster = p; }); return;
     }
     try { const foto = await comprimeImagen(f, 1080, 0.8, 'image/jpeg', 600000); quitaVideo(); S.foto = foto; pinta(); }
-    catch (x) { er$('No se pudo leer el archivo. Prueba con otra foto (JPG o PNG) o un video MP4.'); }
+    catch (x) { er$('No se pudo leer el archivo. Prueba con otra foto o un video MP4.'); }
   };
   ['#hsFotoCam', '#hsVidCam', '#hsArch'].forEach(id => { m.querySelector(id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; recibe(f); }; });
   m.querySelector('#hsSinFoto').onclick = () => { quitaVideo(); S.foto = ''; pinta(); };
-  m.querySelector('#hsCols').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; S.fondo = b.dataset.f; m.querySelectorAll('#hsCols button').forEach(x => x.classList.toggle('on', x === b)); pinta(); };
-  m.querySelector('#hsTexto').oninput = e => { S.texto = e.target.value; pinta(); };
-  /* mover el texto */
-  let arr = false;
-  prev.addEventListener('pointerdown', e => { if (!e.target.closest('.hs-tx')) return; arr = true; prev.setPointerCapture(e.pointerId); e.preventDefault(); });
-  prev.addEventListener('pointermove', e => { if (!arr) return; const r = prev.getBoundingClientRect(); S.ty = Math.max(.08, Math.min(.92, (e.clientY - r.top) / r.height)); const t = prev.querySelector('.hs-tx'); if (t) t.style.top = (S.ty * 100) + '%'; });
-  const fin = () => { arr = false; }; prev.addEventListener('pointerup', fin); prev.addEventListener('pointercancel', fin);
+  /* mover el texto con el dedo; un toque sin moverlo lo edita; tocar el fondo vacío abre el texto */
+  let arr = null;
+  prev.addEventListener('pointerdown', e => { if (!e.target.closest('.hs-tx')) return; arr = { y: e.clientY, movio: false }; prev.setPointerCapture(e.pointerId); e.preventDefault(); });
+  prev.addEventListener('pointermove', e => {
+    if (!arr) return; if (Math.abs(e.clientY - arr.y) > 6) arr.movio = true; if (!arr.movio) return;
+    const r = prev.getBoundingClientRect(); S.ty = Math.max(.08, Math.min(.92, (e.clientY - r.top) / r.height)); const t = prev.querySelector('.hs-tx'); if (t) t.style.top = (S.ty * 100) + '%';
+  });
+  prev.addEventListener('pointerup', e => { const a = arr; arr = null; if (a && !a.movio) abreTexto(); });
+  prev.addEventListener('pointercancel', () => { arr = null; });
+  prev.addEventListener('click', e => { if (!e.target.closest('.hs-tx') && !S.texto && !S.foto && !S.vurl) abreTexto(); });
   m.querySelector('#hsCancel').onclick = () => { if (!m.dataset.subiendo) cerrarEd(m); };
-  m.querySelector('#hsOk').onclick = async e => {
-    const b = e.target; er$('');
+  m.querySelector('#hsOk').onclick = async () => {
+    const b = m.querySelector('#hsOk'), bt = b.querySelector('span'); er$('');
     const texto = S.texto.trim().slice(0, 200);
     if (!S.foto && !S.video && !texto) { er$('Toma una foto, graba un video o escribe un texto.'); return; }
-    b.disabled = true; b.textContent = 'Compartiendo…'; m.dataset.subiendo = '1';
+    b.disabled = true; bt.textContent = 'Compartiendo…'; m.dataset.subiendo = '1';
     let vpath = '', video = '';
     /* video pesado: se aligera antes de subir (empieza aquí mismo, dentro del toque, para que pueda leer el audio) */
-    const ligero = S.video && pesado(S.video.size, S.vinfo) ? comprimeVideo(S.vurl, S.vinfo, n => { b.textContent = 'Preparando video ' + n + '%'; }) : null;
+    const ligero = S.video && pesado(S.video.size, S.vinfo) ? comprimeVideo(S.vurl, S.vinfo, n => { bt.textContent = 'Preparando ' + n + '%'; }) : null;
     try {
       if (S.video) {
         const chico = ligero ? await ligero : null;
@@ -770,7 +860,7 @@ function nueva(dojo) {
         const r = SS.ref(st, vpath);
         await new Promise((ok, mal) => {
           const t = SS.uploadBytesResumable(r, archivo, { contentType: tipo, cacheControl: 'public,max-age=172800' });
-          t.on('state_changed', p => { b.textContent = 'Subiendo video ' + Math.round(p.bytesTransferred / Math.max(1, p.totalBytes) * 100) + '%'; }, mal, ok);
+          t.on('state_changed', p => { bt.textContent = 'Subiendo ' + Math.round(p.bytesTransferred / Math.max(1, p.totalBytes) * 100) + '%'; }, mal, ok);
         });
         video = await SS.getDownloadURL(r);
       }
@@ -780,17 +870,17 @@ function nueva(dojo) {
       });
       /* historia del dojo: aviso push a sus miembros (notificaciones.js) */
       if (S.dojo && window.KB && window.KB.avisar) window.KB.avisar({ tipo: 'hist', id: nueva.id });
-      delete m.dataset.subiendo; cerrarEd(m); C.aviso('Historia compartida');
+      delete m.dataset.subiendo; cerrarEd(m); C.aviso('Historia compartida'); return;
     } catch (x) {
       if (vpath) borraVideo(vpath);
       const c = x && x.code;
       er$(c === 'storage/unauthorized' ? 'Firebase Storage rechazó el video. Revisa que publicaste las reglas de Storage.'
-        : c === 'storage/unknown' || c === 'storage/retry-limit-exceeded' ? 'No se pudo subir el video. Revisa tu conexión y que Storage esté activado.'
+        : c === 'storage/unknown' || c === 'storage/retry-limit-exceeded' ? 'No se pudo subir el video. Revisa tu conexión.'
         : 'No se pudo compartir: ' + (c || (x && x.message) || 'error'));
     }
-    delete m.dataset.subiendo; b.disabled = false; b.textContent = 'Compartir';
+    delete m.dataset.subiendo; b.disabled = false; bt.textContent = 'Tu historia';
   };
-  pinta(); m.hidden = false;
+  pinta(); chip(); m.hidden = false;
 }
 function cerrarEd(m) { if (m._oye) { m._oye.pause(); m._oye.removeAttribute('src'); } const S = m._S; if (S && S.vurl) { URL.revokeObjectURL(S.vurl); S.vurl = ''; } m.hidden = true; m.innerHTML = ''; }
 
