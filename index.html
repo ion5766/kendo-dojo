@@ -85,6 +85,7 @@
 <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
 <!-- Estilos de la app (archivo estilos.css: el celular lo guarda y no lo vuelve a bajar si no cambió) -->
 <script>suburiCarga('estilos.css')</script>
+<script>suburiCarga('tema.js')</script>
 </head>
 <body>
 <!-- Pantalla de arranque: tapa la página hasta que la app conectada a Firebase está lista,
@@ -289,6 +290,9 @@
       <div class="lb">Idioma</div>
       <div class="langs" id="langs"></div>
       <p class="meta" style="margin-top:14px">El contenido que publican los miembros no se traduce.</p>
+      <div class="lb" style="margin-top:18px">Apariencia</div>
+      <div class="langs" id="temas-ui"></div>
+      <p class="meta" style="margin-top:8px">Automático usa el modo claro u oscuro de tu teléfono o computadora.</p>
       <div class="acc2"><button class="btn rojo" id="ajCerrar">Cerrar</button></div>
     </div>
   </div>

@@ -356,7 +356,7 @@ service cloud.firestore {
         return d.keys().hasOnly(['uid', 'token', 'plat', 'tipos', 'origen', 'en'])
           && d.uid == request.auth.uid && d.token == tok && tok.size() <= 1000
           && d.plat in ['web', 'android']
-          && d.tipos is list && d.tipos.size() <= 3 && d.tipos.hasOnly(['msj', 'hist', 'enc'])
+          && d.tipos is list && d.tipos.size() <= 4 && d.tipos.hasOnly(['msj', 'menc', 'hist', 'enc'])
           && d.origen is string && d.origen.size() <= 100
           && d.en == request.time;
       }

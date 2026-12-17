@@ -22,7 +22,7 @@ let M = null;              // firebase-messaging (web), se carga solo si hace fa
 let caja = null;           // tarjeta de ajustes dentro de «Notificaciones»
 let ocupado = false;
 let oyentesNativos = false;
-const TIPOS = [['msj', 'Mensajes'], ['hist', 'Historias de mi dojo'], ['enc', 'Encuestas de mi dojo']];
+const TIPOS = [['msj', 'Mensajes'], ['menc', 'Cuando me mencionan con @'], ['hist', 'Historias de mi dojo'], ['enc', 'Encuestas de mi dojo']];
 const yo = () => (C && C.uid()) || null;
 const $q = s => document.querySelector(s);
 const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -41,10 +41,17 @@ const guardaLocal = v => { try { if (v) localStorage.setItem(clave(), JSON.strin
 /* ---------- registro del dispositivo ---------- */
 async function guardaToken(token, tipos) {
   const { db, F } = C;
-  await F.setDoc(F.doc(db, 'dispositivos', token), {
-    uid: yo(), token, plat: ES_APP ? 'android' : 'web', tipos, origen: location.origin.slice(0, 100), en: F.serverTimestamp()
+  const guarda = t => F.setDoc(F.doc(db, 'dispositivos', token), {
+    uid: yo(), token, plat: ES_APP ? 'android' : 'web', tipos: t, origen: location.origin.slice(0, 100), en: F.serverTimestamp()
   });
-  guardaLocal({ token, tipos });
+  try { await guarda(tipos); }
+  catch (e) {
+    /* si todavía no se publicaron las reglas nuevas de Firestore (que aceptan «menc»), se guarda sin las menciones */
+    if (!(e && e.code === 'permission-denied' && tipos.includes('menc'))) throw e;
+    console.warn('push: faltan publicar las reglas nuevas de Firestore para los avisos de menciones');
+    await guarda(tipos.filter(t => t !== 'menc'));
+  }
+  guardaLocal({ token, tipos, menc: 1 });
 }
 
 async function messaging() {
@@ -128,7 +135,9 @@ async function renueva() {
     const token = PUSH_NATIVO ? await tokenNativo(false) : WEB_OK ? await tokenWeb(false) : null;
     if (!token) { guardaLocal(null); pinta(); return; }
     if (token !== l.token) { try { await C.F.deleteDoc(C.F.doc(C.db, 'dispositivos', l.token)); } catch (e) {} }
-    await guardaToken(token, l.tipos);
+    /* quien ya tenía los avisos activados recibe también los de menciones (una sola vez; luego puede quitarlos) */
+    const tipos = (l.tipos || []).slice(); if (!l.menc && !tipos.includes('menc')) tipos.push('menc');
+    await guardaToken(token, tipos);
   } catch (e) { console.warn('push', e); }
 }
 
@@ -150,9 +159,9 @@ function avisoDentro(n, data) {
   if (t) C.aviso(t.length > 110 ? t.slice(0, 107) + '…' : t);
 }
 
-/* ---------- abrir lo que dice el aviso: /#chat=uid, /#historia=id, /#dojo=id ---------- */
+/* ---------- abrir lo que dice el aviso: /#chat=uid, /#historia=id, /#dojo=id, /#post=id ---------- */
 function irA(url) {
-  const m = /#(chat|historia|dojo)=([^&]+)/.exec(url || ''); if (!m) return;
+  const m = /#(chat|historia|dojo|post)=([^&]+)/.exec(url || ''); if (!m) return;
   const id = decodeURIComponent(m[2]);
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
   let n = 0;
@@ -164,6 +173,9 @@ function irA(url) {
       const d = DOJOS.find(x => String(x.id) === id); if (d) { clearInterval(t); KB.abrePerfilDojo(d); }
     }
     else if (m[1] === 'historia' && KB.abreHistoria && n >= 6) { clearInterval(t); KB.abreHistoria(id); }
+    else if (m[1] === 'post' && typeof POSTS !== 'undefined' && typeof abreVisor === 'function') {
+      const p = POSTS.find(x => String(x.id) === id); if (p) { clearInterval(t); abreVisor(p.id); }
+    }
   }, 400);
 }
 
@@ -222,9 +234,9 @@ export function iniciarNotificaciones(ctx) {
   pinta();
   if (yo()) renueva();
   /* abrir lo que venía en el aviso */
-  if (/#(chat|historia)=/.test(location.hash)) irA(location.hash);
+  if (/#(chat|historia|post)=/.test(location.hash)) irA(location.hash);
   if (!document.body.dataset.pushListo) {
     document.body.dataset.pushListo = '1';
-    addEventListener('hashchange', () => { if (/#(chat|historia|dojo)=/.test(location.hash)) irA(location.hash); });
+    addEventListener('hashchange', () => { if (/#(chat|historia|dojo|post)=/.test(location.hash)) irA(location.hash); });
   }
 }

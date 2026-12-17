@@ -331,7 +331,7 @@ function htmlPost(p) {
   }
   return `<article class="dp-card dp-post"><div class="dp-pcab">${avatar(nom)}<div><b>${h(NC(nom))}</b><small>${p.tipo === 'encuesta' ? (estadoEnc(p).e === 'cerrada' ? 'Encuesta finalizada · ' : 'Encuesta · ') : ''}${h(C.hace(p.t))}</small></div>
     ${puedeBorrar(D) ? `<button type="button" class="dp-x" data-dp-borrar="${h(p.id)}">Eliminar</button>` : ''}</div>
-    ${p.texto ? `<p class="dp-tx">${h(p.texto)}</p>` : ''}${mh}${enc}</article>`;
+    ${p.texto ? `<p class="dp-tx">${window.ricoTxt ? window.ricoTxt(p.texto) : h(p.texto)}</p>` : ''}${mh}${enc}</article>`;
 }
 
 /* ---------- publicar (solo senseis y moderadores) ---------- */

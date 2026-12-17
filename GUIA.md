@@ -7,6 +7,7 @@ Esta carpeta tiene todo lo necesario:
 | `index.html` | La app (la versión de escritorio con perfil estilo Instagram) |
 | `app.js` | El código principal de la app (antes iba dentro de index.html). Se separó para que el celular lo guarde y la web abra más rápido |
 | `estilos.css` | Colores, tamaños y diseño de la app (antes iban dentro de index.html) |
+| `tema.js` | Modo oscuro: crea la versión oscura de los estilos (se elige en Ajustes → Apariencia) |
 | `globo.js` | Dibujo del globo de dojos y contorno de los continentes (archivo generado, no se edita) |
 | `firebase-app.js` | Conecta la app con Firebase: inicio de sesión, perfiles, publicaciones, reacciones y comentarios |
 | `firebase-config.js` | Aquí van los datos de tu proyecto de Firebase |
@@ -198,3 +199,17 @@ Luego vuelve a generar e instalar la app (o súbela otra vez a Play Store). El `
 | Se activa pero no llega nada | Revisa el paso 2 y vuelve a desplegar en Vercel (Deployments → ⋯ → Redeploy). En Vercel → **Logs** busca `notificar` para ver el error |
 | En los logs sale «Firebase Cloud Messaging API has not been used» | En console.cloud.google.com, proyecto suburi-cb88d, busca **Firebase Cloud Messaging API** y pulsa **Habilitar** |
 | «Los avisos están bloqueados» | El permiso se negó antes: en el candado junto a la dirección (o en Ajustes del teléfono → Apps → Suburi → Notificaciones) vuelve a permitirlo |
+
+---
+
+## Menciones, hashtags y modo oscuro
+
+**Menciones con @.** Al escribir `@` en una publicación, un comentario o el foro aparece la lista de kendokas; al elegir uno queda escrito `@Nombre Apellido`. En la publicación, el nombre sale como enlace a su perfil. La persona mencionada lo ve en la campanita («te mencionó en una publicación / en un comentario») y, si tiene activados los avisos, le llega un aviso al teléfono (tipo nuevo «Cuando me mencionan con @»; quien ya tenía avisos activados lo recibe sin hacer nada).
+
+**Hashtags.** Cualquier palabra con `#` (por ejemplo `#taikai`, `#shinsa`, `#keiko`) se vuelve un enlace. Al tocarlo se abre la lista de publicaciones y temas del foro que lo usan. Al escribir `#` se sugieren los hashtags más usados.
+
+**Modo oscuro.** Ajustes → Apariencia: Claro, Oscuro o Automático (sigue el modo del teléfono o la computadora). Se guarda en cada dispositivo. Lo hace el archivo `tema.js`, que crea la versión oscura de todos los estilos de la app, también los de pantallas nuevas, sin tocar fotos ni videos.
+
+**Después de subir los archivos:** en Firebase → Firestore → Reglas, pega otra vez el contenido de `firestore.rules` y pulsa **Publicar** (las reglas nuevas aceptan el tipo de aviso «menciones»). Si no lo haces, todo funciona igual, solo que no llegarán avisos push de menciones.
+
+Archivos: `tema.js` (nuevo), `app.js`, `estilos.css`, `index.html`, `firebase-app.js`, `notificaciones.js`, `dojo-perfil.js`, `actualiza.js`, `api/notificar.js`, `firestore.rules`, `GUIA.md`.
