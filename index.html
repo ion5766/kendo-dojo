@@ -1634,7 +1634,7 @@ function pintaDetalle(){
   $('#fdetalle').innerHTML=`<button class="btn claro full volver" id="fvolver">Volver a los temas</button>
   <article class="card"><span class="cat">${t.cat}</span><h3 class="tt">${esc(t.titulo)}</h3>
     <div class="fila" style="margin-top:10px">${av(t.autor)}<div><div class="nombre">${esc(nc(t.autor))}</div><div class="meta">${PAISES[t.pais]} · ${t.tiempo}</div></div></div>
-    <p class="ttx">${esc(t.texto)}</p>${mediaHtml(t.media)}</article>
+    <p class="ttx">${esc(t.texto)}</p>${mediaHtml(t.media)}${window.KB&&window.KB.puedeBorrarTema&&window.KB.puedeBorrarTema(t)?`<div style="text-align:right;margin-top:12px"><button type="button" class="btn claro" id="fborrar" style="width:auto;min-height:38px;padding:0 14px;color:#9E1B1E">Eliminar tema</button></div>`:''}</article>
   <h4 class="ch">${t.coms.length} ${t.coms.length===1?'comentario':'comentarios'}</h4>
   <div id="fcoms">${t.coms.map(comHtml).join('')}</div>
   <div class="card nuevo"><textarea id="fctxt" placeholder="Escriba su comentario" aria-label="Escriba su comentario"></textarea><div class="acc"><span class="meta">Comente con respeto</span><button class="btn rojo" id="fcom">Comentar</button></div></div>`;
@@ -1650,7 +1650,9 @@ function comentar(){
 }
 $('#ftemas').onclick=e=>{const c=e.target.closest('.tema');if(c)abrirTema(c.dataset.t)};
 $('#ftemas').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){const c=e.target.closest('.tema');if(c){e.preventDefault();abrirTema(c.dataset.t)}}};
-$('#fdetalle').onclick=e=>{if(e.target.closest('#fvolver'))cerrarTema();if(e.target.closest('#fcom'))comentar()};
+$('#fdetalle').onclick=e=>{if(e.target.closest('#fvolver'))cerrarTema();if(e.target.closest('#fcom'))comentar();
+  if(e.target.closest('#fborrar')){const t=TEMAS.find(x=>x.id==abierto);if(!t||!confirm('¿Eliminar este tema y todos sus comentarios?'))return;
+    window.KB.borrarTema(t.id).then(()=>{aviso('Tema eliminado');cerrarTema()}).catch(er=>aviso('No se pudo eliminar: '+(er.code||er.message)))}};
 $('#fbuscar').oninput=pintaTemas;
 $('#fchips').innerHTML=['Todos',...CATS].map(c=>`<button class="chip ${c==='Todos'?'on':''}" data-c="${c}">${c}</button>`).join('');
 $('#fchips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;catF=b.dataset.c;document.querySelectorAll('#fchips .chip').forEach(x=>x.classList.toggle('on',x===b));pintaTemas()};
