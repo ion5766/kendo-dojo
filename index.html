@@ -112,19 +112,26 @@
   },150);
   /* Quita el ?r= que deja el reintento automático, para que la dirección quede limpia */
   try{ if(/[?&]r=\d+/.test(location.search)) history.replaceState(null,'',location.pathname+location.search.replace(/([?&])r=\d+&?/,'$1').replace(/[?&]$/,'')+location.hash); }catch(e){}
-  /* Si a los 9 s la app no cargó, reintenta sola UNA vez (con una dirección nueva para no reusar lo atascado).
-     Si vuelve a atascarse, muestra el botón «Reintentar». */
-  setTimeout(function(){
-    if(window.KENDO_OK||window.KENDO_ERR||!document.getElementById('arranque')) return;
+  /* Si la app no cargó y además lleva 8 s sin descargar nada (una descarga se quedó atascada), reintenta sola
+     UNA vez con una dirección nueva. Si el celular solo está lento pero sigue descargando, espera: no reinicia
+     la carga a medias. Si tras el reintento vuelve a atascarse, muestra el botón «Reintentar». */
+  var ini=+new Date(), quieto=ini, nAnt=-1;
+  var vig=setInterval(function(){
+    if(window.KENDO_OK||window.KENDO_ERR||!document.getElementById('arranque')){ clearInterval(vig); return; }
+    var n=0, ahora=+new Date();
+    try{ n=performance.getEntriesByType('resource').length; }catch(e){}
+    if(n!==nAnt){ nAnt=n; quieto=ahora; }
+    if(ahora-quieto<8000 && ahora-ini<40000) return;
+    clearInterval(vig);
     var ya=0; try{ ya=+sessionStorage.getItem('suburiReint')||0; }catch(e){}
-    if(Date.now()-ya>120000){
-      try{ sessionStorage.setItem('suburiReint',String(Date.now())); }catch(e){}
+    if(+new Date()-ya>120000){
+      try{ sessionStorage.setItem('suburiReint',String(+new Date())); }catch(e){}
       var t=document.getElementById('arrTxt'); if(t) t.innerHTML='Reintentando&hellip;';
       if(window.suburiRecarga) suburiRecarga(); else location.reload();
       return;
     }
     var a=document.getElementById('arrAyuda'); if(a) a.hidden=false;
-  },9000);
+  },1000);
 })();
 </script>
 <div class="app">

@@ -167,7 +167,14 @@ const TOTAL=p=>REAC.reduce((x,r)=>x+(p.r[r.k]||0),0);
 /* Editar y borrar publicaciones: menú «⋯» en las propias (los moderadores también pueden borrar) */
 const EDT=new Map();
 const postMio=p=>!!(window.KB&&window.KB.postMio&&window.KB.postMio(p));
-const postBorrable=p=>postMio(p)||!!(window.KB&&window.KB.puedeBorrarPost&&window.KB.puedeBorrarPost(p));
+/* En el inicio el menú «⋯» (editar / eliminar) solo sale en tus propias publicaciones, aunque seas moderador */
+const postBorrable=p=>postMio(p);
+/* Perfil del autor de una publicación (al tocar su foto o su nombre) */
+const perfilDePost=p=>{if(!p)return null;
+  if(p.uid&&YO.uid&&p.uid===YO.uid)return 'yo';
+  if(p.uid&&JUGADORES.some(j=>j.id===p.uid))return p.uid;
+  const j=JUGADORES.find(x=>x.nombre===p.autor);return j?(j===YO?'yo':j.id):null};
+const irPerfilPost=id=>{const k=perfilDePost(fid(id));if(k&&window.verPerfil){window.verPerfil(k);return true}aviso('No se pudo abrir el perfil');return false};
 async function pintaFeed(){if(typeof pnPinta==='function')try{pnPinta()}catch(e){}
   const ps=await DB.feed();
   const ae=document.activeElement,eId=ae&&ae.dataset&&ae.dataset.pet,eSel=eId?ae.selectionStart:0;
@@ -183,7 +190,7 @@ async function pintaFeed(){if(typeof pnPinta==='function')try{pnPinta()}catch(e)
     const mn=postBorrable(p)?`<div class="pmw"><button type="button" class="ib pmb" data-pmenu="${p.id}" aria-haspopup="true" aria-label="Opciones de la publicación"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button><div class="pmenu" data-pmn="${p.id}" role="menu" hidden>${postMio(p)?`<button type="button" role="menuitem" data-pedit="${p.id}">Editar</button>`:''}<button type="button" role="menuitem" class="pm-del" data-pdel="${p.id}">Eliminar</button></div></div>`:'';
     const cnt=n?`<div class="igc"><span class="rs">${top.map(r=>`<span class="rch${p.mia===r.k?' yo':''}" style="--rc:${r.c}" title="${r.n}"><i${r.kj.length>1?' class="k2"':''}>${r.kj}</i>${r.n} <b>${p.r[r.k]}</b></span>`).join('')}</span></div>`:`<div class="igc"><span class="meta">Sé el primero en reaccionar</span></div>`;
     return `<article class="ig">
-      <div class="igh"><span class="ring">${av(p.autor)}</span><div class="igi"><div class="nombre">${esc(nc(p.autor))}${(()=>{const j=JUGADORES.find(x=>x.nombre===p.autor),g=j&&j.grado;return g&&tipo(g)!=='sho'?`<span class="gr ${tipo(g)}">${esc(g)}</span>`:''})()}</div><div class="meta">${PAISES[p.pais]||''}${p.editado?' · editado':''}</div></div>${mn}</div>
+      <div class="igh"><button type="button" class="ring pfa" data-pfp="${p.id}" aria-label="Ver el perfil de ${esc(nc(p.autor))}">${av(p.autor)}</button><div class="igi"><div class="nombre"><button type="button" class="pfn" data-pfp="${p.id}">${esc(nc(p.autor))}</button>${(()=>{const j=JUGADORES.find(x=>x.nombre===p.autor),g=j&&j.grado;return g&&tipo(g)!=='sho'?`<span class="gr ${tipo(g)}">${esc(g)}</span>`:''})()}</div><div class="meta">${PAISES[p.pais]||''}${p.editado?' · editado':''}</div></div>${mn}</div>
       ${media}
       <div class="iga">
         <div class="rw"><button type="button" class="ib rb ${mi?'on':''}${mi&&mi.kj.length>1?' k2':''}" data-rb="${p.id}" aria-haspopup="true" aria-pressed="${!!mi}" aria-label="${mi?'Tu reacción: '+mi.n+'. Toca para quitarla':'Reaccionar (mantén presionado para elegir)'}"${mi?` style="--rc:${mi.c}"`:''}>${mi?mi.kj:'礼'}</button><button type="button" class="rl" data-rpk="${p.id}" aria-haspopup="true" title="Elegir reacción"${mi?` style="color:${mi.c}"`:''}>${mi?mi.n:'Reaccionar'}</button>
@@ -268,6 +275,7 @@ $('#feed').addEventListener('keydown',e=>{const t=e.target.closest&&e.target.clo
   if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();guardaEdicion(t.dataset.pet)}});
 $('#feed').onclick=e=>{
   const t=e.target;
+  const pfp=t.closest('[data-pfp]');if(pfp){irPerfilPost(pfp.dataset.pfp);return}
   const rpk=t.closest('[data-rpk]');if(rpk){const pk=document.querySelector('[data-pk="'+rpk.dataset.rpk+'"]');if(pk&&!pk.hidden)cierraPk();else abrePk(rpk.dataset.rpk);return}
   const pmb=t.closest('[data-pmenu]');if(pmb){const m=document.querySelector('[data-pmn="'+pmb.dataset.pmenu+'"]');const ab=m&&m.hidden;cierraPm();if(m&&ab){m.hidden=false;const g=m.closest('.ig');if(g)g.classList.add('pm-on')}return}
   const pe=t.closest('[data-pedit]');if(pe){cierraPm();const p=fid(pe.dataset.pedit);if(!p)return;EDT.set(p.id,p.texto||'');pintaFeed().then(()=>{const x=document.querySelector('[data-pet="'+p.id+'"]');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}});return}
@@ -514,7 +522,7 @@ function pintaVisor(){
   const ed=VPE!=null?`<div class="pedit vp-ed"><textarea data-vp-et maxlength="2000" rows="4" aria-label="Editar publicación">${esc(VPE)}</textarea><div class="pedit-b"><button type="button" class="btn claro sm" data-vp-ec>Cancelar</button><button type="button" class="btn rojo sm" data-vp-es>Guardar</button></div></div>`:'';
   const md=p.media||[],foco=document.activeElement&&document.activeElement.matches('[data-vp-d]');
   const sc=$('#mPostC .vp-tira')?$('#mPostC .vp-tira').scrollLeft:0;
-  $('#mPostC').innerHTML=`<div class="vp-top"><span class="ring">${av(p.autor)}</span><div><b>${esc(nc(p.autor))}</b><div class="meta">${PAISES[p.pais]||''}${p.tiempo?' · '+p.tiempo:''}${p.editado?' · editado':''}</div></div><button type="button" class="ib gd vp-gd ${p.gd?'on':''}" data-vp-gd aria-pressed="${!!p.gd}" aria-label="${p.gd?'Quitar de Guardados':'Guardar'}">${IC.gd}</button>${mn}<button type="button" class="vp-x" data-vp-x aria-label="Cerrar">×</button></div>
+  $('#mPostC').innerHTML=`<div class="vp-top"><button type="button" class="ring pfa" data-vp-pf aria-label="Ver el perfil de ${esc(nc(p.autor))}">${av(p.autor)}</button><div><button type="button" class="pfn" data-vp-pf><b>${esc(nc(p.autor))}</b></button><div class="meta">${PAISES[p.pais]||''}${p.tiempo?' · '+p.tiempo:''}${p.editado?' · editado':''}</div></div><button type="button" class="ib gd vp-gd ${p.gd?'on':''}" data-vp-gd aria-pressed="${!!p.gd}" aria-label="${p.gd?'Quitar de Guardados':'Guardar'}">${IC.gd}</button>${mn}<button type="button" class="vp-x" data-vp-x aria-label="Cerrar">×</button></div>
   <div class="vp-in">${md.length?`<div class="vp-media"><div class="vp-tira">${md.map(m=>m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img src="${m.u}" alt="">`).join('')}</div>${md.length>1?`<span class="vp-n">1/${md.length}</span>`:''}</div>`:`<div class="vp-txt">${p.foto?esc(p.foto):ricoTxt(p.texto||'')}</div>`}
   <div class="vp-body">${ed||(md.length&&p.texto?`<p><b>${esc(nc(p.autor))}</b> ${ricoTxt(p.texto)}</p>`:'')}
     <div class="vp-reac">${REAC.map(r=>`<button type="button" class="vp-r ${p.mia===r.k?'on':''}" data-vp-r="${r.k}" aria-pressed="${p.mia===r.k}" title="${r.n}" style="--rc:${r.c}"><i>${r.kj}</i>${r.n}<span>${(p.r&&p.r[r.k])||0}</span></button>`).join('')}</div>
@@ -536,6 +544,7 @@ $('#mPost').addEventListener('click',e=>{
   if(e.target.closest('[data-vp-ec]')){VPE=null;pintaVisor();return}
   if(e.target.closest('[data-vp-es]')){guardaVisor();return}
   if(e.target.closest('[data-vp-gd]')){alternaGuardado(VISOR);return}
+  if(e.target.closest('[data-vp-pf]')){const id=VISOR;if(perfilDePost(fid(id))){cierraVisor();irPerfilPost(id)}return}
   const r=e.target.closest('[data-vp-r]');if(r){window.reacciona(VISOR,r.dataset.vpR);return}
   if(e.target.closest('[data-vp-send]')){const p=fid(VISOR),i=$('#mPostC [data-vp-d]');if(p&&i){p.draft=i.value;window.enviaCom(VISOR)}}
 });
@@ -1251,7 +1260,7 @@ function ordenaPosts(y,ps){const fj=(y.fijados||[]).map(String),or=(y.ordenFotos
   const fij=fj.map(id=>ps.find(p=>String(p.id)===id)).filter(Boolean),resto=ps.filter(p=>!fj.includes(String(p.id)));
   return {fij,resto:[...resto.filter(p=>pos(p)<0),...resto.filter(p=>pos(p)>=0).sort((a,b)=>pos(a)-pos(b))]}}
 const celPost=(p,fijo)=>{const m=(p.media||[])[0],n=(p.c||[]).length;
-  return `<button type="button" class="igp-cel" data-pf-post="${p.id}" aria-label="${esc(p.texto||p.foto||'')}">${m&&m.t!=='video'?`<img loading="lazy" decoding="async" src="${m.u}" alt="">`:`<span class="igp-k" aria-hidden="true">道</span><span class="igp-tx">${esc(p.foto||p.texto||'')}</span>`}${(p.media||[]).length>1?'<i class="igp-multi" aria-hidden="true"></i>':''}${fijo?`<span class="igp-pin" title="Destacada">${IC_PIN}</span>`:''}<span class="igp-ov" aria-hidden="true"><span><em>礼</em>${TOTAL(p)}</span><span>${IC.cm}${n}</span></span></button>`};
+  return `<button type="button" class="igp-cel" data-pf-post="${p.id}" aria-label="${esc(p.texto||p.foto||'')}">${m&&m.t==='video'?`<video src="${m.u}#t=0.1" muted playsinline preload="metadata"></video><i class="igp-play" aria-hidden="true"></i>`:m?`<img loading="lazy" decoding="async" src="${m.u}" alt="">`:`<span class="igp-k" aria-hidden="true">道</span><span class="igp-tx">${esc(p.foto||p.texto||'')}</span>`}${(p.media||[]).length>1?'<i class="igp-multi" aria-hidden="true"></i>':''}${fijo?`<span class="igp-pin" title="Destacada">${IC_PIN}</span>`:''}<span class="igp-ov" aria-hidden="true"><span><em>礼</em>${TOTAL(p)}</span><span>${IC.cm}${n}</span></span></button>`};
 /* Celda en modo «Ordenar»: flechas para mover y alfiler para destacar */
 const celOrden=(p,fijo,i,tot)=>{const m=(p.media||[])[0];
   return `<div class="igp-cel igp-oc${fijo?' fijo':''}">${m&&m.t!=='video'?`<img loading="lazy" decoding="async" src="${m.u}" alt="">`:`<span class="igp-k" aria-hidden="true">道</span><span class="igp-tx">${esc(p.foto||p.texto||'')}</span>`}
@@ -1280,7 +1289,11 @@ pintaPerfil=async function(){
   const nomDojo=y.dojo||(dojo&&dojo.nombre)||'';
   const SC=window.KB&&window.KB.social;   /* seguir y mensajes de verdad (social.js) */
   const seg=SC?SC.sigo(y):SIGO.has(y.id),seguidores=SC?SC.seguidores(y):(propio?0:(seg?1:0)),seguidos=SC?SC.seguidos(y):(propio?SIGO.size:0);
-  const tabs=[['posts','Publicaciones','<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>'],
+  /* El muro del perfil va separado: fotos y videos en cuadrícula, y las publicaciones de solo texto aparte */
+  const conMedia=p=>(p.media||[]).length>0||!!p.foto;
+  const pMedia=posts.filter(conMedia),pTexto=posts.filter(p=>!conMedia(p));
+  const tabs=[['posts','Fotos y videos','<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>'],
+              ['muro','Escritos','<path d="M4 6h16M4 11h16M4 16h10"/>'],
               ['foro','Foro','<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'],
               ['mercado','Mercado','<path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/>']];
   if(propio)tabs.push(['guardados','Guardados','<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>']);
@@ -1288,6 +1301,7 @@ pintaPerfil=async function(){
   if(!propio||PTAB!=='posts')ORD=null;
   let panel;
   if(PTAB==='posts'){
+    const posts=pMedia;
     if(ORD){const ids=new Set(posts.map(p=>String(p.id)));ORD.fij=ORD.fij.filter(x=>ids.has(x));ORD.resto=ORD.resto.filter(x=>ids.has(x));
       posts.forEach(p=>{const k=String(p.id);if(!ORD.fij.includes(k)&&!ORD.resto.includes(k))ORD.resto.unshift(k)});
       const de=k=>posts.find(p=>String(p.id)===k);
@@ -1295,7 +1309,9 @@ pintaPerfil=async function(){
         <div class="igp-grid">${ORD.fij.map((k,i)=>celOrden(de(k),true,i,ORD.fij.length)).join('')}${ORD.resto.map((k,i)=>celOrden(de(k),false,i,ORD.resto.length)).join('')}</div>`}
     else if(posts.length){const o=ordenaPosts(y,posts);
       panel=`${propio?`<div class="igp-ordb"><button type="button" class="btn claro sm" data-or-ini>${IC_PIN}Ordenar y destacar fotos</button></div>`:''}<div class="igp-grid">${o.fij.map(p=>celPost(p,true)).join('')}${o.resto.map(p=>celPost(p,false)).join('')}</div>`}
-    else panel=vacio('道','Aún no hay publicaciones')}
+    else panel=vacio('道','Aún no hay fotos ni videos')}
+  else if(PTAB==='muro')panel=pTexto.length?`<div class="pf-muro">${pTexto.map(p=>{const n=TOTAL(p),c=(p.c||[]).length;
+    return `<button type="button" class="pf-mu" data-pf-post="${p.id}"><p>${esc(p.texto||'')}</p><span class="meta">${[p.tiempo,n?n+(n===1?' reacción':' reacciones'):'',c?c+(c===1?' comentario':' comentarios'):'',p.editado?'editado':''].filter(Boolean).join(' · ')}</span></button>`}).join('')}</div>`:vacio('書',propio?'Aún no escribiste nada. Lo que publiques sin foto ni video aparecerá aquí.':'Aún no hay publicaciones escritas');
   else if(PTAB==='guardados'){const gs=POSTS.filter(p=>p.gd);
     panel=gs.length?`<div class="igp-grid">${gs.map(p=>celPost(p,false)).join('')}</div>`:vacio('印','Aún no guardaste nada. Toca el marcador de una publicación para guardarla aquí. Solo tú ves tus guardados.')}
   else if(PTAB==='foro')panel=temas.length?`<div class="igp-lista">${temas.map(t=>`<button type="button" class="pf-tema" data-pf-tema="${t.id}"><span class="cat">${t.cat}</span><b>${esc(t.titulo)}</b><span class="meta">${t.tiempo} · ${t.coms.length} ${t.coms.length===1?'comentario':'comentarios'}</span></button>`).join('')}</div>`:vacio('和','Aún no hay temas');

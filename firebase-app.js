@@ -186,18 +186,31 @@ async function iniciar() {
   const cfg = Object.assign({}, firebaseConfig);
   if (DOMINIOS_PROPIOS.includes(location.host)) cfg.authDomain = location.host;
   const app = initializeApp(cfg);
-  const auth = A.getAuth(app);
+  /* MODO SEGURO: si el navegador tiene su almacenamiento interno (IndexedDB) trabado —pasa en Chrome del celular
+     cuando otra pestaña de Suburi quedó congelada en segundo plano— Firebase se quedaba esperando para siempre
+     en «Conectando…». Si eso pasa, la página se recarga sola en modo seguro, que guarda la sesión en localStorage
+     y no toca IndexedDB. Solo dura en esta pestaña. */
+  let SEGURO = false; try { SEGURO = sessionStorage.getItem('suburiSeguro') === '1'; } catch (e) {}
+  const auth = SEGURO && A.initializeAuth
+    ? A.initializeAuth(app, { persistence: [A.browserLocalPersistence, A.inMemoryPersistence], popupRedirectResolver: A.browserPopupRedirectResolver })
+    : A.getAuth(app);
+  let AUTH_LISTO = false;
+  setTimeout(() => {
+    if (AUTH_LISTO) return;
+    if (!SEGURO) { try { sessionStorage.setItem('suburiSeguro', '1'); } catch (e) {} if (window.suburiRecarga) window.suburiRecarga(); else location.reload(); return; }
+    capaAbre(`<p class="fb-err">No se pudo conectar. Revisa tu conexión a internet y vuelve a intentar.</p>
+      <button type="button" class="btn rojo" onclick="window.suburiRecarga?suburiRecarga():location.reload()">Reintentar</button>`);
+  }, 10000);
   /* AHORRO DE LECTURAS: Firestore guarda una copia de los datos en el navegador (IndexedDB).
      Al recargar, al volver a abrir la app o cuando actualiza.js trae una versión nueva, Firebase solo
      cobra lo que cambió desde la última vez (si no pasaron más de 30 minutos), en vez de volver a leer todo.
      Todo sigue en tiempo real. Si el navegador no lo permite (modo privado, muy antiguo), funciona como antes. */
+  /* Firestore SIN copia en IndexedDB (memoria). La copia persistente con varias pestañas hacía que,
+     si había otra pestaña de Suburi congelada en el celular, la nueva se quedara esperando sin cargar.
+     Cuesta unas pocas lecturas más, pero la web carga siempre. */
   let db;
-  try {
-    db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
-    /* tras «Cerrar sesión» se borra esa copia (por si el equipo es compartido) */
-    let borrar = false; try { borrar = localStorage.getItem(CACHE_BORRAR) === '1'; } catch (e) {}
-    if (borrar) { try { await F.clearIndexedDbPersistence(db); } catch (e) { console.warn('caché', e); } try { localStorage.removeItem(CACHE_BORRAR); } catch (e) {} }
-  } catch (e) { console.warn('Sin caché local de Firestore', e); db = db || F.getFirestore(app); }
+  try { db = F.initializeFirestore(app, { localCache: F.memoryLocalCache() }); }
+  catch (e) { console.warn('Firestore', e); db = F.getFirestore(app); }
   const { doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, orderBy, limit, onSnapshot, getDocs, deleteDoc, serverTimestamp, arrayUnion, deleteField } = F;
 
   /* Quita los datos de ejemplo del inicio y del ranking (foro, mercado y dojos se quedan) */
@@ -1384,6 +1397,7 @@ async function iniciar() {
   /* Vuelta de Google tras entrar «redirigiendo» (cuando el navegador bloquea la ventana) */
   if (A.getRedirectResult && !ES_APP) A.getRedirectResult(auth).catch(e => { if (e && e.code !== 'auth/no-auth-event') pantallaAcceso(msg(e)); });
   A.onAuthStateChanged(auth, async user => {
+    AUTH_LISTO = true;
     parar.forEach(f => f()); parar = [];
     if (user) { INVITADO = false; document.body.classList.remove('invitado'); try { localStorage.removeItem(INV_KEY); } catch (e) {} }
     if (!user) {
