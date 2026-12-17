@@ -395,6 +395,11 @@ async function iniciar() {
   /* Publicaciones guardadas (marcador): se guardan en privado/{uid}.guardados, solo las ve su dueño.
      Se leen junto con las notificaciones vistas (una sola lectura) y se copian en el navegador. */
   let GUARDADOS = null;
+  /* reacciones que aún no confirmó Firebase (ver window.reacciona) */
+  let REAC_PEND = {};
+  const rKey = () => 'kd_reac_pend_' + UID;
+  const guardaPend = () => { try { if (Object.keys(REAC_PEND).length) localStorage.setItem(rKey(), JSON.stringify(REAC_PEND)); else localStorage.removeItem(rKey()); } catch (e) {} };
+  const cargaPend = () => { REAC_PEND = {}; try { const r = JSON.parse(localStorage.getItem(rKey()) || '{}'); if (r && typeof r === 'object') REAC_PEND = r; } catch (e) {} };
   const gKey = () => 'kd_guard_' + UID;
   function ponGuardados(l) {
     GUARDADOS = new Set((l || []).map(String));
@@ -406,7 +411,10 @@ async function iniciar() {
   function armaPosts() {
     const antes = {}; POSTS.forEach(p => { antes[p.id] = p; });
     const lista = RAW_POSTS.map(({ id, d }) => {
-      const u = USERS[d.uid], reac = d.reac || {}, r = { rei: 0, ki: 0, kokoro: 0, on: 0, homare: 0 };
+      const u = USERS[d.uid], reac = Object.assign({}, d.reac || {}), r = {};
+      REAC.forEach(x => { r[x.k] = 0; });
+      /* reacción mía que aún no confirmó el servidor: se muestra igual (y se vuelve a enviar) */
+      if (UID && REAC_PEND[id] !== undefined) { if (REAC_PEND[id]) reac[UID] = REAC_PEND[id]; else delete reac[UID]; }
       Object.values(reac).forEach(k => { if (k in r) r[k]++; });
       const a = antes[id] || {};
       return {
@@ -1114,6 +1122,7 @@ async function iniciar() {
       .catch(e => console.warn('notificaciones', e));
     parar.push(onSnapshot(query(collection(db, 'posts'), orderBy('creado', 'desc'), limit(100)), snap => {
       RAW_POSTS = snap.docs.map(s => ({ id: s.id, d: s.data({ serverTimestamps: 'estimate' }) }));
+      Object.keys(REAC_PEND).forEach(enviaReac);   /* reenvía reacciones que quedaron sin confirmar */
       armaPosts(); repinta(); actualizaNotif();
     }, e => aviso(msg(e))));
   }
@@ -1290,13 +1299,35 @@ async function iniciar() {
     return out;
   }
 
-  /* Reacciones: la app cambia el contador en pantalla y aquí se guarda */
+  /* Reacciones: la app cambia el contador en pantalla y aquí se guarda en Firebase (posts/{id}.reac.{uid}).
+     Para que NUNCA se pierda una reacción (recargar antes de que llegue al servidor, sin conexión, caché
+     del navegador que falló…), cada reacción queda anotada en el navegador hasta que Firebase la confirma.
+     Al volver a abrir la app se reenvía lo que haya quedado pendiente. Solo se quita si tú la quitas. */
   const reaccionaOrig = window.reacciona;
   window.reacciona = function (id, k) {
     reaccionaOrig(id, k);
-    const p = fid(id); if (!p || !UID) return;
-    updateDoc(doc(db, 'posts', String(p.id)), { ['reac.' + UID]: p.mia || deleteField() }).catch(e => aviso(msg(e)));
+    const p = fid(id); if (!p || !UID || INVITADO) return;
+    REAC_PEND[String(p.id)] = p.mia || ''; guardaPend();
+    enviaReac(String(p.id));
   };
+  const enviando = new Set();
+  function enviaReac(id) {
+    if (!UID || REAC_PEND[id] === undefined || enviando.has(id)) return;
+    const k = REAC_PEND[id]; enviando.add(id);
+    updateDoc(doc(db, 'posts', id), { ['reac.' + UID]: k || deleteField() }).then(() => {
+      enviando.delete(id);
+      if (REAC_PEND[id] === k) { delete REAC_PEND[id]; guardaPend(); } else enviaReac(id);   /* cambió mientras se enviaba */
+    }, e => {
+      enviando.delete(id);
+      const c = e && e.code;
+      if (c === 'permission-denied' || c === 'not-found' || c === 'invalid-argument') {
+        /* Firebase no la acepta: se deshace en pantalla y se avisa claro */
+        delete REAC_PEND[id]; guardaPend(); armaPosts(); repinta();
+        aviso(c === 'not-found' ? 'Esa publicación ya no existe.' : 'No se pudo guardar tu reacción. ' + msg(e));
+      } else setTimeout(() => enviaReac(id), 8000);   /* sin conexión u otro fallo pasajero: se reintenta */
+    });
+  }
+  window.addEventListener('online', () => Object.keys(REAC_PEND).forEach(enviaReac));
 
   /* Comentarios */
   const enviaComOrig = window.enviaCom;
@@ -1337,13 +1368,13 @@ async function iniciar() {
     if (user) { INVITADO = false; document.body.classList.remove('invitado'); try { localStorage.removeItem(INV_KEY); } catch (e) {} }
     if (!user) {
       let inv = false; try { inv = localStorage.getItem(INV_KEY) === '1'; } catch (e) {}
-      UID = null; exPreguntado = false; USERS = {}; RAW_POSTS = []; primeraVez = true; VISTO = null; GUARDADOS = null; EVENTOS = []; cargandoVisto = false; DOJOS_OK = []; DOJOS_MIOS = []; MIS_SOL = []; estadoSol = null; estadoMios = null; DOJOS.splice(0, DOJOS.length); nfBotones.forEach(b => { b.querySelector('.nf-num').hidden = true; });
+      UID = null; REAC_PEND = {}; exPreguntado = false; USERS = {}; RAW_POSTS = []; primeraVez = true; VISTO = null; GUARDADOS = null; EVENTOS = []; cargandoVisto = false; DOJOS_OK = []; DOJOS_MIOS = []; MIS_SOL = []; estadoSol = null; estadoMios = null; DOJOS.splice(0, DOJOS.length); nfBotones.forEach(b => { b.querySelector('.nf-num').hidden = true; });
       POSTS.splice(0, POSTS.length); JUGADORES.splice(0, JUGADORES.length, YO);
       if (window.KB && window.KB.salirSocial) window.KB.salirSocial();
       if (inv) { entrarInvitado(); return; }
       pantallaAcceso(); return;
     }
-    UID = user.uid;
+    UID = user.uid; cargaPend();
     if (e$('#fbQuien')) e$('#fbQuien').textContent = user.email || '';
     capaAbre('<p class="fb-nota">Cargando tu perfil…</p>');
     try {
