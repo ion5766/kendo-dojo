@@ -1142,3 +1142,35 @@ img,video,canvas,iframe{max-width:100%}
 .vp-r i{color:var(--rc)}
 .vp-r.on{background:var(--rc);border-color:var(--rc);color:#fff}
 .vp-r.on i{color:#fff}
+
+/* ===== Menciones (@Nombre) y hashtags (#taikai) ===== */
+a.mn,a.ht{color:#2457A6;font-weight:600;text-decoration:none;cursor:pointer;border-radius:3px}
+a.mn:hover,a.ht:hover{text-decoration:underline}
+.igtx a.mn,.igtx a.ht,.vp-txt a.mn,.vp-txt a.ht{color:inherit;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;text-decoration-color:var(--rojo2,#E0303D)}
+/* sugerencias al escribir @ o # */
+.mn-sug{position:fixed;z-index:90;background:#fff;border:1px solid var(--borde2,#CFCBC2);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:4px;max-height:280px;overflow-y:auto}
+.mn-op{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;border-radius:8px;padding:6px 8px;text-align:left;cursor:pointer;font:inherit;color:var(--sumi)}
+.mn-op.on,.mn-op:hover{background:var(--hover,#EFEDE8)}
+.mn-op .av{width:34px;height:34px;font-size:.72rem}
+.mn-op b{display:block;font-size:.88rem;line-height:1.25}
+.mn-op .meta{display:block;font-size:.72rem;line-height:1.3}
+.mn-h{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--hover,#EFEDE8);font-weight:800;font-size:1.05rem;color:var(--sumi)}
+/* lista de un hashtag */
+.ht-hoja h3{color:#2457A6}
+.ht-lista{max-height:60vh;overflow-y:auto;margin:6px -4px 0}
+.ht-it{display:flex;gap:10px;align-items:flex-start;width:100%;border:0;border-bottom:1px solid var(--linea);background:none;text-align:left;padding:10px 4px;cursor:pointer;font:inherit;color:var(--sumi)}
+.ht-it:hover{background:var(--hover,#EFEDE8)}
+.ht-it .av{width:40px;height:40px;font-size:.8rem}
+.ht-tx{flex:1;min-width:0}
+.ht-tx b{font-size:.9rem;margin-right:6px}
+.ht-tx .meta{font-size:.75rem}
+.ht-p{display:block;font-size:.88rem;line-height:1.4;margin-top:2px;overflow-wrap:anywhere}
+.ht-it>img{flex:none;width:56px;height:56px;object-fit:cover;border-radius:6px}
+#mTag .nf-vacio{text-align:center;color:var(--suave);padding:26px 8px;font-size:.9rem}
+/* Ajustes: botones de apariencia en una fila */
+#temas-ui{grid-template-columns:repeat(3,1fr)}
+#temas-ui .lang{text-align:center;padding:0 6px;font-size:.9rem}
+
+/* modo oscuro: el número de cada reacción usa el color de la reacción; se aclara para que se lea */
+html.oscuro .rs .rch b{filter:brightness(1.9) saturate(.8)}
+html.oscuro .vp-r:not(.on) i{filter:brightness(1.9) saturate(.8)}
