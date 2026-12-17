@@ -93,6 +93,46 @@ const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&qu
 /* Fotos de perfil por nombre (las llena firebase-app.js). Sin foto, se ven las iniciales. */
 const FOTO_AV={};
 const av=n=>FOTO_AV[n]?`<div class="av av-f"><img src="${FOTO_AV[n]}" alt="" loading="lazy"></div>`:`<div class="av" style="background:${col(n)}">${esc(ini(n))}</div>`;
+/* ===== Menciones (@Nombre) y hashtags (#taikai, #shinsa) =====
+   El texto primero se escapa (esc) y luego se convierten en enlaces:
+   · @Nombre de un kendoka registrado → abre su perfil
+   · #palabra → abre la lista de publicaciones y temas con ese hashtag */
+const sinTilde=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const escRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const HT_RE=/(^|[\s(\[¡¿"'.,;:!?])#(?=[\p{N}_]*\p{L})([\p{L}\p{N}_]{2,40})/gu;
+const MN={k:'',re:null,por:new Map()};
+function mnGente(){const l=JUGADORES.slice();if(typeof YO!=='undefined'&&YO&&YO.nombre&&!l.includes(YO))l.push(YO);return l.filter(j=>j&&j.nombre)}
+function mnIndice(){
+  const g=mnGente(),k=g.map(j=>j.id+':'+j.nombre).join('|');
+  if(k===MN.k)return MN;
+  const por=new Map();
+  g.forEach(j=>{[j.nombre,nc(j.nombre)].forEach(n=>{n=String(n||'').trim().replace(/\s+/g,' ');if(n.length>=2){const c=esc(n).toLowerCase();if(!por.has(c))por.set(c,j)}})});
+  const nombres=[...por.keys()].sort((a,b)=>b.length-a.length).map(escRe);
+  MN.k=k;MN.por=por;MN.re=nombres.length?new RegExp('(^|[\\s(\\[¡¿"\'.,;:!?])@('+nombres.join('|')+')(?![\\p{L}\\p{N}_])','giu'):null;
+  return MN;
+}
+/* Texto de una publicación o comentario, listo para poner en la página */
+function ricoTxt(s){
+  let t=esc(String(s||''));
+  if(t.indexOf('#')>-1)t=t.replace(HT_RE,(m,a,w)=>`${a}<a class="ht" href="#tag=${encodeURIComponent(sinTilde(w))}" data-ht="${esc(sinTilde(w))}">#${w}</a>`);
+  if(t.indexOf('@')>-1){const ix=mnIndice();if(ix.re)t=t.replace(ix.re,(m,a,n)=>{const j=ix.por.get(n.toLowerCase());return j?`${a}<a class="mn" href="#perfil=${encodeURIComponent(j.id)}" data-mn="${esc(String(j.id))}">@${n}</a>`:m})}
+  return t;
+}
+/* A quién menciona un texto (para avisarle). Devuelve las personas encontradas, sin repetir. */
+function mencionados(s){
+  const ix=mnIndice(),out=[];if(!ix.re||String(s||'').indexOf('@')<0)return out;
+  const t=esc(String(s));ix.re.lastIndex=0;let m;
+  while((m=ix.re.exec(t))){const j=ix.por.get(m[2].toLowerCase());if(j&&!out.includes(j))out.push(j)}
+  return out;
+}
+/* ¿El texto me menciona a mí? (nombre completo o abreviado) */
+function meMenciona(s,nombre){
+  if(!nombre||String(s||'').indexOf('@')<0)return false;
+  const t=sinTilde(s);return [nombre,nc(nombre)].some(n=>{n=sinTilde(String(n).trim().replace(/\s+/g,' '));if(n.length<2)return false;
+    const i=t.indexOf('@'+n);if(i<0)return false;const d=t.charAt(i+1+n.length);return !d||!/[\p{L}\p{N}_]/u.test(d)});
+}
+const hashtagsDe=s=>{const r=new Set();String(s||'').replace(HT_RE,(m,a,w)=>{r.add(sinTilde(w));return m});return [...r]};
+window.ricoTxt=ricoTxt;window.mencionados=mencionados;window.meMenciona=meMenciona;window.hashtagsDe=hashtagsDe;
 function aviso(t){const e=$('#toast');e.textContent=t;e.classList.add('ver');clearTimeout(aviso.t);aviso.t=setTimeout(()=>e.classList.remove('ver'),2200)}
 
 /* Deslizar entre secciones */
@@ -138,8 +178,8 @@ async function pintaFeed(){if(typeof pnPinta==='function')try{pnPinta()}catch(e)
     if(md.length)media=`<div class="igw" data-pm="${p.id}"><div class="igm">${md.map(m=>`<div class="igs">${m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img loading="lazy" decoding="async" src="${m.u}" alt="" draggable="false">`}</div>`).join('')}</div>${md.length>1?`<span class="cnt">1/${md.length}</span>`:''}<span class="stamp" aria-hidden="true">礼</span></div>`;
     else if(p.foto)media=`<div class="igw tile ph" data-pm="${p.id}"><span class="kz2" aria-hidden="true">道</span><span class="lab">${esc(p.foto)}</span><span class="stamp" aria-hidden="true">礼</span></div>`;
     const ed=EDT.has(p.id)?`<div class="pedit"><textarea data-pet="${p.id}" maxlength="2000" rows="3" aria-label="Editar publicación">${esc(EDT.get(p.id))}</textarea><div class="pedit-b"><button type="button" class="btn claro sm" data-pec="${p.id}">Cancelar</button><button type="button" class="btn rojo sm" data-pes="${p.id}">Guardar</button></div></div>`:'';
-    if(!md.length&&!p.foto)media=ed||`<div class="igw igtx${(p.texto||'').length<90?' corto':''}" data-pm="${p.id}"><p>${esc(p.texto)}</p><span class="stamp" aria-hidden="true">礼</span></div>`;
-    const cap=(md.length||p.foto)&&ed?ed:(md.length||p.foto)&&p.texto?`<p class="cap"><b>${esc(nc(p.autor))}</b> ${esc(p.texto)}</p>`:'';
+    if(!md.length&&!p.foto)media=ed||`<div class="igw igtx${(p.texto||'').length<90?' corto':''}" data-pm="${p.id}"><p>${ricoTxt(p.texto)}</p><span class="stamp" aria-hidden="true">礼</span></div>`;
+    const cap=(md.length||p.foto)&&ed?ed:(md.length||p.foto)&&p.texto?`<p class="cap"><b>${esc(nc(p.autor))}</b> ${ricoTxt(p.texto)}</p>`:'';
     const mn=postBorrable(p)?`<div class="pmw"><button type="button" class="ib pmb" data-pmenu="${p.id}" aria-haspopup="true" aria-label="Opciones de la publicación"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button><div class="pmenu" data-pmn="${p.id}" role="menu" hidden>${postMio(p)?`<button type="button" role="menuitem" data-pedit="${p.id}">Editar</button>`:''}<button type="button" role="menuitem" class="pm-del" data-pdel="${p.id}">Eliminar</button></div></div>`:'';
     const cnt=n?`<div class="igc"><span class="rs">${top.map(r=>`<span class="rch${p.mia===r.k?' yo':''}" style="--rc:${r.c}" title="${r.n}"><i${r.kj.length>1?' class="k2"':''}>${r.kj}</i>${r.n} <b>${p.r[r.k]}</b></span>`).join('')}</span></div>`:`<div class="igc"><span class="meta">Sé el primero en reaccionar</span></div>`;
     return `<article class="ig">
@@ -320,7 +360,7 @@ const CATS=['General','Técnica','Torneos','Equipamiento','Dojo'];
 let TEMAS=[];
 let catF='Todos',abierto=null,adj=[];
 const mediaHtml=ms=>ms&&ms.length?`<div class="galeria g${Math.min(ms.length,3)}">${ms.map(m=>m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:m.t==='foto'?`<img loading="lazy" decoding="async" src="${m.u}" alt="Foto adjunta">`:`<div class="foto"><span>${esc(m.n)}</span></div>`).join('')}</div>`:'';
-const comHtml=c=>`<div class="com">${av(c.autor)}<div class="cb"><div class="cn"><b>${esc(nc(c.autor))}</b><span class="meta">${PAISES[c.pais]} · ${c.tiempo}</span></div><p>${esc(c.texto)}</p></div></div>`;
+const comHtml=c=>`<div class="com">${av(c.autor)}<div class="cb"><div class="cn"><b>${esc(nc(c.autor))}</b><span class="meta">${PAISES[c.pais]} · ${c.tiempo}</span></div><p>${ricoTxt(c.texto)}</p></div></div>`;
 function pintaTemas(){
   const q=$('#fbuscar').value.trim().toLowerCase();
   const l=TEMAS.filter(t=>(catF==='Todos'||t.cat===catF)&&(!q||(t.titulo+' '+t.texto+' '+t.autor).toLowerCase().includes(q)));
@@ -331,7 +371,7 @@ function pintaDetalle(){
   $('#fdetalle').innerHTML=`<button class="btn claro full volver" id="fvolver">Volver a los temas</button>
   <article class="card"><span class="cat">${t.cat}</span><h3 class="tt">${esc(t.titulo)}</h3>
     <div class="fila" style="margin-top:10px">${av(t.autor)}<div><div class="nombre">${esc(nc(t.autor))}</div><div class="meta">${PAISES[t.pais]} · ${t.tiempo}</div></div></div>
-    <p class="ttx">${esc(t.texto)}</p>${mediaHtml(t.media)}${window.KB&&window.KB.puedeBorrarTema&&window.KB.puedeBorrarTema(t)?`<div style="text-align:right;margin-top:12px"><button type="button" class="btn claro" id="fborrar" style="width:auto;min-height:38px;padding:0 14px;color:#9E1B1E">Eliminar tema</button></div>`:''}</article>
+    <p class="ttx">${ricoTxt(t.texto)}</p>${mediaHtml(t.media)}${window.KB&&window.KB.puedeBorrarTema&&window.KB.puedeBorrarTema(t)?`<div style="text-align:right;margin-top:12px"><button type="button" class="btn claro" id="fborrar" style="width:auto;min-height:38px;padding:0 14px;color:#9E1B1E">Eliminar tema</button></div>`:''}</article>
   <h4 class="ch">${t.coms.length} ${t.coms.length===1?'comentario':'comentarios'}</h4>
   <div id="fcoms">${t.coms.map(comHtml).join('')}</div>
   <div class="card nuevo"><textarea id="fctxt" placeholder="Escriba su comentario" aria-label="Escriba su comentario"></textarea><div class="acc"><span class="meta">Comente con respeto</span><button class="btn rojo" id="fcom">Comentar</button></div></div>`;
@@ -475,8 +515,8 @@ function pintaVisor(){
   const md=p.media||[],foco=document.activeElement&&document.activeElement.matches('[data-vp-d]');
   const sc=$('#mPostC .vp-tira')?$('#mPostC .vp-tira').scrollLeft:0;
   $('#mPostC').innerHTML=`<div class="vp-top"><span class="ring">${av(p.autor)}</span><div><b>${esc(nc(p.autor))}</b><div class="meta">${PAISES[p.pais]||''}${p.tiempo?' · '+p.tiempo:''}${p.editado?' · editado':''}</div></div><button type="button" class="ib gd vp-gd ${p.gd?'on':''}" data-vp-gd aria-pressed="${!!p.gd}" aria-label="${p.gd?'Quitar de Guardados':'Guardar'}">${IC.gd}</button>${mn}<button type="button" class="vp-x" data-vp-x aria-label="Cerrar">×</button></div>
-  <div class="vp-in">${md.length?`<div class="vp-media"><div class="vp-tira">${md.map(m=>m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img src="${m.u}" alt="">`).join('')}</div>${md.length>1?`<span class="vp-n">1/${md.length}</span>`:''}</div>`:`<div class="vp-txt">${esc(p.foto||p.texto||'')}</div>`}
-  <div class="vp-body">${ed||(md.length&&p.texto?`<p><b>${esc(nc(p.autor))}</b> ${esc(p.texto)}</p>`:'')}
+  <div class="vp-in">${md.length?`<div class="vp-media"><div class="vp-tira">${md.map(m=>m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img src="${m.u}" alt="">`).join('')}</div>${md.length>1?`<span class="vp-n">1/${md.length}</span>`:''}</div>`:`<div class="vp-txt">${p.foto?esc(p.foto):ricoTxt(p.texto||'')}</div>`}
+  <div class="vp-body">${ed||(md.length&&p.texto?`<p><b>${esc(nc(p.autor))}</b> ${ricoTxt(p.texto)}</p>`:'')}
     <div class="vp-reac">${REAC.map(r=>`<button type="button" class="vp-r ${p.mia===r.k?'on':''}" data-vp-r="${r.k}" aria-pressed="${p.mia===r.k}" title="${r.n}" style="--rc:${r.c}"><i>${r.kj}</i>${r.n}<span>${(p.r&&p.r[r.k])||0}</span></button>`).join('')}</div>
     <div class="vp-coms">${(p.c||[]).length?p.c.map(cLine).join(''):'<p class="meta">Aún no hay comentarios.</p>'}</div>
     <div class="cnew"><input data-vp-d value="${esc(p.draft||'')}" placeholder="Agrega un comentario…" aria-label="Agrega un comentario" maxlength="500" autocomplete="off"><button type="button" class="pbtn" data-vp-send>Publicar</button></div></div></div>`;
@@ -503,7 +543,7 @@ $('#mPost').addEventListener('input',e=>{if(e.target.matches('[data-vp-d]')){con
 $('#mPost').addEventListener('keydown',e=>{if(e.target.matches('[data-vp-et]')){if(e.key==='Escape'){e.stopPropagation();VPE=null;pintaVisor()}else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();guardaVisor()}return}
   if(e.key==='Enter'&&e.target.matches('[data-vp-d]')){e.preventDefault();const p=fid(VISOR);if(p){p.draft=e.target.value;window.enviaCom(VISOR)}}});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&VISOR!=null)cierraVisor()});
-const cLine=c=>`<p class="cl"><b>${esc(nc(c.autor))}</b> ${esc(c.texto)}</p>`;
+const cLine=c=>`<p class="cl"><b>${esc(nc(c.autor))}</b> ${ricoTxt(c.texto)}</p>`;
 function cmHtml(p){const c=p.c||[],ab=abC.has(p.id),n=c.length;
   const lnk=n?`<button type="button" class="vc" data-cm="${p.id}" aria-expanded="${ab}">${ab?'Ocultar comentarios':(n===1?'Ver el comentario':'Ver los '+n+' comentarios')}</button>`:'';
   return lnk+(ab?`<div class="cls">${c.map(cLine).join('')}</div>`:'')+`<div class="igtm">${p.tiempo}</div><div class="cnew"><input data-d="${p.id}" value="${esc(p.draft||'')}" placeholder="Agrega un comentario…" aria-label="Agrega un comentario…" maxlength="500" autocomplete="off"><button type="button" class="pbtn" data-send="${p.id}" ${(p.draft||'').trim()?'':'disabled'}>Publicar</button></div>`}
@@ -835,6 +875,11 @@ const TR=[
 ['Secciones','Sections','Seções','セクション','Sections'],
 ['Ajustes','Settings','Ajustes','設定','Réglages'],
 ['Idioma','Language','Idioma','言語','Langue'],
+['Apariencia','Appearance','Aparência','表示','Apparence'],
+['Claro','Light','Claro','ライト','Clair'],
+['Oscuro','Dark','Escuro','ダーク','Sombre'],
+['Automático','Automatic','Automático','自動','Automatique'],
+['Automático usa el modo claro u oscuro de tu teléfono o computadora.','Automatic follows the light or dark mode of your phone or computer.','Automático segue o modo claro ou escuro do seu celular ou computador.','自動はスマートフォンやパソコンのライト／ダーク設定に合わせます。','Automatique suit le mode clair ou sombre de votre téléphone ou ordinateur.'],
 ['Cerrar','Close','Fechar','閉じる','Fermer'],
 ['El contenido que publican los miembros no se traduce.','Content posted by members is not translated.','O conteúdo publicado pelos membros não é traduzido.','メンバーの投稿内容は翻訳されません。','Le contenu publié par les membres n’est pas traduit.'],
 ['Mercado','Market','Mercado','マーケット','Marché'],
@@ -1322,4 +1367,139 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
 document.addEventListener('click',e=>{const r=e.target.closest('#rail .rkd[data-kd]');if(r){e.stopPropagation();verPerfil(r.dataset.kd)}},true);
 pintaPerfil();
 if(/#perfil=/.test(location.hash)){const id=location.hash.split('=')[1];if(persona(id))setTimeout(()=>verPerfil(id),50)}
+})();
+
+/* ============================================================
+   MENCIONES Y HASHTAGS: enlaces, lista por hashtag y sugerencias al escribir
+   ============================================================ */
+(()=>{
+/* Tocar @Nombre abre su perfil; tocar #hashtag abre la lista */
+document.addEventListener('click',e=>{
+  const a=e.target.closest&&e.target.closest('a.mn[data-mn],a.ht[data-ht]');if(!a)return;
+  e.preventDefault();e.stopPropagation();
+  if(a.dataset.mn!==undefined){const j=mnGente().find(x=>String(x.id)===a.dataset.mn);if(!j)return;
+    if(VISOR!=null)cierraVisor();
+    window.verPerfil(j.id);return}
+  abreTag(a.dataset.ht);
+},true);
+
+/* Lista de publicaciones y temas con un hashtag */
+const mTag=document.createElement('div');mTag.className='modal';mTag.id='mTag';mTag.hidden=true;
+mTag.setAttribute('role','dialog');mTag.setAttribute('aria-modal','true');mTag.setAttribute('aria-label','Hashtag');
+mTag.innerHTML='<div class="hoja ht-hoja"><h3 id="tagTit"></h3><p class="meta" id="tagSub"></p><div class="ht-lista" id="tagLista"></div><div class="acc2"><button type="button" class="btn rojo" id="tagCerrar">Cerrar</button></div></div>';
+document.body.appendChild(mTag);
+let TAG=null;
+const cierraTag=()=>{mTag.hidden=true;TAG=null};
+$('#tagCerrar').onclick=cierraTag;
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!mTag.hidden)cierraTag()});
+const corto=(s,n)=>{s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1)+'…':s};
+function pintaTag(){
+  if(TAG==null)return;
+  const tiene=s=>hashtagsDe(s).includes(TAG);
+  const ps=POSTS.filter(p=>tiene(p.texto)||(p.c||[]).some(c=>tiene(c.texto)));
+  const ts=(typeof TEMAS!=='undefined'?TEMAS:[]).filter(t=>tiene(t.titulo)||tiene(t.texto)||(t.coms||[]).some(c=>tiene(c.texto)));
+  $('#tagTit').textContent='#'+TAG;
+  const n=ps.length+ts.length;
+  $('#tagSub').textContent=n?(ps.length?ps.length+(ps.length===1?' publicación':' publicaciones'):'')+(ps.length&&ts.length?' y ':'')+(ts.length?ts.length+(ts.length===1?' tema del foro':' temas del foro'):''):'';
+  const fila=(attr,autor,txt,img,extra)=>`<button type="button" class="ht-it" ${attr}>${av(autor)}<span class="ht-tx"><b>${esc(nc(autor))}</b>${extra?`<span class="meta">${extra}</span>`:''}<span class="ht-p">${ricoTxt(corto(txt,160))}</span></span>${img?`<img src="${img}" alt="" loading="lazy">`:''}</button>`;
+  $('#tagLista').innerHTML=n?
+    ps.map(p=>{const m=(p.media||[]).find(x=>x.t!=='video');const txt=tiene(p.texto)?p.texto:((p.c||[]).find(c=>tiene(c.texto))||{}).texto;
+      return fila(`data-tag-post="${esc(String(p.id))}"`,tiene(p.texto)?p.autor:((p.c||[]).find(c=>tiene(c.texto))||{}).autor||p.autor,txt||'',m&&m.u,tiene(p.texto)?(p.tiempo||''):'Comentario')}).join('')+
+    ts.map(t=>fila(`data-tag-tema="${esc(String(t.id))}"`,t.autor,t.titulo+(t.texto?' · '+t.texto:''),null,'Foro'+(t.tiempo?' · '+t.tiempo:''))).join('')
+    :`<p class="nf-vacio">Todavía nadie usó #${esc(TAG)}.<br>Escríbelo en una publicación o comentario y aparecerá aquí.</p>`;
+}
+function abreTag(t){TAG=sinTilde(String(t||'').replace(/^#/,''));if(!TAG)return;pintaTag();mTag.hidden=false;$('#tagLista').scrollTop=0}
+window.abreTag=abreTag;window.pintaTag=pintaTag;
+mTag.addEventListener('click',e=>{
+  if(e.target===mTag){cierraTag();return}
+  if(e.target.closest('a'))return;
+  const p=e.target.closest('[data-tag-post]');if(p){const id=p.dataset.tagPost;cierraTag();const x=fid(id);if(x)abreVisor(x.id);return}
+  const t=e.target.closest('[data-tag-tema]');if(t){const id=t.dataset.tagTema;cierraTag();if(VISOR!=null)cierraVisor();const x=TEMAS.find(y=>String(y.id)===id);if(x){ir(1);abrirTema(x.id)}}
+});
+if(/^#tag=/.test(location.hash))setTimeout(()=>abreTag(decodeURIComponent(location.hash.slice(5))),300);
+
+/* Sugerencias al escribir @ o # (publicar, comentar, editar, foro) */
+const CAMPOS='#txt,[data-d],[data-pet],[data-vp-et],[data-vp-d],#fctxt,#ntTexto,#ntTitulo,[data-rico]';
+const TAGS_BASE=['taikai','shinsa','keiko','jigeiko','kirikaeshi','kata','gasshuku','seminario','shiai','kihon','dojo','kendo'];
+const sug=document.createElement('div');sug.className='mn-sug';sug.setAttribute('role','listbox');sug.hidden=true;document.body.appendChild(sug);
+let S=null;   /* { campo, ini, fin, items, i } */
+function token(c){
+  const v=c.value,f=c.selectionStart;if(f==null||f!==c.selectionEnd)return null;
+  const antes=v.slice(Math.max(0,f-42),f);
+  let m=/(?:^|[\s(¡¿])@([^\s@#]{0,20}(?: [^\s@#]{0,20})?)$/u.exec(antes);
+  if(m)return {tipo:'@',q:m[1],ini:f-m[1].length-1,fin:f};
+  m=/(?:^|[\s(¡¿])#([\p{L}\p{N}_]{0,40})$/u.exec(antes);
+  if(m)return {tipo:'#',q:m[1],ini:f-m[1].length-1,fin:f};
+  return null;
+}
+function tagsUsados(){
+  const n=new Map(),suma=s=>hashtagsDe(s).forEach(t=>n.set(t,(n.get(t)||0)+1));
+  POSTS.forEach(p=>{suma(p.texto);(p.c||[]).forEach(c=>suma(c.texto))});
+  if(typeof TEMAS!=='undefined')TEMAS.forEach(t=>{suma(t.titulo);suma(t.texto)});
+  TAGS_BASE.forEach(t=>{if(!n.has(t))n.set(t,0)});
+  return [...n.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x);
+}
+function cierraSug(){sug.hidden=true;S=null}
+function abreSug(c){
+  const tk=token(c);if(!tk){cierraSug();return}
+  const q=sinTilde(tk.q).trim();let items;
+  if(tk.tipo==='@'){
+    const yoId=(typeof YO!=='undefined'&&YO)?YO.id:null;
+    items=mnGente().filter(j=>j.id!==yoId&&j.id!=='yo').map(j=>({j,n:sinTilde(j.nombre),c:sinTilde(nc(j.nombre))}))
+      .filter(x=>!q||x.n.split(' ').some(w=>w.startsWith(q))||x.n.startsWith(q)||x.c.startsWith(q))
+      .sort((a,b)=>(b.n.startsWith(q)-a.n.startsWith(q))||a.c.localeCompare(b.c)).slice(0,6)
+      .map(x=>({k:'@',v:nc(x.j.nombre),html:`${av(x.j.nombre)}<span><b>${esc(nc(x.j.nombre))}</b>${x.j.dojo||x.j.grado?`<span class="meta">${esc([x.j.grado,x.j.dojo].filter(Boolean).join(' · '))}</span>`:''}</span>`}));
+  }else{
+    items=tagsUsados().filter(([t])=>!q||t.startsWith(q)).slice(0,6)
+      .map(([t,n])=>({k:'#',v:t,html:`<span class="mn-h">#</span><span><b>${esc(t)}</b>${n?`<span class="meta">${n} ${n===1?'vez':'veces'}</span>`:''}</span>`}));
+  }
+  if(!items.length){cierraSug();return}
+  S={campo:c,ini:tk.ini,fin:tk.fin,items,i:0};
+  sug.innerHTML=items.map((x,i)=>`<button type="button" role="option" class="mn-op${i===0?' on':''}" data-i="${i}" aria-selected="${i===0}">${x.html}</button>`).join('');
+  sug.hidden=false;ponSug();
+}
+function ponSug(){
+  if(!S)return;const r=S.campo.getBoundingClientRect(),w=Math.min(340,innerWidth-16),hS=sug.offsetHeight||220;
+  const x=Math.max(8,Math.min(r.left,innerWidth-w-8));
+  /* debajo del campo; si no cabe (teclado del celular), encima */
+  const abajo=r.bottom+6+hS<=(window.visualViewport?visualViewport.height:innerHeight);
+  sug.style.width=w+'px';sug.style.left=x+'px';sug.style.top=(abajo?r.bottom+6:Math.max(8,r.top-6-hS))+'px';
+}
+function elige(i){
+  if(!S)return;const x=S.items[i],c=S.campo;if(!x)return;
+  const ins=x.k+x.v+' ';
+  c.value=c.value.slice(0,S.ini)+ins+c.value.slice(S.fin);
+  const pos=S.ini+ins.length;cierraSug();
+  c.focus();try{c.setSelectionRange(pos,pos)}catch(_){}
+  c.dispatchEvent(new Event('input',{bubbles:true}));
+}
+document.addEventListener('input',e=>{const c=e.target;if(c.matches&&c.matches(CAMPOS))abreSug(c);else if(S)cierraSug()});
+document.addEventListener('click',e=>{if(S&&!sug.contains(e.target)&&e.target!==S.campo)cierraSug()});
+document.addEventListener('focusout',e=>{if(S&&e.target===S.campo)setTimeout(()=>{if(S&&document.activeElement!==S.campo&&!sug.contains(document.activeElement))cierraSug()},150)});
+sug.addEventListener('pointerdown',e=>e.preventDefault());   /* que el campo no pierda el foco */
+sug.addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b)elige(+b.dataset.i)});
+document.addEventListener('keydown',e=>{
+  if(!S||sug.hidden)return;
+  if(!S.campo.isConnected){cierraSug();return}
+  const mueve=d=>{S.i=(S.i+d+S.items.length)%S.items.length;sug.querySelectorAll('.mn-op').forEach((b,i)=>{b.classList.toggle('on',i===S.i);b.setAttribute('aria-selected',i===S.i)})};
+  if(e.key==='ArrowDown'){e.preventDefault();e.stopPropagation();mueve(1)}
+  else if(e.key==='ArrowUp'){e.preventDefault();e.stopPropagation();mueve(-1)}
+  else if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();e.stopPropagation();elige(S.i)}
+  else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cierraSug()}
+},true);
+addEventListener('resize',()=>{if(S)ponSug()});
+if(window.visualViewport)visualViewport.addEventListener('resize',()=>{if(S)ponSug()});
+document.addEventListener('scroll',()=>{if(S){if(!S.campo.isConnected)cierraSug();else ponSug()}},true);
+})();
+
+/* ============================================================
+   MODO OSCURO: botones de Ajustes → Apariencia (el trabajo lo hace tema.js)
+   ============================================================ */
+(()=>{
+const MODOS=[['claro','Claro'],['oscuro','Oscuro'],['auto','Automático']];
+const caja=$('#temas-ui');if(!caja)return;
+const pinta=()=>{const m=window.suburiTema?suburiTema.modo():'claro';caja.innerHTML=MODOS.map(([k,n])=>`<button type="button" class="lang ${k===m?'on':''}" data-tema-ui="${k}" aria-pressed="${k===m}">${n}</button>`).join('')};
+caja.onclick=e=>{const b=e.target.closest('[data-tema-ui]');if(!b||!window.suburiTema)return;suburiTema.cambia(b.dataset.temaUi);pinta()};
+addEventListener('storage',e=>{if(e.key==='kd_tema')pinta()});
+pinta();
 })();
