@@ -69,7 +69,9 @@ const DB={
   async feed(){return POSTS},
   async publicar(texto,media){const p={id:Date.now(),autor:YO.nombre,pais:YO.pais,tiempo:'Ahora',texto,foto:null,media:media||[],c:[],r:{rei:0,ki:0,kokoro:0,on:0,homare:0},mia:null};POSTS=[p,...POSTS];return p},
   async jugadores(){return JUGADORES.filter(j=>!j.verif).sort((x,y)=>gv(y.grado)-gv(x.grado)||porTiempo(x,y)||y.edad-x.edad)},
-  async yo(){return YO}
+  async yo(){return YO},
+  async editarPost(id,texto){const p=fid(id);if(p){p.texto=texto;p.editado=true}},
+  async borrarPost(id){POSTS=POSTS.filter(p=>p.id!=id)}
 };
 
 /* ============================ UI ============================ */
@@ -121,19 +123,26 @@ const IC={
   sh:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>',
   gd:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>'};
 const TOTAL=p=>REAC.reduce((x,r)=>x+(p.r[r.k]||0),0);
+/* Editar y borrar publicaciones: menú «⋯» en las propias (los moderadores también pueden borrar) */
+const EDT=new Map();
+const postMio=p=>!!(window.KB&&window.KB.postMio&&window.KB.postMio(p));
+const postBorrable=p=>postMio(p)||!!(window.KB&&window.KB.puedeBorrarPost&&window.KB.puedeBorrarPost(p));
 async function pintaFeed(){if(typeof pnPinta==='function')try{pnPinta()}catch(e){}
   const ps=await DB.feed();
+  const ae=document.activeElement,eId=ae&&ae.dataset&&ae.dataset.pet,eSel=eId?ae.selectionStart:0;
   $('#feed').innerHTML=ps.map(p=>{
     const n=TOTAL(p),mi=REAC.find(r=>r.k===p.mia),md=p.media||[];
     const top=REAC.filter(r=>p.r[r.k]>0).sort((x,y)=>p.r[y.k]-p.r[x.k]).slice(0,3);
     let media;
     if(md.length)media=`<div class="igw" data-pm="${p.id}"><div class="igm">${md.map(m=>`<div class="igs">${m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img loading="lazy" decoding="async" src="${m.u}" alt="" draggable="false">`}</div>`).join('')}</div>${md.length>1?`<span class="cnt">1/${md.length}</span>`:''}<span class="stamp" aria-hidden="true">礼</span></div>`;
     else if(p.foto)media=`<div class="igw tile ph" data-pm="${p.id}"><span class="kz2" aria-hidden="true">道</span><span class="lab">${esc(p.foto)}</span><span class="stamp" aria-hidden="true">礼</span></div>`;
-    else media=`<div class="igw igtx${(p.texto||'').length<90?' corto':''}" data-pm="${p.id}"><p>${esc(p.texto)}</p><span class="stamp" aria-hidden="true">礼</span></div>`;
-    const cap=(md.length||p.foto)&&p.texto?`<p class="cap"><b>${esc(nc(p.autor))}</b> ${esc(p.texto)}</p>`:'';
+    const ed=EDT.has(p.id)?`<div class="pedit"><textarea data-pet="${p.id}" maxlength="2000" rows="3" aria-label="Editar publicación">${esc(EDT.get(p.id))}</textarea><div class="pedit-b"><button type="button" class="btn claro sm" data-pec="${p.id}">Cancelar</button><button type="button" class="btn rojo sm" data-pes="${p.id}">Guardar</button></div></div>`:'';
+    if(!md.length&&!p.foto)media=ed||`<div class="igw igtx${(p.texto||'').length<90?' corto':''}" data-pm="${p.id}"><p>${esc(p.texto)}</p><span class="stamp" aria-hidden="true">礼</span></div>`;
+    const cap=(md.length||p.foto)&&ed?ed:(md.length||p.foto)&&p.texto?`<p class="cap"><b>${esc(nc(p.autor))}</b> ${esc(p.texto)}</p>`:'';
+    const mn=postBorrable(p)?`<div class="pmw"><button type="button" class="ib pmb" data-pmenu="${p.id}" aria-haspopup="true" aria-label="Opciones de la publicación"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button><div class="pmenu" data-pmn="${p.id}" role="menu" hidden>${postMio(p)?`<button type="button" role="menuitem" data-pedit="${p.id}">Editar</button>`:''}<button type="button" role="menuitem" class="pm-del" data-pdel="${p.id}">Eliminar</button></div></div>`:'';
     const cnt=n?`<div class="igc"><span class="rs">${top.map(r=>`<i>${r.kj}</i>`).join('')}</span><b>${n} ${n===1?'reacción':'reacciones'}</b></div>`:`<div class="igc"><span class="meta">Sé el primero en reaccionar</span></div>`;
     return `<article class="ig">
-      <div class="igh"><span class="ring">${av(p.autor)}</span><div class="igi"><div class="nombre">${esc(nc(p.autor))}${(()=>{const j=JUGADORES.find(x=>x.nombre===p.autor),g=j&&j.grado;return g&&tipo(g)!=='sho'?`<span class="gr ${tipo(g)}">${esc(g)}</span>`:''})()}</div><div class="meta">${PAISES[p.pais]||''}</div></div></div>
+      <div class="igh"><span class="ring">${av(p.autor)}</span><div class="igi"><div class="nombre">${esc(nc(p.autor))}${(()=>{const j=JUGADORES.find(x=>x.nombre===p.autor),g=j&&j.grado;return g&&tipo(g)!=='sho'?`<span class="gr ${tipo(g)}">${esc(g)}</span>`:''})()}</div><div class="meta">${PAISES[p.pais]||''}${p.editado?' · editado':''}</div></div>${mn}</div>
       ${media}
       <div class="iga">
         <div class="rw"><button type="button" class="ib rb ${mi?'on':''}" data-rb="${p.id}" aria-haspopup="true" aria-pressed="${!!mi}" aria-label="${mi?mi.n:'Respeto'}">${mi?mi.kj:'礼'}</button>${mi?`<span class="rl">${mi.n}</span>`:''}
@@ -144,20 +153,26 @@ async function pintaFeed(){if(typeof pnPinta==='function')try{pnPinta()}catch(e)
       </div>
       ${cnt}${cap}${cmHtml(p)}
     </article>`}).join('');
+  if(eId){const t=document.querySelector('[data-pet="'+eId+'"]');if(t){t.focus({preventScroll:true});try{t.setSelectionRange(eSel,eSel)}catch(_){}}}
   if(typeof VISOR!=='undefined'&&VISOR!=null)pintaVisor();
 }
 /* Reacciones: toque = Respeto; mantener presionado = todas (como Facebook) */
 function reacciona(id,k){const p=fid(id);if(p.mia)p.r[p.mia]--;if(p.mia===k){p.mia=null}else{p.mia=k;p.r[k]=(p.r[k]||0)+1}
   pintaFeed();const b=document.querySelector('[data-rb="'+id+'"]');if(p.mia&&b)b.classList.add('pop')}
 const lp={t:0,id:null,held:false,long:false,open:false};
-const cierraPk=()=>{document.querySelectorAll('.picker:not([hidden])').forEach(x=>x.hidden=true);lp.open=false;document.querySelectorAll('.po.h').forEach(x=>x.classList.remove('h'))};
-function abrePk(id){cierraPk();const pk=document.querySelector('[data-pk="'+id+'"]');if(pk){pk.hidden=false;lp.open=true}}
+const cierraPk=()=>{document.querySelectorAll('.picker:not([hidden])').forEach(x=>{x.hidden=true;x.classList.remove('abajo');const a=x.closest('.ig');if(a)a.classList.remove('pk-on')});lp.open=false;document.querySelectorAll('.po.h').forEach(x=>x.classList.remove('h'))};
+function abrePk(id){cierraPk();const pk=document.querySelector('[data-pk="'+id+'"]');if(!pk)return;
+  const a=pk.closest('.ig');if(a)a.classList.add('pk-on');pk.hidden=false;lp.open=true;
+  /* si arriba no hay sitio (la publicación está pegada al borde de arriba), el menú se abre hacia abajo */
+  const r=pk.getBoundingClientRect(),cont=pk.closest('.pagina'),tope=Math.max(0,cont?cont.getBoundingClientRect().top:0);
+  if(r.top-34<tope)pk.classList.add('abajo')}
 const bajo=e=>{const el=document.elementFromPoint(e.clientX,e.clientY);return el&&el.closest?el.closest('[data-po]'):null};
 $('#feed').addEventListener('pointerdown',e=>{
   const rb=e.target.closest('[data-rb]');
   if(rb){if(e.button>0)return;lp.id=rb.dataset.rb;lp.held=true;lp.long=false;clearTimeout(lp.t);
     lp.t=setTimeout(()=>{lp.long=true;abrePk(lp.id);try{navigator.vibrate&&navigator.vibrate(15)}catch(_){}},420);return}
   if(!e.target.closest('.picker'))cierraPk();
+  if(!e.target.closest('.pmw'))cierraPm();
   const m=e.target.closest('[data-pm]');if(m){dt.x=e.clientX;dt.y=e.clientY}
 });
 addEventListener('pointermove',e=>{if(!lp.held||!lp.open)return;const po=bajo(e);
@@ -194,8 +209,29 @@ $('#feed').addEventListener('pointerup',e=>{
 $('#feed').addEventListener('scroll',e=>{const m=e.target;if(m.classList&&m.classList.contains('igm')){const c=m.parentNode.querySelector('.cnt');if(c)c.textContent=(Math.round(m.scrollLeft/m.clientWidth)+1)+'/'+m.children.length}},true);
 async function compartir(id){const p=fid(id),tx=p.autor+': '+(p.texto||'');
   try{if(navigator.share){await navigator.share({title:'Suburi',text:tx});return}await navigator.clipboard.writeText(tx);aviso('Texto copiado')}catch(e){}}
+const cierraPm=()=>document.querySelectorAll('.pmenu:not([hidden])').forEach(x=>{x.hidden=true;const a=x.closest('.ig');if(a)a.classList.remove('pm-on')});
+async function guardaEdicion(id){const p=fid(id);if(!p||!EDT.has(p.id))return;
+  const tx=(EDT.get(p.id)||'').trim();
+  if(!tx&&!(p.media||[]).length&&!p.foto){aviso('La publicación no puede quedar vacía');return}
+  if(tx===(p.texto||'').trim()){EDT.delete(p.id);pintaFeed();return}
+  const b=document.querySelector('[data-pes="'+id+'"]');if(b){b.disabled=true;b.textContent='Guardando…'}
+  try{await DB.editarPost(p.id,tx);p.texto=tx;p.editado=true;EDT.delete(p.id);pintaFeed();aviso('Publicación editada')}
+  catch(er){if(b){b.disabled=false;b.textContent='Guardar'}aviso('No se pudo editar: '+((er&&(er.code||er.message))||'error'))}}
+async function borraPost(id){const p=fid(id);if(!p)return;
+  if(!confirm(postMio(p)?'¿Eliminar esta publicación? No se puede deshacer.':'¿Eliminar la publicación de '+nc(p.autor)+'? No se puede deshacer.'))return;
+  try{await DB.borrarPost(p.id);POSTS.splice(0,POSTS.length,...POSTS.filter(x=>x.id!=p.id));EDT.delete(p.id);pintaFeed();aviso('Publicación eliminada')}
+  catch(er){aviso('No se pudo eliminar: '+((er&&(er.code||er.message))||'error'))}}
+$('#feed').addEventListener('input',e=>{const t=e.target.closest('[data-pet]');if(t){const p=fid(t.dataset.pet);if(p)EDT.set(p.id,t.value)}});
+$('#feed').addEventListener('keydown',e=>{const t=e.target.closest&&e.target.closest('[data-pet]');if(!t)return;
+  if(e.key==='Escape'){const p=fid(t.dataset.pet);if(p){EDT.delete(p.id);pintaFeed()}}
+  if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();guardaEdicion(t.dataset.pet)}});
 $('#feed').onclick=e=>{
   const t=e.target;
+  const pmb=t.closest('[data-pmenu]');if(pmb){const m=document.querySelector('[data-pmn="'+pmb.dataset.pmenu+'"]');const ab=m&&m.hidden;cierraPm();if(m&&ab){m.hidden=false;const g=m.closest('.ig');if(g)g.classList.add('pm-on')}return}
+  const pe=t.closest('[data-pedit]');if(pe){cierraPm();const p=fid(pe.dataset.pedit);if(!p)return;EDT.set(p.id,p.texto||'');pintaFeed().then(()=>{const x=document.querySelector('[data-pet="'+p.id+'"]');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}});return}
+  const pd=t.closest('[data-pdel]');if(pd){cierraPm();borraPost(pd.dataset.pdel);return}
+  const pc=t.closest('[data-pec]');if(pc){const p=fid(pc.dataset.pec);if(p)EDT.delete(p.id);pintaFeed();return}
+  const ps=t.closest('[data-pes]');if(ps){guardaEdicion(ps.dataset.pes);return}
   const cm=t.closest('[data-cm]');
   if(cm){const id=isNaN(cm.dataset.cm)?cm.dataset.cm:+cm.dataset.cm;if(abC.has(id)&&!cm.dataset.f)abC.delete(id);else abC.add(id);pintaFeed();
     if(cm.dataset.f){const i=document.querySelector('[data-d="'+id+'"]');if(i)i.focus()}return}
@@ -208,7 +244,11 @@ $('#feed').onclick=e=>{
 $('#publicar').onclick=async()=>{
   const t=$('#txt').value.trim();
   if(!t&&!adjP.length){aviso('Escriba algo antes de publicar');$('#txt').focus();return}
-  await DB.publicar(t,adjP.map(({t,u})=>({t,u})));adjP=[];pintaPrevP();$('#txt').value='';pintaFeed();aviso('Publicación realizada');pnCierra();
+  const b=$('#publicar');if(b.disabled)return;b.disabled=true;const bt=b.textContent;b.textContent='Publicando…';
+  try{await DB.publicar(t,adjP.map(({t,u,f})=>({t,u,f})),n=>{b.textContent=n})}
+  catch(er){b.disabled=false;b.textContent=bt;if(!er||!er.avisado)aviso('No se pudo publicar: '+((er&&(er.code||er.message))||'error'));return}
+  b.disabled=false;b.textContent=bt;
+  adjP.forEach(a=>URL.revokeObjectURL(a.u));adjP=[];pintaPrevP();$('#txt').value='';pintaFeed();aviso('Publicación realizada');pnCierra();
 };
 /* Cuadro de publicar compacto: se abre al tocarlo y se cierra al publicar o cancelar */
 function pnPinta(){const n=(typeof YO!=='undefined'&&YO.nombre)||'';$('#pnAv').innerHTML=n?av(n):'';$('#pnQuien b').textContent=nc(n);
@@ -445,7 +485,7 @@ function enviaCom(id){const p=fid(id),tx=(p.draft||'').trim();
 $('#feed').addEventListener('input',e=>{const d=e.target.closest('[data-d]');if(d){const p=fid(d.dataset.d);if(p)p.draft=d.value;const b=d.nextElementSibling;if(b)b.disabled=!d.value.trim()}});
 $('#feed').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-d]')){e.preventDefault();enviaCom(e.target.dataset.d)}});
 const pintaPrevP=()=>{$('#pPrev').innerHTML=adjP.map((a,i)=>`<div class="pv">${a.t==='video'?`<video src="${a.u}" muted playsinline></video>`:`<img src="${a.u}" alt="">`}<button type="button" data-q="${i}" aria-label="Quitar archivo">×</button></div>`).join('')};
-$('#pArch').onchange=e=>{if(e.target.files.length)pnAbre(false);for(const f of e.target.files){if(adjP.length>=4){aviso('Máximo 4 archivos');break}adjP.push({t:f.type.startsWith('video')?'video':'foto',u:URL.createObjectURL(f)})}e.target.value='';pintaPrevP()};
+$('#pArch').onchange=e=>{if(e.target.files.length)pnAbre(false);for(const f of e.target.files){if(adjP.length>=4){aviso('Máximo 4 archivos');break}const vid=f.type.startsWith('video')||/\.(mp4|mov|m4v|webm|3gp)$/i.test(f.name);adjP.push({t:vid?'video':'foto',u:URL.createObjectURL(f),f})}e.target.value='';pintaPrevP()};
 $('#pPrev').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;const [a]=adjP.splice(+b.dataset.q,1);URL.revokeObjectURL(a.u);pintaPrevP()};
 
 pintaFeed();pintaRank();pintaPerfil();pintaTemas();
