@@ -48,7 +48,7 @@ function ponCss() {
   if ($q('#dpCss')) return;
   const st = document.createElement('style'); st.id = 'dpCss';
   st.textContent = `
-#dpPag{position:absolute;inset:0;z-index:40;background:var(--papel,#F6F5F2);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;animation:dpIn .22s ease-out}
+#dpPag{position:absolute;inset:0;z-index:15;background:var(--papel,#F6F5F2);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;animation:dpIn .22s ease-out}
 @keyframes dpIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 @media(min-width:1024px){#dpPag{left:288px}}
 .dp-in{max-width:940px;margin:0 auto;padding:0 0 90px}
@@ -149,7 +149,10 @@ button.dp-logo{padding:0;cursor:default}
 
 /* ---------- utilidades ---------- */
 const esSensei = d => !!(yo() && d && (d.admins || []).includes(yo()));
-const puedePublicar = d => esSensei(d) || ES_MOD === true;
+/* publican, suben historias, portada y encuestas SOLO los senseis del dojo;
+   los moderadores únicamente pueden eliminar publicaciones (moderación) */
+const puedePublicar = d => esSensei(d);
+const puedeBorrar = d => esSensei(d) || ES_MOD === true;
 async function compruebaMod() {
   if (ES_MOD !== null || !yo()) return;
   ES_MOD = false;
@@ -327,7 +330,7 @@ function htmlPost(p) {
       <p class="dp-encp">${es.tx ? `<span class="dp-est ${es.e}">${h(es.tx)}</span> ` : ''}${tot} ${tot === 1 ? 'voto' : 'votos'}${!abierta ? '' : mio !== undefined ? ' · Toca otra opción para cambiar tu voto' : yo() ? ' · Solo votan los miembros del dojo' : ''}</p></div>`;
   }
   return `<article class="dp-card dp-post"><div class="dp-pcab">${avatar(nom)}<div><b>${h(NC(nom))}</b><small>${p.tipo === 'encuesta' ? (estadoEnc(p).e === 'cerrada' ? 'Encuesta finalizada · ' : 'Encuesta · ') : ''}${h(C.hace(p.t))}</small></div>
-    ${puedePublicar(D) ? `<button type="button" class="dp-x" data-dp-borrar="${h(p.id)}">Eliminar</button>` : ''}</div>
+    ${puedeBorrar(D) ? `<button type="button" class="dp-x" data-dp-borrar="${h(p.id)}">Eliminar</button>` : ''}</div>
     ${p.texto ? `<p class="dp-tx">${h(p.texto)}</p>` : ''}${mh}${enc}</article>`;
 }
 
