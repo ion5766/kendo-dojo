@@ -9,7 +9,8 @@
   if (!/^https?:$/.test(location.protocol)) return;
 
   var ARCHIVOS = [location.pathname || '/', 'firebase-app.js', 'firebase-config.js', 'datos-kendo.js', 'tiendas.js',
-    'competiciones.js', 'historias.js', 'social.js', 'mapa-paises.js', 'actualiza.js'];
+    'competiciones.js', 'historias.js', 'social.js', 'mapa-paises.js', 'dojo-perfil.js', 'actualiza.js',
+    'app.js', 'estilos.css', 'globo.js', 'notificaciones.js'];
   var CADA = 3 * 60 * 1000;          // revisar cada 3 minutos (y al volver a la pestaña)
   var base = null, nueva = null, revisando = false, ultima = 0, aviso = null, esperando = null;
 
