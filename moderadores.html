@@ -104,6 +104,29 @@ header a:hover,header button:hover{background:var(--hover)}
 .aviso{background:var(--sumi);border-left:0}
 .sedes-mod .dj-sede{border-top-color:var(--linea)}.sedes-mod a{color:var(--sumi)}
 .dup{color:var(--rojo)}
+.est{max-width:none;margin:0 0 18px}
+.est h2{margin-bottom:10px}
+.est-cab{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.datos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:6px 0 10px}
+.dato{border:1px solid var(--linea);border-radius:8px;padding:12px;background:#fff}
+.dato b{display:block;font-size:1.6rem;line-height:1.1}
+.dato span{display:block;font-size:.85rem;margin-top:2px}
+.dato small{display:block;color:var(--suave);font-size:.75rem;margin-top:2px}
+.med{margin:12px 0}
+.med-t{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:.9rem;margin-bottom:5px}
+.med-b{height:12px;border-radius:6px;background:#E8E6E0;overflow:hidden}
+.med-b i{display:block;height:100%;border-radius:6px;background:#2E7D4F}
+.med.ojo .med-b i{background:#C98A12}.med.mal .med-b i{background:var(--rojo)}
+.med .nota{margin-top:4px}
+.barras{display:flex;align-items:flex-end;gap:2px;height:70px;margin-top:6px;border-bottom:1px solid var(--linea)}
+.barras i{flex:1;background:var(--ai);border-radius:2px 2px 0 0;min-width:3px}
+.tabla{width:100%;border-collapse:collapse;font-size:.88rem;margin-top:6px}
+.tabla th,.tabla td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--linea)}
+.tabla small{color:var(--suave)}
+.tabla td.ojo{color:#9A6400;font-weight:700}.tabla td.mal{color:var(--rojo);font-weight:700}
+.pasos{margin:8px 0 8px 20px;font-size:.9rem;line-height:1.5}
+.pasos a{color:var(--rojo)}
+.est code{background:#eee;padding:1px 5px;border-radius:4px;word-break:break-all;font-size:.82rem}
 </style>
 </head>
 <body>
@@ -410,9 +433,100 @@ if (window.KENDO_VIEJO) {
       </div></article>`; }).join('') : `<p class="vacio">${q.length >= 2 ? 'No hay cuentas con ese nombre.' : 'Nadie tiene roles ni grados por validar. Busca una cuenta por su nombre.'}</p>`;
   }
 
+  /* ---------- Estadísticas: usuarios, actividad y uso del plan gratis de Firebase ----------
+     Los datos los calcula /api/estadisticas (se guardan 10 minutos en el servidor). Abrir esta
+     pestaña no lee nada más de Firestore desde el navegador. */
+  let EST = null, EST_CARGANDO = false, EST_ERR = '';
+  const num = n => Number(n || 0).toLocaleString('es-PE');
+  const pct = (v, l) => l ? Math.round(v / l * 1000) / 10 : 0;
+  const gb = b => (Number(b || 0) / 1073741824);
+  const gbTxt = b => { const g = gb(b); return g >= 1 ? g.toFixed(2) + ' GB' : (Number(b || 0) / 1048576).toFixed(1) + ' MB'; };
+  function medidor(titulo, v, lim, txtV, txtL, extra = '') {
+    const p = pct(v, lim), cls = p >= 90 ? 'mal' : p >= 70 ? 'ojo' : 'bien';
+    return `<div class="med ${cls}"><div class="med-t"><b>${h(titulo)}</b><span>${h(txtV)} de ${h(txtL)} · <b>${p}%</b></span></div>
+      <div class="med-b" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, p)}" aria-label="${h(titulo)}"><i style="width:${Math.min(100, p)}%"></i></div>${extra ? `<p class="nota">${extra}</p>` : ''}</div>`;
+  }
+  const dato = (n, t, sub = '') => `<div class="dato"><b>${n}</b><span>${h(t)}</span>${sub ? `<small>${h(sub)}</small>` : ''}</div>`;
+  async function cargaEstadisticas(fresco) {
+    if (EST_CARGANDO) return; EST_CARGANDO = true; EST_ERR = '';
+    if (TAB === 'estadisticas') pinta();
+    try {
+      const tok = await auth.currentUser.getIdToken();
+      const r = await fetch('/api/estadisticas' + (fresco ? '?fresco=1' : ''), { headers: { Authorization: 'Bearer ' + tok } });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || ('Error ' + r.status));
+      EST = j;
+    } catch (e) { EST_ERR = e.message || String(e); }
+    EST_CARGANDO = false;
+    if (TAB === 'estadisticas') pinta();
+  }
+  function vistaEstadisticas() {
+    if (!EST) return `<div class="caja est">${EST_ERR ? `<h2>No se pudieron cargar</h2><p class="err">${h(EST_ERR)}</p>
+      <p class="nota">Si dice que falta FIREBASE_SERVICE_ACCOUNT o es un error 404, revisa en GUIA.md la parte «Estadísticas».</p><div class="acc"><button type="button" class="btn rojo" data-estrecarga>Reintentar</button></div>`
+      : '<p class="nota">Calculando estadísticas…</p>'}</div>`;
+    const { usuarios: u, contenido: c, uso: f, limites: L } = EST;
+    const cuando = new Date(EST.t).toLocaleString('es-PE', { dateStyle: 'medium', timeStyle: 'short' });
+    /* registro sin terminar: cuentas de Authentication que no tienen perfil */
+    const sinPerfil = c && !c.error ? Math.max(0, u.total - c.perfilesCuentas) : null;
+    let h1 = `<div class="caja est"><div class="est-cab"><h2>Usuarios</h2><span class="nota">Actualizado: ${h(cuando)}${EST.cache ? ' (guardado)' : ''}</span></div>
+      <div class="datos">${dato(num(u.total), 'cuentas creadas', u.nuevos7 ? '+' + num(u.nuevos7) + ' esta semana' : '')}
+        ${dato(num(u.activosHoy), 'activos hoy', 'últimas 24 horas')}${dato(num(u.activos7), 'activos en 7 días')}${dato(num(u.activos30), 'activos en 30 días')}</div>
+      <p class="nota">Activo = abrió la web o la app. Se cuenta con las sesiones de Firebase, sin gastar lecturas.</p>
+      ${grafico(u.porDia)}</div>`;
+    h1 += `<div class="caja est"><h2>Contenido</h2>${c && !c.error ? `<div class="datos">${dato(num(c.perfilesCuentas), 'perfiles de kendokas')}${dato(num(c.sinReclamar), 'perfiles sin reclamar', 'creados por moderadores')}
+        ${dato(num(c.porValidar), 'grados por validar')}${dato(num(c.posts), 'publicaciones')}${dato(num(c.dojos), 'dojos en el mapa', c.dojosPend ? num(c.dojosPend) + ' por aprobar' : '')}${sinPerfil ? dato(num(sinPerfil), 'no terminaron el registro', 'cuenta sin perfil') : ''}</div>`
+      : `<p class="err">${h((c && c.error) || 'Sin datos')}</p>`}</div>`;
+    h1 += `<div class="caja est"><h2>Límite gratis de Firebase</h2>${vistaUso(f, L, u)}</div>`;
+    return `<div class="acc" style="margin:0 0 14px"><button type="button" class="btn claro" data-estrecarga${EST_CARGANDO ? ' disabled' : ''}>${EST_CARGANDO ? 'Actualizando…' : 'Actualizar ahora'}</button></div>` + h1;
+  }
+  function grafico(porDia) {
+    const hoy = new Date(), dias = [];
+    for (let i = 29; i >= 0; i--) { const d = new Date(hoy - i * 864e5).toISOString().slice(0, 10); dias.push([d, (porDia || {})[d] || 0]); }
+    const max = Math.max(1, ...dias.map(x => x[1]));
+    if (!dias.some(x => x[1])) return '';
+    return `<p class="nota" style="margin-top:14px"><b>Cuentas nuevas por día (últimos 30 días)</b></p>
+      <div class="barras">${dias.map(([d, n]) => `<i style="height:${Math.max(2, n / max * 100)}%" title="${h(d)}: ${n}"></i>`).join('')}</div>`;
+  }
+  function vistaUso(f, L, u) {
+    if (!f || f.error === 'permiso' || f.error === 'api') {
+      const cuenta = f && f.cuenta ? `<code>${h(f.cuenta)}</code>` : 'la cuenta de servicio de Firebase';
+      return `<p class="nota">Para ver cuánto falta para el límite gratis, Google tiene que dejar que el servidor lea el uso del proyecto. Se hace una sola vez:</p>
+        <ol class="pasos">${f && f.error === 'api' ? `<li>Activa la API: <a href="https://console.cloud.google.com/apis/library/monitoring.googleapis.com?project=${h(f.proyecto || '')}" target="_blank" rel="noopener">Cloud Monitoring API</a> y pulsa <b>Habilitar</b>.</li>` : ''}
+          <li>Abre <a href="https://console.cloud.google.com/iam-admin/iam?project=${h((f && f.proyecto) || '')}" target="_blank" rel="noopener">IAM en Google Cloud</a> (con la misma cuenta de Google de Firebase).</li>
+          <li>Busca ${cuenta}, pulsa el lápiz, <b>Agregar otro rol</b>, elige <b>Visor de Monitoring</b> (Monitoring Viewer) y <b>Guardar</b>.</li>
+          <li>Espera 1 o 2 minutos y pulsa «Actualizar ahora».</li></ol>
+        ${f && f.detalle ? `<p class="nota">Detalle: ${h(f.detalle)}</p>` : ''}`;
+    }
+    if (f.error) return `<p class="err">${h(f.error)}</p>`;
+    const fs = f.firestore || {};
+    /* a este ritmo, ¿cuánto se gastaría hoy? */
+    const transcurrido = Math.max(1 / 24, (f.ahora - f.inicioDia) / 864e5);
+    const ritmo = k => Math.round((fs[k] || 0) / transcurrido);
+    const ritmoTxt = (k, lim) => transcurrido < 0.12 ? '' : pct(ritmo(k), lim) >= 100 ? `<b style="color:var(--rojo)">A este ritmo, hoy cerraría en unas ${num(ritmo(k))} (${pct(ritmo(k), lim)}%): pasaría el límite gratis.</b>` : `A este ritmo, hoy cerraría en unas ${num(ritmo(k))} (${pct(ritmo(k), lim)}%).`;
+    const reinicio = new Date(f.inicioDia + 864e5).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+    let s = `<p class="nota" style="margin-bottom:10px">Firestore reinicia el contador gratis cada día a las ${h(reinicio)} (hora de aquí). Verde: tranquilo. Amarillo: más del 70%. Rojo: más del 90%.</p>
+      ${medidor('Lecturas de hoy', fs.lecturas, L.lecturas, num(fs.lecturas), num(L.lecturas), ritmoTxt('lecturas', L.lecturas))}
+      ${medidor('Escrituras de hoy', fs.escrituras, L.escrituras, num(fs.escrituras), num(L.escrituras), ritmoTxt('escrituras', L.escrituras))}
+      ${medidor('Borrados de hoy', fs.borrados, L.borrados, num(fs.borrados), num(L.borrados))}
+      ${medidor('Usuarios activos del mes (Authentication)', u.activos30, L.mau, num(u.activos30), num(L.mau))}`;
+    if (f.storageBytes != null) s += medidor('Storage: espacio usado (videos e historias)', f.storageBytes, L.storageGB * 1073741824, gbTxt(f.storageBytes), L.storageGB + ' GB');
+    if (f.storageBajadaMes != null) s += medidor('Storage: descargas de este mes', f.storageBajadaMes, L.storageBajadaGB * 1073741824, gbTxt(f.storageBajadaMes), L.storageBajadaGB + ' GB');
+    if (f.storageRegion && !f.storageRegionGratis) s += `<p class="dup" style="margin:10px 0">Ojo: el bucket de Storage está en <b>${h(f.storageRegion)}</b>. La parte gratis de Storage (5 GB y 100 GB de descargas al mes) solo vale para buckets en us-central1, us-west1 o us-east1. En otra región, Google cobra desde el primer GB, aunque sean centavos. Firestore no cambia: sigue con su límite gratis.</p>`;
+    if (f.storageError && f.storageBytes == null) s += `<p class="nota">Storage: no se pudo leer el uso (${h(f.storageError)}).</p>`;
+    if ((f.dias || []).length) {
+      const fila = d => `<tr><td>${h(new Date(d.dia + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'short', day: 'numeric', month: 'short' }))}</td>
+        <td class="${pct(d.lecturas, L.lecturas) >= 90 ? 'mal' : pct(d.lecturas, L.lecturas) >= 70 ? 'ojo' : ''}">${num(d.lecturas)} <small>(${pct(d.lecturas, L.lecturas)}%)</small></td>
+        <td class="${pct(d.escrituras, L.escrituras) >= 90 ? 'mal' : pct(d.escrituras, L.escrituras) >= 70 ? 'ojo' : ''}">${num(d.escrituras)} <small>(${pct(d.escrituras, L.escrituras)}%)</small></td><td>${num(d.borrados)}</td></tr>`;
+      s += `<p class="nota" style="margin-top:16px"><b>Últimos 7 días</b></p><div style="overflow-x:auto"><table class="tabla"><thead><tr><th>Día</th><th>Lecturas</th><th>Escrituras</th><th>Borrados</th></tr></thead>
+        <tbody>${f.dias.slice().reverse().map(fila).join('')}</tbody></table></div>`;
+    }
+    s += `<p class="nota" style="margin-top:12px">Lo que ocupan los datos de Firestore (límite gratis: 1 GB) no se puede leer desde aquí: míralo en la consola de Firebase, en Firestore, pestaña Uso. Los avisos push (Cloud Messaging) son gratis sin límite.</p>`;
+    return s;
+  }
+
   function pinta() {
     const tabs = [['pendiente', 'Dojos por aprobar', DATOS.pendiente.length], ['aprobado', 'Dojos aprobados', DATOS.aprobado.length],
-      ['solicitudes', 'Solicitudes', DATOS.solicitudes.length], ['crear', 'Crear dojo', null], ['perfiles', 'Perfiles', DATOS.perfiles.length], ['roles', 'Roles y grados', null], ['reportes', 'Reportes', gruposReportes().length]];
+      ['solicitudes', 'Solicitudes', DATOS.solicitudes.length], ['crear', 'Crear dojo', null], ['perfiles', 'Perfiles', DATOS.perfiles.length], ['roles', 'Roles y grados', null], ['reportes', 'Reportes', gruposReportes().length], ['estadisticas', 'Estadísticas', null]];
     let cuerpo;
     if (TAB === 'pendiente' || TAB === 'aprobado') cuerpo = DATOS[TAB].length ? DATOS[TAB].map(tarjetaDojo).join('') : `<p class="vacio">${TAB === 'pendiente' ? 'No hay dojos esperando aprobación.' : 'Aún no hay dojos aprobados.'}</p>`;
     else if (TAB === 'solicitudes') cuerpo = DATOS.solicitudes.length ? DATOS.solicitudes.map(tarjetaSol).join('') : '<p class="vacio">No hay solicitudes pendientes.</p>';
@@ -420,6 +534,7 @@ if (window.KENDO_VIEJO) {
     else if (TAB === 'editar') cuerpo = vistaCrearDojo(EDIT);
     else if (TAB === 'roles') cuerpo = vistaRoles();
     else if (TAB === 'reportes') cuerpo = vistaReportes();
+    else if (TAB === 'estadisticas') cuerpo = vistaEstadisticas();
     else cuerpo = vistaPerfiles();
     main.innerHTML = `<div class="tabs" role="tablist">${tabs.map(([k, n, c]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${TAB === k}">${n}${c != null ? `<b>${c}</b>` : ''}</button>`).join('')}</div><div class="lista">${cuerpo}</div>`;
     if (TAB === 'crear') { edLogo = crearEditorLogo($('#cLogo'), ''); $('#cSedes').innerHTML = ''; edCrear = crearEditorSedes($('#cSedes'), null); $('#cOk').onclick = crearDojo; }
@@ -457,7 +572,7 @@ if (window.KENDO_VIEJO) {
     }
   }
   /* No repintar formularios mientras se escribe */
-  const refresca = () => { if (TAB === 'roles' && $('#rLista')) { pintaRoles(); return; } if (TAB !== 'crear' && TAB !== 'editar' && !(TAB === 'perfiles' && PEDIT) && !(TAB === 'perfiles' && document.activeElement && document.activeElement.closest('.caja'))) pinta(); else { const b = document.querySelector('[data-tab="perfiles"] b'); if (b) b.textContent = DATOS.perfiles.length; } };
+  const refresca = () => { if (TAB === 'estadisticas') { const b = document.querySelector('[data-tab="perfiles"] b'); if (b) b.textContent = DATOS.perfiles.length; return; } if (TAB === 'roles' && $('#rLista')) { pintaRoles(); return; } if (TAB !== 'crear' && TAB !== 'editar' && !(TAB === 'perfiles' && PEDIT) && !(TAB === 'perfiles' && document.activeElement && document.activeElement.closest('.caja'))) pinta(); else { const b = document.querySelector('[data-tab="perfiles"] b'); if (b) b.textContent = DATOS.perfiles.length; } };
 
   async function crearDojo() {
     const err = t => { $('#cErr').textContent = t; };
@@ -600,7 +715,8 @@ if (window.KENDO_VIEJO) {
     catch (err) { aviso('No se pudo: ' + (err.code || err.message)); }
   });
   main.addEventListener('click', async e => {
-    const t = e.target.closest('[data-tab]'); if (t) { TAB = t.dataset.tab; if (TAB === 'perfiles' || TAB === 'roles') CUENTAS = null; pinta(); return; }
+    const t = e.target.closest('[data-tab]'); if (t) { TAB = t.dataset.tab; if (TAB === 'perfiles' || TAB === 'roles') CUENTAS = null; pinta(); if (TAB === 'estadisticas' && !EST && !EST_CARGANDO) cargaEstadisticas(false); return; }
+    if (e.target.closest('[data-estrecarga]')) { cargaEstadisticas(true); return; }
     const v = e.target.closest('[data-verdoc]');
     if (v) { e.preventDefault(); const s = DATOS.solicitudes.find(x => x.id === v.dataset.verdoc);
       const w = window.open('', '_blank'); if (w && s) w.document.write(`<title>Documento</title><body style="margin:0;background:#111"><img src="${s.d.docFoto}" style="max-width:100%;display:block;margin:auto">`); return; }

@@ -282,15 +282,21 @@ async function iniciar() {
     const [dsA, dsM] = String(d.desde || '').split('-');
     const op = (lista, sel) => lista.map(([v, t]) => `<option value="${h(v)}" ${v === sel ? 'selected' : ''}>${h(t)}</option>`).join('');
     capaAbre(`
-      <p><b>${editar ? 'Editar mi perfil' : 'Completa tu perfil de kendoka'}</b></p>
-      <label>Foto de perfil</label><div id="pfFoto"></div>
+      ${editar ? '<p><b>Editar mi perfil</b></p>' : `<p class="bv-hola"><b>Bienvenido a Suburi</b><br><span class="fb-nota">En 4 pasos cortos armamos tu perfil y tu inicio.</span></p>
+      <div class="bv-pasos" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></div><p class="bv-tit" id="pfPasoT"></p>`}
+      <div data-paso="1">
+      <label>Foto de perfil${editar ? '' : ' (opcional)'}</label><div id="pfFoto"></div>
       <label for="pfNom">Nombre completo (nombres y apellidos)</label><input id="pfNom" maxlength="60" autocomplete="name" placeholder="Ej.: Nayeli López Quispe" value="${h(d.nombre || (user && user.displayName) || '')}">
       <div class="fb-dos">
         <div><label for="pfPais">País</label><select id="pfPais">${op(paisesOrden(), d.pais || 'PE')}</select></div>
-        <div><label for="pfGrado">Grado</label><select id="pfGrado"${editar ? ' disabled' : ''}>${op(GRADOS.map(g => [g, g === SHO ? 'Shoshinsha (no tengo grado)' : g]), d.grado || '6º kyu')}</select></div>
-      </div>
+        <div><label for="pfEdad">Edad</label><input id="pfEdad" type="number" inputmode="numeric" min="5" max="110" required value="${h(d.edad || '')}"></div>
+      </div></div>
+      <div data-paso="2">
+      ${editar ? '' : '<p class="fb-nota">Elige el dojo donde entrenas. Así te encuentran tus compañeros y verás primero a la gente de tu dojo. Si no está en la lista, elige «Mi dojo no está en la lista» y escribe su nombre.</p>'}
+      <label>Dojo</label><div id="pfDojoW"></div></div>
+      <div data-paso="3">
+      <label for="pfGrado">Grado</label><select id="pfGrado"${editar ? ' disabled' : ''}>${op(GRADOS.map(g => [g, g === SHO ? 'Shoshinsha (no tengo grado)' : g]), d.grado || '6º kyu')}</select>
       ${editar ? '<p class="fb-nota">🔒 Tu grado ya no se cambia aquí. Sube de grado con «Voy a dar examen» en tu perfil: cuando apruebes (o si ya aprobaste antes), envías la foto del certificado y un moderador lo valida.</p>' : ''}
-      <label>Dojo</label><div id="pfDojoW"></div>
       <p class="fb-nota" id="pfShoN">Shoshinsha es para quienes aún no tienen grado. En Kendokas se ordenan por quién empezó kendo hace más tiempo.</p>
       <div id="pfGradoW"><label for="pfPor">¿Quién te otorgó el grado?</label><select id="pfPor">${op([['dojo', 'Mi dojo (examen interno)'], ['federacion', 'La federación']], d.gradoPorTipo || porDefecto(d.grado || '6º kyu'))}</select>
       <div id="pfFedW"><label for="pfFedSel">Federación</label><select id="pfFedSel">${fedOpciones}</select>
@@ -310,8 +316,9 @@ async function iniciar() {
       </div>
       <p class="fb-nota" id="pfDesdeN">Si no te acuerdas, elige una fecha aproximada.</p>
       <label for="pfKamae">Kamae o estilo (opcional)</label><select id="pfKamae">${op([['', 'Prefiero no decirlo'], ...KAMAES.map(k => [k, k])], d.kamae || '')}</select>
-      <label for="pfEdad">Edad</label><input id="pfEdad" type="number" inputmode="numeric" min="5" max="110" required value="${h(d.edad || '')}">
-      <button type="button" class="btn rojo" id="pfOk">${editar ? 'Guardar cambios' : 'Entrar a la comunidad'}</button>
+      </div>
+      ${editar ? '' : '<div class="fb-dos bv-nav"><button type="button" class="btn claro" id="pfAtras">Atrás</button><button type="button" class="btn rojo" id="pfSig">Siguiente</button></div>'}
+      <button type="button" class="btn rojo" id="pfOk">${editar ? 'Guardar cambios' : 'Guardar y seguir'}</button>
       ${editar ? '<button type="button" class="btn claro" id="pfNo">Cancelar</button>' : '<button type="button" class="fb-lnk" id="pfSalir">Usar otra cuenta</button>'}
       <div id="pfSimil"></div>
       <p class="fb-err" id="pfErr" role="alert"></p>`);
@@ -338,6 +345,37 @@ async function iniciar() {
     e$('#pfPor').onchange = () => { porTocado = true; verFed(); };
     e$('#pfGrado').onchange = () => { verSho(); if (!porTocado) { e$('#pfPor').value = porDefecto(e$('#pfGrado').value); verFed(); } };
     verFed(); verSho();
+    /* Cuenta nueva: el formulario va por pasos (1 quién eres, 2 dojo, 3 grado; el 4, a quién seguir, sale al guardar) */
+    if (!editar) {
+      const TIT = ['', 'Paso 1 de 4 · Quién eres', 'Paso 2 de 4 · Tu dojo', 'Paso 3 de 4 · Tu grado'];
+      let paso = 1;
+      const ir = n => {
+        paso = n; e$('#pfErr').textContent = '';
+        document.querySelectorAll('.fb-caja [data-paso]').forEach(x => { x.hidden = Number(x.dataset.paso) !== n; });
+        document.querySelectorAll('.bv-pasos i').forEach((x, i) => x.classList.toggle('on', i < n));
+        e$('#pfPasoT').textContent = TIT[n];
+        e$('#pfAtras').hidden = n === 1; e$('#pfSig').hidden = n === 3; e$('#pfOk').hidden = n !== 3;
+        e$('#pfAtras').parentNode.classList.toggle('uno', n === 1 || n === 3);
+        const caja = document.querySelector('.fb-cap'); if (caja) caja.scrollTop = 0;
+      };
+      const pasoOk = () => {
+        const err = t => { e$('#pfErr').textContent = t; return false; };
+        if (paso === 1) {
+          if (!nombreCompletoOk(nombreBonito(e$('#pfNom').value))) { e$('#pfNom').focus(); return err('Escribe tu nombre completo: al menos un nombre y un apellido (por ejemplo, Nayeli López).'); }
+          const edad = parseInt(e$('#pfEdad').value, 10);
+          if (!(edad >= 5 && edad <= 110)) { e$('#pfEdad').focus(); return err('Escribe tu edad (entre 5 y 110 años).'); }
+        }
+        if (paso === 2) {
+          const v = e$('#pfDojoW [data-dsel]').value, l = selDojo.leer();
+          if (!v) return err('Elige tu dojo. Si no está en la lista, elige «Mi dojo no está en la lista»; si entrenas por tu cuenta, «Sin dojo».');
+          if (v === '__otro' && !l.dojo) return err('Escribe el nombre de tu dojo.');
+        }
+        return true;
+      };
+      e$('#pfSig').onclick = () => { if (pasoOk()) ir(paso + 1); };
+      e$('#pfAtras').onclick = () => ir(Math.max(1, paso - 1));
+      ir(1);
+    }
     if (e$('#pfNo')) e$('#pfNo').onclick = capaCierra;
     if (e$('#pfSalir')) e$('#pfSalir').onclick = () => salirAvisos().finally(() => { marcaBorrarCache(); return A.signOut(auth); });
     e$('#pfOk').onclick = async () => {
@@ -398,10 +436,127 @@ async function iniciar() {
         if (foto !== undefined) guardaFotoGrande(foto);
         aplicaYo(local);
         if (!editar && cert) { try { await enviaCertAlta(campos.grado, campos.gradoDesde, cert, ''); } catch (x) { console.warn('certificado', x); } }
-        if (editar) { capaCierra(); aviso('Perfil actualizado'); } else { entrar(); if (reclamar) formSolicitud('perfil', reclamar.id, reclamar.nombre); else if (cert) aviso('¡Bienvenido! Enviamos tu certificado: aparecerás en Kendokas cuando un moderador lo valide.'); }
+        if (editar) { capaCierra(); aviso('Perfil actualizado'); } else {
+          entrar();
+          if (reclamar) formSolicitud('perfil', reclamar.id, reclamar.nombre);
+          else bienvenidaSeguir({ cert: !!cert });
+        }
       } catch (e) { e$('#pfErr').textContent = msg(e); e$('#pfOk').disabled = false; }
     };
   }
+
+  /* ---------- Bienvenida, paso 4: a quién seguir ----------
+     Sale una sola vez, justo después de crear la cuenta. Sugiere gente de su dojo (ya marcada),
+     de su país y los kendokas más seguidos. Todo sale de los perfiles que la app ya tiene cargados:
+     no hace lecturas nuevas, y al pulsar «Listo» se guarda todo con una sola escritura. */
+  let BV = null;   /* { sel: Set de uids elegidos, cert } mientras la bienvenida está abierta */
+  const bvClave = () => 'suburiBienvenida_' + UID;
+  const bvMismoDojo = j => !!(YO.dojoId && j.dojoId === YO.dojoId) || !!(!YO.dojoId && YO.dojo && claveDojo(j.dojo || '') === claveDojo(YO.dojo));
+  /* candidatos: cuentas reales, con el grado ya validado, sin mí ni bloqueados */
+  function bvGente() {
+    return (typeof JUGADORES !== 'undefined' ? JUGADORES : []).filter(j => j && j !== YO && j.uid && j.uid !== UID && j.reclamado !== false && !j.verif && !bloqueado(j.uid));
+  }
+  function bvSeguidores() { const n = new Map(); bvGente().forEach(j => (j.sigue || []).forEach(u => n.set(u, (n.get(u) || 0) + 1))); return n; }
+  function bvGrupos() {
+    const g = bvGente(), seg = bvSeguidores(), ya = new Set(YO.sigue || []), usados = new Set();
+    const orden = (a, b) => (seg.get(b.uid) || 0) - (seg.get(a.uid) || 0) || (b.pts || 0) - (a.pts || 0);
+    const toma = (l, n) => l.filter(j => !usados.has(j.uid) && !ya.has(j.uid)).sort(orden).slice(0, n).map(j => (usados.add(j.uid), j));
+    return [
+      ['De tu dojo', YO.dojo ? toma(g.filter(bvMismoDojo), 40) : []],
+      ['De ' + (PAISES[YO.pais] || 'tu país'), toma(g.filter(j => j.pais === YO.pais), 12)],
+      ['Los más seguidos de Suburi', toma(g, 12)]
+    ].filter(([, l]) => l.length);
+  }
+  const bvFila = j => `<button type="button" class="bv-p${BV && BV.sel.has(j.uid) ? ' on' : ''}" data-bv="${h(j.uid)}" aria-pressed="${!!(BV && BV.sel.has(j.uid))}">
+      ${av(j.nombre)}<span><b>${h(NC(j.nombre))}</b><small>${h([j.grado, j.dojo, PAISES[j.pais]].filter(Boolean).join(' · '))}</small></span>
+      <em>${BV && BV.sel.has(j.uid) ? 'Siguiendo' : 'Seguir'}</em></button>`;
+  function bvPinta() {
+    const box = e$('#bvLista'); if (!BV || !box) return;
+    const gr = bvGrupos();
+    /* la primera vez que aparece gente de mi dojo, queda marcada */
+    if (!BV.dojoMarcado && gr.length && gr[0][0] === 'De tu dojo') { BV.dojoMarcado = true; gr[0][1].forEach(j => BV.sel.add(j.uid)); }
+    box.innerHTML = gr.length ? gr.map(([t, l]) => `<h4 class="bv-g">${h(t)}</h4>${l.map(bvFila).join('')}`).join('')
+      : (PF ? '<p class="fb-nota">Aún no hay más kendokas en Suburi. Invita a tus compañeros de dojo con el botón de abajo.</p>' : '<p class="fb-nota">Buscando kendokas…</p>');
+    const n = BV.sel.size;
+    e$('#bvOk').textContent = n ? `Seguir a ${n} y entrar` : 'Entrar a Suburi';
+    e$('#bvDojoN').textContent = YO.dojo && !(gr[0] && gr[0][0] === 'De tu dojo') && PF ? 'Todavía no hay nadie más de ' + YO.dojo + ' en Suburi: eres el primero. Invita a tus compañeros.' : '';
+  }
+  function bienvenidaSeguir({ cert } = {}) {
+    try { if (localStorage.getItem(bvClave())) { if (cert) aviso('Enviamos tu certificado: aparecerás en Kendokas cuando un moderador lo valide.'); return; } } catch (e) {}
+    BV = { sel: new Set(), cert, dojoMarcado: false };
+    capaAbre(`<div class="bv-pasos" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+      <p class="bv-tit">Paso 4 de 4 · A quién seguir</p>
+      <p class="fb-nota">Sigue a tu gente para ver sus historias y enterarte de lo que publican. Marcamos a tus compañeros de dojo; toca a cualquiera para cambiarlo.</p>
+      <p class="fb-nota" id="bvDojoN"></p>
+      <div class="bv-lista" id="bvLista"></div>
+      <button type="button" class="btn rojo" id="bvOk">Entrar a Suburi</button>
+      <button type="button" class="btn claro" id="bvInv">Invitar a mi dojo</button>
+      <button type="button" class="fb-lnk" id="bvSalta">Saltar por ahora</button>
+      <p class="fb-err" id="bvErr" role="alert"></p>`);
+    e$('#bvLista').onclick = ev => {
+      const b = ev.target.closest('[data-bv]'); if (!b) return;
+      const u = b.dataset.bv; BV.sel.has(u) ? BV.sel.delete(u) : BV.sel.add(u);
+      const j = bvGente().find(x => x.uid === u); if (j) b.outerHTML = bvFila(j);
+      const n = BV.sel.size; e$('#bvOk').textContent = n ? `Seguir a ${n} y entrar` : 'Entrar a Suburi';
+    };
+    e$('#bvInv').onclick = () => invitaDojo();
+    const fin = () => {
+      try { localStorage.setItem(bvClave(), '1'); } catch (e) {}
+      const c = BV && BV.cert; BV = null; capaCierra();
+      aviso(c ? 'Listo. Enviamos tu certificado: aparecerás en Kendokas cuando un moderador lo valide.' : 'Bienvenido a Suburi');
+    };
+    e$('#bvSalta').onclick = fin;
+    e$('#bvOk').onclick = async () => {
+      const l = [...BV.sel]; if (!l.length) { fin(); return; }
+      e$('#bvOk').disabled = true;
+      try {
+        await updateDoc(doc(db, 'usuarios', UID), { sigue: arrayUnion(...l), act: serverTimestamp() });
+        YO.sigue = [...new Set([...(YO.sigue || []), ...l])];
+        if (YO.sigue.length >= 3) document.querySelectorAll('.sug').forEach(x => x.remove());
+        fin();
+      } catch (e) { e$('#bvErr').textContent = msg(e); e$('#bvOk').disabled = false; }
+    };
+    bvPinta();
+  }
+  /* compartir el enlace de Suburi (WhatsApp, etc.) para traer a los compañeros del dojo */
+  function invitaDojo() {
+    const url = location.origin + '/';
+    const txt = `Estoy en Suburi, la red social de kendokas${YO.dojo ? '. Únete y elige ' + YO.dojo + ' como tu dojo' : ''}:`;
+    if (navigator.share) navigator.share({ title: 'Suburi', text: txt, url }).catch(() => {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(txt + ' ' + url).then(() => aviso('Enlace copiado: pégalo en el grupo de tu dojo'), () => aviso(url));
+    else aviso(url);
+  }
+
+  /* ---------- Sugerencias en el Inicio ----------
+     Para quien sigue a menos de 3 personas: una tira con gente de su dojo y su país.
+     También sale de los perfiles ya cargados (0 lecturas). Se puede cerrar; vuelve a la semana. */
+  const SUG_KEY = () => 'suburiSugCerrada_' + UID;
+  function sugFeed() {
+    if (!UID || INVITADO || (YO.sigue || []).length >= 3 || !PF) return '';
+    try { if (Date.now() - Number(localStorage.getItem(SUG_KEY()) || 0) < 7 * 864e5) return ''; } catch (e) {}
+    const l = bvGrupos().flatMap(([, x]) => x).slice(0, 12);
+    if (!l.length) return '';
+    return `<section class="sug" aria-label="Sugerencias para seguir"><header><b>Sugerencias para ti</b><button type="button" class="sug-x" data-sug-x aria-label="Cerrar sugerencias">×</button></header>
+      <div class="sug-l">${l.map(j => `<div class="sug-p"><button type="button" class="sug-a" data-sug-ver="${h(j.uid)}">${av(j.nombre)}<b>${h(NC(j.nombre))}</b><small>${h(bvMismoDojo(j) ? 'De tu dojo' : j.grado || '')}</small></button>
+        <button type="button" class="btn rojo sm" data-sug-seg="${h(j.uid)}">Seguir</button></div>`).join('')}</div></section>`;
+  }
+  window.KB = window.KB || {};
+  window.KB.sugFeed = sugFeed;
+  document.addEventListener('click', ev => {
+    const x = ev.target.closest('[data-sug-x]');
+    if (x) { try { localStorage.setItem(SUG_KEY(), String(Date.now())); } catch (e) {} const s = x.closest('.sug'); if (s) s.remove(); return; }
+    const v = ev.target.closest('[data-sug-ver]');
+    if (v) { if (window.verPerfil) window.verPerfil(v.dataset.sugVer); return; }
+    const b = ev.target.closest('[data-sug-seg]');
+    if (b) {
+      const j = bvGente().find(y => y.uid === b.dataset.sugSeg);
+      if (!j || !window.KB.social) return;
+      const p = b.closest('.sug-p'); if (p) p.remove();
+      window.KB.social.alternar(j);
+      const s = e$('.sug'); if (s && !s.querySelector('.sug-p')) s.remove();
+    }
+  });
+
 
   /* ---------- datos del usuario actual en el objeto YO de la app ---------- */
   function aplicaYo(d) {
@@ -1151,6 +1306,7 @@ async function iniciar() {
     Object.keys(FOTO_AV).forEach(k => delete FOTO_AV[k]);
     [...otros, ...(INVITADO ? [] : [YO])].forEach(j => { if (j.foto) FOTO_AV[j.nombre] = j.foto; });
     armaPosts(); armaDojos(); armaTemas(); armaArts(); repinta(); revisaExamen();
+    if (BV) bvPinta();
     if (window.KB && window.KB.refrescaPerfilDojo) window.KB.refrescaPerfilDojo();
     if (primeraVez) {
       primeraVez = false;

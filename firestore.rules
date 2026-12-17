@@ -11,6 +11,20 @@ service cloud.firestore {
     function cambia() { return request.resource.data.diff(resource.data).affectedKeys(); }
     // Es moderador quien tenga un documento en moderadores/{su uid} (se crea a mano en la consola)
     function esMod() { return conectado() && exists(/databases/$(database)/documents/moderadores/$(request.auth.uid)); }
+    // Comentarios (publicaciones y foro): la lista nueva es la vieja tal cual + un comentario propio al final.
+    function comentarioNuevoOk(nueva, vieja, maxTexto) {
+      let n = vieja.size();
+      let c = nueva[nueva.size() - 1];
+      return nueva is list && nueva.size() == n + 1
+        && nueva[0:n] == vieja
+        && c is map && c.keys().hasOnly(['uid', 'autor', 'pais', 'texto', 't', 'm'])
+        && c.uid == request.auth.uid
+        && c.texto is string && c.texto.size() > 0 && c.texto.size() <= maxTexto
+        && (c.get('autor', null) == null || (c.autor is string && c.autor.size() <= 80))
+        && (c.get('pais', null) == null || (c.pais is string && c.pais.size() <= 10))
+        && (!('t' in c) || c.t is number)
+        && (!('m' in c) || (c.m is list && c.m.size() <= 10));
+    }
 
     // Perfiles: todos los miembros pueden verlos; cada uno solo edita el suyo.
     // Puntos, combates y logros no los puede cambiar el propio usuario.
@@ -160,7 +174,8 @@ service cloud.firestore {
       match /fotos/{foto} {
         allow read: if dojo().estado == 'aprobado' || puedeEditar(dojo()) || registroPendiente(dojo()) || esMod();
         allow create: if (puedeEditar(dojo()) || registroPendiente(dojo()) || esMod())
-          && request.resource.data.sede is string
+          && request.resource.data.keys().hasOnly(['sede', 'img', 'creado'])
+          && request.resource.data.sede is string && request.resource.data.sede.size() <= 200
           && request.resource.data.img is string && request.resource.data.img.size() < 400000;
         allow delete: if puedeEditar(dojo()) || registroPendiente(dojo()) || esMod();
         allow update: if false;
@@ -291,11 +306,10 @@ service cloud.firestore {
         && request.resource.data.media is list && request.resource.data.media.size() <= 4
         && request.resource.data.coms == []
         && request.resource.data.creado == request.time;
-      // Comentar: solo se añade un comentario propio al final
+      // Comentar: solo se añade un comentario propio al final.
+      // Los comentarios que ya estaban no se pueden cambiar ni borrar (antes se podía reescribir la lista entera).
       allow update: if conectado() && cambia().hasOnly(['coms'])
-        && request.resource.data.coms.size() == resource.data.coms.size() + 1
-        && request.resource.data.coms[request.resource.data.coms.size() - 1].uid == request.auth.uid
-        && request.resource.data.coms[request.resource.data.coms.size() - 1].texto.size() <= 1000;
+        && comentarioNuevoOk(request.resource.data.coms, resource.data.coms, 1000);
       allow delete: if conectado() && (resource.data.uid == request.auth.uid || esMod());
     }
 
@@ -615,6 +629,9 @@ service cloud.firestore {
         allow create: if conectado() && request.auth.uid == u
           && request.resource.data.uid == u
           && request.resource.data.nombre is string && request.resource.data.nombre.size() <= 60
+          && request.resource.data.keys().hasOnly(['uid', 'nombre', 'grado', 'edad', 'pais', 'creado'])
+          && request.resource.data.get('grado', '') is string && request.resource.data.get('grado', '').size() <= 30
+          && request.resource.data.get('pais', '') is string && request.resource.data.get('pais', '').size() <= 10
           && torneo().estado == 'inscripciones'
           && (torneo().insc == 'abierto' || u in torneo().invitados);
         allow update: if false;
@@ -646,15 +663,16 @@ service cloud.firestore {
         && request.resource.data.creado == request.time;
 
       // Reaccionar: cada uno solo toca su propia reacción.
-      // Comentar: solo se puede añadir un comentario propio al final.
+      // Comentar: solo se puede añadir un comentario propio al final (los de los demás no se tocan).
       allow update: if conectado() && (
         ( cambia().hasOnly(['reac'])
-          && request.resource.data.reac.diff(resource.data.reac).affectedKeys().hasOnly([request.auth.uid]) )
+          && request.resource.data.reac.diff(resource.data.reac).affectedKeys().hasOnly([request.auth.uid])
+          // la reacción es una palabra corta (rei, ki, kokoro…), no un texto enorme
+          && (!(request.auth.uid in request.resource.data.reac)
+              || (request.resource.data.reac[request.auth.uid] is string && request.resource.data.reac[request.auth.uid].size() <= 20)) )
         ||
         ( cambia().hasOnly(['c'])
-          && request.resource.data.c.size() == resource.data.c.size() + 1
-          && request.resource.data.c[request.resource.data.c.size() - 1].uid == request.auth.uid
-          && request.resource.data.c[request.resource.data.c.size() - 1].texto.size() <= 500 )
+          && comentarioNuevoOk(request.resource.data.c, resource.data.c, 500) )
         ||
         // Editar: el autor cambia el texto de su publicación (las fotos y videos no se tocan).
         ( resource.data.uid == request.auth.uid

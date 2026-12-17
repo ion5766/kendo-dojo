@@ -1194,3 +1194,33 @@ button.ring.pfa:focus-visible,.pfn:focus-visible{outline:2px solid var(--rojo);o
 .pf-mas{position:relative;display:flex}
 .pf-mas>.btn{width:auto;min-width:46px;padding:6px 12px;font-size:1.1rem;line-height:1}
 .pf-mas .pmenu{min-width:170px}
+
+/* ---------- Bienvenida para cuentas nuevas (pasos) y sugerencias en el Inicio ---------- */
+.bv-hola{margin:0 0 6px}
+.bv-pasos{display:flex;gap:6px;margin:10px 0 4px}
+.bv-pasos i{flex:1;height:4px;border-radius:2px;background:var(--linea)}
+.bv-pasos i.on{background:var(--rojo)}
+.bv-tit{margin:4px 0 2px;font-weight:700;font-size:.9rem;color:var(--rojo)}
+.bv-nav{margin-top:4px}
+.bv-nav.uno{grid-template-columns:1fr}
+.fb-caja [hidden]{display:none!important}
+.bv-lista{max-height:46vh;overflow:auto;margin:8px 0 0;border-top:1px solid var(--linea)}
+.bv-g{margin:12px 0 2px;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--suave)}
+.bv-p{display:flex;gap:10px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--linea);background:none;text-align:left;padding:8px 2px;cursor:pointer;font:inherit;color:inherit}
+.bv-p .av{width:40px;height:40px;font-size:.8rem;margin:0;flex:none}
+.bv-p span{flex:1;min-width:0}
+.bv-p b{display:block;font-size:.92rem}
+.bv-p small{display:block;color:var(--suave);font-size:.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bv-p em{font-style:normal;font-weight:700;font-size:.8rem;border:1px solid var(--rojo);color:var(--rojo);border-radius:999px;padding:5px 12px;flex:none}
+.bv-p.on em{background:var(--rojo);color:#fff}
+.sug{background:#fff;border:1px solid var(--linea);border-radius:12px;margin-bottom:16px;padding:12px 0 14px}
+.sug header{display:flex;align-items:center;justify-content:space-between;padding:0 14px 8px}
+.sug-x{border:0;background:none;font-size:1.3rem;line-height:1;cursor:pointer;color:var(--suave);padding:2px 6px}
+.sug-l{display:flex;gap:10px;overflow-x:auto;padding:0 14px;scrollbar-width:none}
+.sug-l::-webkit-scrollbar{display:none}
+.sug-p{flex:none;width:136px;border:1px solid var(--linea);border-radius:10px;padding:12px 8px 10px;text-align:center;display:flex;flex-direction:column;gap:8px}
+.sug-a{border:0;background:none;padding:0;cursor:pointer;font:inherit;color:inherit;display:flex;flex-direction:column;align-items:center;gap:4px}
+.sug-a .av{width:56px;height:56px;margin:0}
+.sug-a b{font-size:.82rem;max-width:118px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sug-a small{font-size:.72rem;color:var(--suave);max-width:118px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sug-p .btn.sm{min-height:34px;padding:4px 10px;font-size:.8rem;width:100%;justify-content:center}

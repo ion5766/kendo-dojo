@@ -21,6 +21,7 @@ Esta carpeta tiene todo lo necesario:
 | `mapa-paises.js` | Contornos de los países para el mapa de dojos (archivo generado, no se edita) |
 | `firestore.rules` | Reglas de seguridad de la base de datos |
 | `api/perfiles.js` | Entrega la lista de kendokas desde la caché de Vercel, para que entrar a la app no gaste lecturas de Firestore |
+| `api/estadisticas.js` | Calcula las estadísticas del panel de moderadores: usuarios, activos y uso del plan gratis de Firebase |
 
 Si `firebase-config.js` todavía dice `PEGA_AQUI`, la app funciona en **modo demostración** con los datos de ejemplo.
 
@@ -246,3 +247,32 @@ Archivos: `tema.js` (nuevo), `app.js`, `estilos.css`, `index.html`, `firebase-ap
 | «Missing or insufficient permissions» al editar el perfil o seguir a alguien | Falta publicar las reglas (paso 1), o esa pestaña tenía la versión vieja: recarga |
 | Las fotos de perfil se ven borrosas en el perfil | Normal un instante: primero sale la miniatura y luego la grande |
 | Una cuenta borrada sigue saliendo en un navegador | Se quita sola en menos de un día (la copia guardada caduca) |
+
+---
+
+## Bienvenida para cuentas nuevas y estadísticas
+
+**Bienvenida.** Quien crea su cuenta ya no ve un formulario largo, sino 4 pasos cortos: 1) quién eres (nombre, país, edad, foto), 2) tu dojo, 3) tu grado, 4) a quién seguir. En el paso 4 salen ya marcados sus compañeros de dojo, y además gente de su país y los kendokas más seguidos; con «Seguir a N y entrar» se guarda todo en una sola escritura. Si nadie de su dojo está en Suburi, tiene un botón «Invitar a mi dojo» para mandar el enlace por WhatsApp. Quien sigue a menos de 3 personas ve en el Inicio una tira «Sugerencias para ti» (se puede cerrar y vuelve a la semana). Las sugerencias salen de los perfiles que la app ya tiene cargados: no gastan lecturas. Las cuentas que ya existían no ven nada de esto, salvo la tira del Inicio si siguen a menos de 3 personas.
+
+**Estadísticas.** En `/moderadores` hay una pestaña nueva, **Estadísticas**, solo para moderadores:
+- **Usuarios:** cuentas creadas, activos hoy, en 7 y en 30 días, y cuentas nuevas por día. Sale de Firebase Authentication (la última vez que cada cuenta abrió la web o la app), así que no gasta lecturas.
+- **Contenido:** perfiles, perfiles sin reclamar, grados por validar, publicaciones, dojos y cuántos empezaron el registro sin terminarlo. Cuesta unas 6 lecturas cada vez que se calcula.
+- **Límite gratis de Firebase:** lecturas, escrituras y borrados de Firestore de hoy (con «a este ritmo, hoy cerraría en…») y de los últimos 7 días, usuarios activos del mes, y espacio y descargas de Storage. Verde hasta 70%, amarillo hasta 90%, rojo después.
+
+El servidor guarda el resultado 10 minutos, aunque lo abran varios moderadores. «Actualizar ahora» recalcula como mucho una vez por minuto.
+
+### Pasos (una sola vez)
+
+1. **Subir los archivos a GitHub** (todo el contenido de la carpeta, en un solo commit). Es nuevo `api/estadisticas.js`; cambian `firebase-app.js`, `app.js`, `estilos.css`, `moderadores.html` y `GUIA.md`. `firestore.rules`, `api/notificar.js` y `api/perfiles.js` van en su última versión revisada.
+2. **Reglas de Firestore:** pega `firestore.rules` en Firebase → Firestore → Reglas → **Publicar** (si ya publicaste la versión revisada, no cambia nada).
+3. **Permiso para leer el uso** (sin esto, la parte «Límite gratis» muestra estos mismos pasos):
+   - Abre <https://console.cloud.google.com/iam-admin/iam?project=suburi-cb88d> con la misma cuenta de Google de Firebase.
+   - Busca la cuenta que empieza con `firebase-adminsdk-` (la misma de `FIREBASE_SERVICE_ACCOUNT`), pulsa el lápiz → **Agregar otro rol** → **Visor de Monitoring** (Monitoring Viewer) → **Guardar**.
+   - Si el panel dice que falta la API, actívala en <https://console.cloud.google.com/apis/library/monitoring.googleapis.com?project=suburi-cb88d> → **Habilitar**.
+   Leer el uso es gratis y el rol solo deja mirar, no cambiar nada.
+
+### Qué no se puede ver desde el panel
+
+- Lo que ocupan los datos de Firestore (límite gratis 1 GB): en la consola de Firebase → Firestore → **Uso**.
+- Storage: su parte gratis (5 GB y 100 GB de descargas al mes) solo vale si el bucket está en `us-central1`, `us-west1` o `us-east1`. El panel avisa si el tuyo está en otra región; en ese caso Storage cobra desde el primer GB (centavos con poco uso). Firestore sigue gratis igual.
+

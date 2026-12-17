@@ -181,7 +181,7 @@ const irPerfilPost=id=>{const k=perfilDePost(fid(id));if(k&&window.verPerfil){wi
 async function pintaFeed(){if(typeof pnPinta==='function')try{pnPinta()}catch(e){}
   const ps=await DB.feed();
   const ae=document.activeElement,eId=ae&&ae.dataset&&ae.dataset.pet,eSel=eId?ae.selectionStart:0;
-  $('#feed').innerHTML=ps.map(p=>{
+  $('#feed').innerHTML=(window.KB&&window.KB.sugFeed?window.KB.sugFeed():'')+ps.map(p=>{
     const n=TOTAL(p),mi=REAC.find(r=>r.k===p.mia),md=p.media||[];
     const top=REAC.filter(r=>p.r[r.k]>0).sort((x,y)=>p.r[y.k]-p.r[x.k]);
     let media;
