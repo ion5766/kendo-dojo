@@ -100,6 +100,9 @@ function ponCss() {
 .kb-coin{font-size:.78rem;color:var(--suave);font-weight:700}
 .kb-vacio{background:#fff;border:1px solid var(--linea);border-radius:8px;padding:26px;text-align:center;color:var(--suave)}
 .kb-modal{position:fixed;z-index:61;align-items:center;background:rgba(20,20,24,.5)}
+/* buscador arriba: así no se mueve cuando el teclado del celular se cierra */
+.kb-modal.kb-mbus{align-items:flex-start;padding-top:max(10px,env(safe-area-inset-top))}
+.kb-modal.kb-mbus .hoja.kb-h{max-height:calc(100% - 20px)}
 .hoja.kb-h{max-width:820px;max-height:94vh;padding:0;overflow:auto;border-radius:12px}
 .kb-cab{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--papel);border-bottom:1px solid var(--linea)}
 .kb-cab b{flex:1;font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -215,12 +218,26 @@ function modal() {
   M.setAttribute('role', 'dialog'); M.setAttribute('aria-modal', 'true');
   M.innerHTML = '<div class="hoja kb-h" id="kbH"></div>';
   document.body.appendChild(M);
-  M.addEventListener('click', e => { if (e.target === M) cerrar(); });
+  /* se cierra solo si el toque empezó Y terminó en el fondo (al cerrarse el teclado del celular todo se mueve) */
+  let abajo = null;
+  M.addEventListener('pointerdown', e => { abajo = e.target; }, true);
+  M.addEventListener('click', e => { if (e.target === M && abajo === M) cerrar(); });
+  /* resultados del buscador: se abren al soltar el dedo, antes de que el teclado se cierre y mueva la lista */
+  let pr = null;
+  M.addEventListener('pointerdown', e => { const r = e.target.closest && e.target.closest('.kb-r'); pr = r ? { r, x: e.clientX, y: e.clientY } : null; }, true);
+  M.addEventListener('pointerup', e => {
+    if (!pr) return; const { r, x, y } = pr; pr = null;
+    if (Math.abs(e.clientX - x) > 10 || Math.abs(e.clientY - y) > 10 || !r.isConnected || !r.dataset.kbIr) return;
+    /* el «clic» que llega después no debe tocar lo que quede debajo */
+    const tapa = ev => { ev.stopPropagation(); ev.preventDefault(); };
+    document.addEventListener('click', tapa, true); setTimeout(() => document.removeEventListener('click', tapa, true), 600);
+    irA(r.dataset.kbIr);
+  }, true);
   addEventListener('keydown', e => { if (e.key === 'Escape' && !M.hidden && !document.querySelector('.ft-modal')) cerrar(); });
   return M;
 }
 function cerrar() { if (!M) return; M.hidden = true; V = null; if (paraProds) { paraProds(); paraProds = null; } }
-function abrir(v) { modal(); V = v; M.hidden = false; const hh = $q('#kbH'); hh.classList.remove('kb-tienda'); hh.classList.toggle('kb-bus', v.tipo === 'buscar'); if (v.tipo === 'buscar') hh.innerHTML = ''; pintaV(); const h = $q('#kbH'); if (h) h.scrollTop = 0; }
+function abrir(v) { modal(); V = v; M.hidden = false; M.classList.toggle('kb-mbus', v.tipo === 'buscar'); const hh = $q('#kbH'); hh.classList.remove('kb-tienda'); hh.classList.toggle('kb-bus', v.tipo === 'buscar'); if (v.tipo === 'buscar') hh.innerHTML = ''; pintaV(); const h = $q('#kbH'); if (h) h.scrollTop = 0; }
 const cab = (titulo, volver) => `<div class="kb-cab">${volver ? `<button type="button" class="kb-volver" data-kb-v="${volver}">‹ Volver</button>` : ''}<b>${C.h(titulo)}</b><button type="button" class="kb-x" data-kb-cerrar aria-label="Cerrar">×</button></div>`;
 const logoH = t => `<span class="kb-logo">${t && t.logo ? `<img src="${t.logo}" alt="">` : '店'}</span>`;
 
