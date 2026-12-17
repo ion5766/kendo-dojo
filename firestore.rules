@@ -18,9 +18,19 @@ service cloud.firestore {
       // Nombre completo: al menos nombre y apellido (dos palabras), entre 5 y 60 letras
       // Foto de perfil opcional: imagen pequeña (máx. ~60 KB)
       function fotoOk() {
-        return !('foto' in request.resource.data)
-          || (request.resource.data.foto is string && request.resource.data.foto.size() < 100000);
+        return (!('foto' in request.resource.data)
+          || (request.resource.data.foto is string && request.resource.data.foto.size() < 100000))
+          && miniOk();
       }
+      // Miniatura de la foto de perfil (96×96, ~3 KB). La foto grande va en fotosPerfil/{uid}.
+      function miniOk() {
+        return !('mini' in request.resource.data)
+          || (request.resource.data.mini is string && request.resource.data.mini.size() < 12000
+              && request.resource.data.mini.matches('^data:image/(webp|jpeg);base64,[A-Za-z0-9+/=]+$'));
+      }
+      // act = hora del último cambio. La app solo descarga los perfiles que cambiaron desde su última visita,
+      // así que cada cambio del propio kendoka tiene que marcarla.
+      function actOk() { return request.resource.data.get('act', null) == request.time; }
       // Edad obligatoria al crear la cuenta (y si se cambia): número entero entre 5 y 110
       function edadOk() {
         return request.resource.data.edad is int && request.resource.data.edad >= 5 && request.resource.data.edad <= 110;
@@ -70,7 +80,7 @@ service cloud.firestore {
         && !('rolFed' in request.resource.data)
         && !('examen' in request.resource.data)
         && request.resource.data.grado is string && verifAlta()
-        && kamaeOk();
+        && kamaeOk() && actOk();
       // El rol de federación (rolFed) solo lo pone un moderador. El rol de sensei es estar en «admins» de un dojo.
       allow update: if conectado() && request.auth.uid == uid
         // El grado solo lo cambia un moderador (al validar el certificado del examen)
@@ -87,7 +97,46 @@ service cloud.firestore {
         // Fotos destacadas (máx. 3) y orden de las fotos del perfil
         && (!cambia().hasAny(['fijados']) || (request.resource.data.fijados is list && request.resource.data.fijados.size() <= 3))
         && (!cambia().hasAny(['ordenFotos']) || (request.resource.data.ordenFotos is list && request.resource.data.ordenFotos.size() <= 300))
-        && fotoOk();
+        && fotoOk() && actOk();
+    }
+
+    // Foto de perfil grande (320×320). Se descarga solo al abrir un perfil.
+    match /fotosPerfil/{uid} {
+      allow read: if lector();
+      allow create, update: if conectado() && (request.auth.uid == uid || esMod())
+        && request.resource.data.keys().hasOnly(['foto'])
+        && request.resource.data.foto is string && request.resource.data.foto.size() < 100000
+        && request.resource.data.foto.matches('^data:image/[a-z]+;base64,.*');
+      allow delete: if conectado() && (request.auth.uid == uid || esMod());
+    }
+
+    // Perfiles borrados por un moderador (al unir perfiles o eliminarlos): así la copia guardada
+    // en cada navegador los quita sin volver a descargar todos los perfiles.
+    match /borrados/{id} {
+      allow read: if lector();
+      allow create, update: if esMod() && request.resource.data.keys().hasOnly(['t']) && request.resource.data.t == request.time;
+      allow delete: if esMod();
+    }
+
+    // Reportes de usuarios. Cualquiera con cuenta puede reportar un perfil o una publicación.
+    // Id = quienReporta_reportado_tipo_ref: la misma persona no puede reportar lo mismo dos veces.
+    // Solo los moderadores los leen y los cierran (los borran) desde su panel.
+    match /reportes/{rid} {
+      allow read, delete: if esMod();
+      allow create: if conectado()
+        && request.resource.data.keys().hasOnly(['uid', 'quien', 'objetivo', 'objetivoNombre', 'tipo', 'ref', 'motivo', 'texto', 'muestra', 'creado'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.objetivo is string && request.resource.data.objetivo.size() > 0 && request.resource.data.objetivo.size() <= 128
+        && request.resource.data.objetivo != request.auth.uid
+        && request.resource.data.tipo in ['perfil', 'post']
+        && request.resource.data.ref is string && request.resource.data.ref.size() > 0 && request.resource.data.ref.size() <= 100
+        && rid == request.auth.uid + '_' + request.resource.data.objetivo + '_' + request.resource.data.tipo + '_' + request.resource.data.ref
+        && request.resource.data.motivo in ['spam', 'acoso', 'inapropiado', 'falso', 'otro']
+        && request.resource.data.quien is string && request.resource.data.quien.size() <= 80
+        && request.resource.data.objetivoNombre is string && request.resource.data.objetivoNombre.size() <= 80
+        && request.resource.data.texto is string && request.resource.data.texto.size() <= 500
+        && request.resource.data.muestra is string && request.resource.data.muestra.size() <= 300
+        && request.resource.data.creado == request.time;
     }
 
     // Moderadores: cada uno solo puede comprobar si él mismo lo es. Se añaden desde la consola.
@@ -344,7 +393,9 @@ service cloud.firestore {
       allow read, delete: if conectado() && request.auth.uid == uid;
       allow create, update: if conectado() && request.auth.uid == uid
         && (!('nfVistos' in request.resource.data) || (request.resource.data.nfVistos is list && request.resource.data.nfVistos.size() <= 1000))
-        && (!('guardados' in request.resource.data) || (request.resource.data.guardados is list && request.resource.data.guardados.size() <= 500));
+        && (!('guardados' in request.resource.data) || (request.resource.data.guardados is list && request.resource.data.guardados.size() <= 500))
+        // bloqueados: personas que bloqueó (no ve su contenido y no pueden escribirle)
+        && (!('bloqueados' in request.resource.data) || (request.resource.data.bloqueados is list && request.resource.data.bloqueados.size() <= 1000));
     }
 
     // ===== Avisos push (notificaciones.js y api/notificar.js) =====
@@ -370,6 +421,13 @@ service cloud.firestore {
     // chats/{uidA_uidB}: los dos uids ordenados. Solo esas dos personas lo ven y escriben.
     // Guarda el último mensaje (para la bandeja) y hasta cuándo leyó cada uno.
     match /chats/{cid} {
+      // ¿alguno de los dos bloqueó al otro? (privado/{uid}.bloqueados). Entonces no se pueden escribir.
+      function bloqueo(m) {
+        let a = /databases/$(database)/documents/privado/$(m[0]);
+        let b = /databases/$(database)/documents/privado/$(m[1]);
+        return (exists(a) && m[1] in get(a).data.get('bloqueados', []))
+          || (exists(b) && m[0] in get(b).data.get('bloqueados', []));
+      }
       function ultOk() {
         let u = request.resource.data.ult;
         return u.keys().hasOnly(['texto', 'uid', 't']) && u.uid == request.auth.uid
@@ -383,13 +441,14 @@ service cloud.firestore {
         && cid == request.resource.data.miembros[0] + '_' + request.resource.data.miembros[1]
         && request.auth.uid in request.resource.data.miembros
         && ultOk() && request.resource.data.act == request.time
-        && request.resource.data.leido.keys().hasOnly([request.auth.uid]);
+        && request.resource.data.leido.keys().hasOnly([request.auth.uid])
+        && !bloqueo(request.resource.data.miembros);
       allow update: if conectado() && request.auth.uid in resource.data.miembros
         && cambia().hasOnly(['ult', 'act', 'leido', 'entregado'])
         // entregado (✓✓): cada uno marca solo lo suyo
         && (!cambia().hasAny(['entregado'])
             || request.resource.data.entregado.diff(resource.data.get('entregado', {})).affectedKeys().hasOnly([request.auth.uid]))
-        && (!cambia().hasAny(['ult']) || ultOk())
+        && (!cambia().hasAny(['ult']) || (ultOk() && !bloqueo(resource.data.miembros)))
         && (!cambia().hasAny(['act']) || request.resource.data.act == request.time)
         && (!cambia().hasAny(['leido'])
             || request.resource.data.leido.diff(resource.data.get('leido', {})).affectedKeys().hasOnly([request.auth.uid]));
@@ -398,6 +457,7 @@ service cloud.firestore {
         function chat() { return get(/databases/$(database)/documents/chats/$(cid)).data; }
         allow read: if conectado() && request.auth.uid in chat().miembros;
         allow create: if conectado() && request.auth.uid in chat().miembros
+          && !bloqueo(chat().miembros)
           && request.resource.data.keys().hasOnly(['uid', 'texto', 't', 'hist'])
           // hist: el mensaje es una respuesta o reacción a una historia
           && (!('hist' in request.resource.data)

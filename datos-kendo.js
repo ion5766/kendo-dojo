@@ -541,6 +541,15 @@ export async function fotoCuadrada(fuente, lado = 320) {
   const out = exportaRecorte(img, (img.width - m) / 2, (img.height - m) / 2, m, lado); fin(); return out;
 }
 
+/* Miniatura de la foto de perfil (96×96, unos 3 KB). Es la que viaja con la lista de kendokas y se usa
+   en avatares, comentarios y buscador. La foto grande (320×320) se guarda aparte en fotosPerfil/{uid}
+   y solo se descarga al abrir ese perfil. */
+export async function miniFoto(fuente) {
+  const { img, fin } = await cargaImg(fuente);
+  const m = Math.min(img.width, img.height);
+  const out = exportaRecorte(img, (img.width - m) / 2, (img.height - m) / 2, m, 96, 9000); fin(); return out;
+}
+
 let cssFoto = false;
 function ponCssFoto() {
   if (cssFoto) return; cssFoto = true;

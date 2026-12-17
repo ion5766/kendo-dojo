@@ -169,6 +169,9 @@ const EDT=new Map();
 const postMio=p=>!!(window.KB&&window.KB.postMio&&window.KB.postMio(p));
 /* En el inicio el menú «⋯» (editar / eliminar) solo sale en tus propias publicaciones, aunque seas moderador */
 const postBorrable=p=>postMio(p);
+/* publicaciones de otros: Reportar y Bloquear (firebase-app.js) */
+const postReportable=p=>!postMio(p)&&!!p.uid&&!!(window.KB&&window.KB.puedeReportar&&window.KB.puedeReportar());
+const menuOtro=p=>`<button type="button" role="menuitem" data-rep-post="${esc(String(p.id))}">Reportar publicación</button><button type="button" role="menuitem" class="pm-del" data-bloq="${esc(p.uid)}">Bloquear a ${esc(nc(p.autor))}</button>`;
 /* Perfil del autor de una publicación (al tocar su foto o su nombre) */
 const perfilDePost=p=>{if(!p)return null;
   if(p.uid&&YO.uid&&p.uid===YO.uid)return 'yo';
@@ -187,7 +190,7 @@ async function pintaFeed(){if(typeof pnPinta==='function')try{pnPinta()}catch(e)
     const ed=EDT.has(p.id)?`<div class="pedit"><textarea data-pet="${p.id}" maxlength="2000" rows="3" aria-label="Editar publicación">${esc(EDT.get(p.id))}</textarea><div class="pedit-b"><button type="button" class="btn claro sm" data-pec="${p.id}">Cancelar</button><button type="button" class="btn rojo sm" data-pes="${p.id}">Guardar</button></div></div>`:'';
     if(!md.length&&!p.foto)media=ed||`<div class="igw igtx${(p.texto||'').length<90?' corto':''}" data-pm="${p.id}"><p>${ricoTxt(p.texto)}</p><span class="stamp" aria-hidden="true">礼</span></div>`;
     const cap=(md.length||p.foto)&&ed?ed:(md.length||p.foto)&&p.texto?`<p class="cap"><b>${esc(nc(p.autor))}</b> ${ricoTxt(p.texto)}</p>`:'';
-    const mn=postBorrable(p)?`<div class="pmw"><button type="button" class="ib pmb" data-pmenu="${p.id}" aria-haspopup="true" aria-label="Opciones de la publicación"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button><div class="pmenu" data-pmn="${p.id}" role="menu" hidden>${postMio(p)?`<button type="button" role="menuitem" data-pedit="${p.id}">Editar</button>`:''}<button type="button" role="menuitem" class="pm-del" data-pdel="${p.id}">Eliminar</button></div></div>`:'';
+    const mn=postBorrable(p)||postReportable(p)?`<div class="pmw"><button type="button" class="ib pmb" data-pmenu="${p.id}" aria-haspopup="true" aria-label="Opciones de la publicación"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button><div class="pmenu" data-pmn="${p.id}" role="menu" hidden>${postBorrable(p)?`${postMio(p)?`<button type="button" role="menuitem" data-pedit="${p.id}">Editar</button>`:''}<button type="button" role="menuitem" class="pm-del" data-pdel="${p.id}">Eliminar</button>`:menuOtro(p)}</div></div>`:'';
     const cnt=n?`<div class="igc"><span class="rs">${top.map(r=>`<span class="rch${p.mia===r.k?' yo':''}" style="--rc:${r.c}" title="${r.n}"><i${r.kj.length>1?' class="k2"':''}>${r.kj}</i>${r.n} <b>${p.r[r.k]}</b></span>`).join('')}</span></div>`:`<div class="igc"><span class="meta">Sé el primero en reaccionar</span></div>`;
     return `<article class="ig">
       <div class="igh"><button type="button" class="ring pfa" data-pfp="${p.id}" aria-label="Ver el perfil de ${esc(nc(p.autor))}">${av(p.autor)}</button><div class="igi"><div class="nombre"><button type="button" class="pfn" data-pfp="${p.id}">${esc(nc(p.autor))}</button>${(()=>{const j=JUGADORES.find(x=>x.nombre===p.autor),g=j&&j.grado;return g&&tipo(g)!=='sho'?`<span class="gr ${tipo(g)}">${esc(g)}</span>`:''})()}</div><div class="meta">${PAISES[p.pais]||''}${p.editado?' · editado':''}</div></div>${mn}</div>
@@ -518,7 +521,7 @@ async function borraVisor(){const p=fid(VISOR);if(!p)return;
 function pintaVisor(){
   const p=VISOR!=null&&fid(VISOR);if(!p){cierraVisor();return}
   const ae=document.activeElement,edFoco=ae&&ae.matches&&ae.matches('[data-vp-et]'),edSel=edFoco?ae.selectionStart:0;
-  const mn=postBorrable(p)?`<div class="pmw"><button type="button" class="ib pmb" data-vp-menu aria-haspopup="true" aria-label="Opciones de la publicación"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button><div class="pmenu" data-vp-mn role="menu" hidden>${postMio(p)?`<button type="button" role="menuitem" data-vp-edit>Editar</button>`:''}<button type="button" role="menuitem" class="pm-del" data-vp-del>Eliminar</button></div></div>`:'';
+  const mn=postBorrable(p)||postReportable(p)?`<div class="pmw"><button type="button" class="ib pmb" data-vp-menu aria-haspopup="true" aria-label="Opciones de la publicación"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button><div class="pmenu" data-vp-mn role="menu" hidden>${postBorrable(p)?`${postMio(p)?`<button type="button" role="menuitem" data-vp-edit>Editar</button>`:''}<button type="button" role="menuitem" class="pm-del" data-vp-del>Eliminar</button>`:menuOtro(p)}</div></div>`:'';
   const ed=VPE!=null?`<div class="pedit vp-ed"><textarea data-vp-et maxlength="2000" rows="4" aria-label="Editar publicación">${esc(VPE)}</textarea><div class="pedit-b"><button type="button" class="btn claro sm" data-vp-ec>Cancelar</button><button type="button" class="btn rojo sm" data-vp-es>Guardar</button></div></div>`:'';
   const md=p.media||[],foco=document.activeElement&&document.activeElement.matches('[data-vp-d]');
   const sc=$('#mPostC .vp-tira')?$('#mPostC .vp-tira').scrollLeft:0;
@@ -1317,15 +1320,19 @@ pintaPerfil=async function(){
   else if(PTAB==='foro')panel=temas.length?`<div class="igp-lista">${temas.map(t=>`<button type="button" class="pf-tema" data-pf-tema="${t.id}"><span class="cat">${t.cat}</span><b>${esc(t.titulo)}</b><span class="meta">${t.tiempo} · ${t.coms.length} ${t.coms.length===1?'comentario':'comentarios'}</span></button>`).join('')}</div>`:vacio('和','Aún no hay temas');
   else panel=arts.length?`<div class="igp-grid">${arts.map(a=>`<div class="igp-cel igp-art ${a.est==='Vendido'?'vendido':''}">${a.fotos&&a.fotos[0]?`<img loading="lazy" decoding="async" src="${a.fotos[0]}" alt="">`:`<span class="igp-k" aria-hidden="true">市</span>`}<span class="igp-tx"><b>${esc(a.titulo)}</b>${a.tipo==='Intercambio'?'Intercambio':a.mon+' '+Number(a.precio||0).toLocaleString(LOC())} · ${a.est}</span>${propio&&window.KB&&window.KB.borrarArt?`<span class="igp-artb"><button type="button" data-pf-est="${a.id}">Cambiar estado</button><button type="button" class="del" data-pf-borra-art="${a.id}">Eliminar</button></span>`:''}</div>`).join('')}</div>`:vacio('市','Nada publicado en el mercado');
   const col=$('#p3 .col');
+  /* reportar y bloquear (firebase-app.js) */
+  const bloq=!propio&&!!(window.KB&&window.KB.bloqueado&&window.KB.bloqueado(y.uid||y.id))&&!!window.KB.avisoBloqueado;
+  const mas=!propio&&window.KB&&window.KB.menuPerfil?window.KB.menuPerfil(y):'';
   col.innerHTML=`
   ${propio?'':`<button type="button" class="igp-volver" data-pf="yo">‹ Volver a mi perfil</button>`}
   <section class="igp${rolK(y).c}" style="${rolK(y).s}">
-    <div class="igp-av">${propio?`<button type="button" class="ring igp-avb" data-pf-acc="avmenu" aria-haspopup="true" aria-label="Tu foto de perfil">${av(y.nombre)}<span class="igp-cam" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></button><div class="pmenu igp-avm" role="menu" hidden>${FOTO_AV[y.nombre]?`<button type="button" role="menuitem" data-pf-foto="${esc(FOTO_AV[y.nombre])}" aria-label="Tu foto de perfil">Ver foto de perfil</button>`:''}<button type="button" role="menuitem" data-pf-acc="editar">${FOTO_AV[y.nombre]?'Cambiar foto de perfil':'Poner foto de perfil'}</button></div>`:FOTO_AV[y.nombre]?`<button type="button" class="ring igp-avb" data-pf-foto="${esc(FOTO_AV[y.nombre])}" aria-label="Ver foto de perfil de ${esc(nc(y.nombre))}">${av(y.nombre)}</button>`:`<span class="ring">${av(y.nombre)}</span>`}</div>
+    <div class="igp-av">${propio?`<button type="button" class="ring igp-avb" data-pf-acc="avmenu" aria-haspopup="true" aria-label="Tu foto de perfil">${av(y.nombre)}<span class="igp-cam" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></button><div class="pmenu igp-avm" role="menu" hidden>${FOTO_AV[y.nombre]?`<button type="button" role="menuitem" data-pf-foto="${esc(FOTO_AV[y.nombre])}" data-pf-big="${esc(y.uid||'')}" aria-label="Tu foto de perfil">Ver foto de perfil</button>`:''}<button type="button" role="menuitem" data-pf-acc="editar">${FOTO_AV[y.nombre]?'Cambiar foto de perfil':'Poner foto de perfil'}</button></div>`:FOTO_AV[y.nombre]?`<button type="button" class="ring igp-avb" data-pf-foto="${esc(FOTO_AV[y.nombre])}" data-pf-big="${esc(y.uid||'')}" aria-label="Ver foto de perfil de ${esc(nc(y.nombre))}">${av(y.nombre)}</button>`:`<span class="ring">${av(y.nombre)}</span>`}</div>
     <div class="igp-nm"><h2>${esc(nc(y.nombre))}</h2><span class="gr ${tipo(y.grado)}">${y.grado}</span></div>
-    <div class="igp-acc${!propio&&y.reclamado===false?' solo':''}">${propio
+    <div class="igp-acc${!propio&&y.reclamado===false?' solo':''}${!propio&&y.reclamado!==false&&!bloq&&mas?' con-mas':''}">${propio
       ?`<button type="button" class="btn claro" data-pf-acc="editar">Editar perfil</button><button type="button" class="btn claro" data-pf-acc="compartir">Compartir</button>${window.KB&&window.KB.accPropio?window.KB.accPropio(y):''}`
       :y.reclamado===false?(window.accionesPerfil?window.accionesPerfil(y):'')
-      :`<button type="button" class="btn ${seg?'claro':'rojo'}" data-pf-acc="seguir" aria-pressed="${seg}">${seg?'Siguiendo':'Seguir'}</button><button type="button" class="btn claro" data-pf-acc="mensaje">Mensaje</button>${window.accionesPerfil?window.accionesPerfil(y):''}`}</div>
+      :bloq?window.KB.avisoBloqueado(y)
+      :`<button type="button" class="btn ${seg?'claro':'rojo'}" data-pf-acc="seguir" aria-pressed="${seg}">${seg?'Siguiendo':'Seguir'}</button><button type="button" class="btn claro" data-pf-acc="mensaje">Mensaje</button>${mas}${window.accionesPerfil?window.accionesPerfil(y):''}`}</div>
     <ul class="igp-st"><li>${plural(posts.length,'publicación','publicaciones')}</li><li><button type="button" data-pf-lista="seguidores">${plural(seguidores,'seguidor','seguidores')}</button></li><li><button type="button" data-pf-lista="seguidos">${plural(seguidos,'seguido','seguidos')}</button></li></ul>
     <div class="igp-bio">
       ${window.KB&&window.KB.rolesPerfil?window.KB.rolesPerfil(y):''}
@@ -1339,6 +1346,9 @@ pintaPerfil=async function(){
   </section>
   <div class="igp-tabs" role="tablist" style="--n:${tabs.length}">${tabs.map(([k,n,ic])=>`<button type="button" role="tab" aria-selected="${PTAB===k}" data-ptab="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${n}</span></button>`).join('')}</div>
   <div class="igp-panel">${panel}</div>`;
+  /* la lista de kendokas solo trae la foto en miniatura: aquí se pone la grande (1 lectura, solo al abrir el perfil) */
+  const uidF=y.uid||(propio?'':y.id);
+  if(FOTO_AV[y.nombre]&&uidF&&window.KB&&window.KB.fotoGrande)window.KB.fotoGrande(uidF).then(g=>{if(!g)return;const i=col.querySelector('.igp-av img');if(i&&i.getAttribute('src')!==g)i.src=g;col.querySelectorAll('[data-pf-big]').forEach(b=>{b.dataset.pfFoto=g})});
 };
 $('#p3').addEventListener('click',e=>{
   const tb=e.target.closest('[data-ptab]');if(tb){PTAB=tb.dataset.ptab;ORD=null;pintaPerfil();return}
@@ -1378,7 +1388,8 @@ function abreFotoGrande(src,alt){cierraFotoGrande();const d=document.createEleme
   d.addEventListener('click',e=>{if(e.target.tagName!=='IMG')cierraFotoGrande()});document.body.appendChild(d);d.querySelector('button').focus()}
 function cierraFotoGrande(){const d=document.getElementById('fotoGr');if(d)d.remove()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')cierraFotoGrande()});
-document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-pf-foto]');if(!b)return;e.preventDefault();e.stopPropagation();abreFotoGrande(b.dataset.pfFoto,b.getAttribute('aria-label'))},true);
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-pf-foto]');if(!b)return;e.preventDefault();e.stopPropagation();abreFotoGrande(b.dataset.pfFoto,b.getAttribute('aria-label'));
+  if(b.dataset.pfBig&&window.KB&&window.KB.fotoGrande)window.KB.fotoGrande(b.dataset.pfBig).then(g=>{const i=document.querySelector('#fotoGr img');if(g&&i)i.src=g})},true);
 
 document.addEventListener('click',e=>{const r=e.target.closest('#rail .rkd[data-kd]');if(r){e.stopPropagation();verPerfil(r.dataset.kd)}},true);
 pintaPerfil();

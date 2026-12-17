@@ -13,7 +13,7 @@ import { iniciarTiendas } from './tiendas.js';
 import { iniciarCompeticiones } from './competiciones.js';
 import { iniciarHistorias } from './historias.js';
 import { iniciarSocial } from './social.js';
-import { COLORES_PAIS, colorPrincipal, FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, comprimeImagen, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, bandera, crearEditorFoto, limpiaIg } from './datos-kendo.js';
+import { COLORES_PAIS, colorPrincipal, FEDS, FED_LISTA, fedDePais, NOMBRES_PAIS, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, comprimeImagen, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, bandera, crearEditorFoto, miniFoto, limpiaIg } from './datos-kendo.js';
 const NC = n => (typeof window.nc === 'function' ? window.nc(n) : n); /* nombre corto: primer nombre + primer apellido */
 window.KENDO_OK = true; // la app cargó: el aviso de «no terminó de cargar» no hace falta
 window.htmlSedes = htmlSedes;
@@ -316,7 +316,14 @@ async function iniciar() {
       <div id="pfSimil"></div>
       <p class="fb-err" id="pfErr" role="alert"></p>`);
     let preguntado = false, reclamar = null;
-    const edFoto = crearEditorFoto(e$('#pfFoto'), d.foto || '', (nombreBonito(d.nombre || (user && user.displayName) || '').split(' ').map(w => w[0] || '').slice(0, 2).join('')).toUpperCase());
+    const iniFoto = (nombreBonito(d.nombre || (user && user.displayName) || '').split(' ').map(w => w[0] || '').slice(0, 2).join('')).toUpperCase();
+    const fotoIni = d.foto || d.mini || '';
+    let edFoto = crearEditorFoto(e$('#pfFoto'), fotoIni, iniFoto);
+    /* el perfil solo trae la miniatura: se cambia por la foto grande para poder ajustarla sin perder nitidez */
+    if (editar && d.mini && UID) fotoGrande(UID).then(async g => {
+      const el = e$('#pfFoto'); if (!g || g === fotoIni || !el || (await edFoto.leer()) !== undefined) return;
+      const n = el.cloneNode(false); el.replaceWith(n); edFoto = crearEditorFoto(n, g, iniFoto);
+    });
     let porTocado = !!d.gradoPorTipo;
     let fedTocada = !!fedGuardada;
     const verSho = () => { const s = e$('#pfGrado').value === SHO; e$('#pfGradoW').hidden = s; e$('#pfShoN').hidden = !s; };
@@ -379,10 +386,17 @@ async function iniciar() {
       e$('#pfOk').disabled = true;
       try {
         const foto = await edFoto.leer().catch(() => undefined);
-        if (foto !== undefined && (editar || foto)) campos.foto = foto;
-        if (editar) await updateDoc(doc(db, 'usuarios', UID), campos);
-        else await setDoc(doc(db, 'usuarios', UID), { ...campos, pts: 0, combates: 0, logros: [], creado: serverTimestamp() });
-        aplicaYo({ ...d, ...campos });
+        /* foto: la miniatura va en el perfil y la grande aparte (fotosPerfil) */
+        const local = { ...d, ...campos };
+        let mini;
+        if (foto) { mini = await miniFoto(foto); campos.mini = mini; local.mini = mini; delete local.foto; }
+        if (editar) {
+          if (foto !== undefined) { if (!foto) { campos.mini = deleteField(); delete local.mini; delete local.foto; } campos.foto = deleteField(); }
+          await updateDoc(doc(db, 'usuarios', UID), { ...campos, act: serverTimestamp() });
+        }
+        else await setDoc(doc(db, 'usuarios', UID), { ...campos, pts: 0, combates: 0, logros: [], creado: serverTimestamp(), act: serverTimestamp() });
+        if (foto !== undefined) guardaFotoGrande(foto);
+        aplicaYo(local);
         if (!editar && cert) { try { await enviaCertAlta(campos.grado, campos.gradoDesde, cert, ''); } catch (x) { console.warn('certificado', x); } }
         if (editar) { capaCierra(); aviso('Perfil actualizado'); } else { entrar(); if (reclamar) formSolicitud('perfil', reclamar.id, reclamar.nombre); else if (cert) aviso('¡Bienvenido! Enviamos tu certificado: aparecerás en Kendokas cuando un moderador lo valide.'); }
       } catch (e) { e$('#pfErr').textContent = msg(e); e$('#pfOk').disabled = false; }
@@ -395,7 +409,7 @@ async function iniciar() {
       id: 'yo', uid: UID, nombre: nombreBonito(d.nombre) || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '',
       grado: d.grado || '6º kyu', gradoDesde: d.gradoDesde || '', desde: d.desde || '',
       edad: Number(d.edad) || 0, pts: Number(d.pts) || 0, combates: Number(d.combates) || 0, logros: d.logros || [],
-      gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', foto: d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || '',
+      gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', foto: d.mini || d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || '',
       sigue: Array.isArray(d.sigue) ? d.sigue : [], examen: d.examen || null, verif: d.verif || '',
       fijados: Array.isArray(d.fijados) ? d.fijados : [], ordenFotos: Array.isArray(d.ordenFotos) ? d.ordenFotos : []
     });
@@ -423,7 +437,7 @@ async function iniciar() {
   /* ---------- convertir documentos de Firestore al formato de la app ---------- */
   function armaPosts() {
     const antes = {}; POSTS.forEach(p => { antes[p.id] = p; });
-    const lista = RAW_POSTS.map(({ id, d }) => {
+    const lista = RAW_POSTS.filter(({ d }) => !bloqueado(d.uid)).map(({ id, d }) => {
       const u = USERS[d.uid], reac = Object.assign({}, d.reac || {}), r = {};
       REAC.forEach(x => { r[x.k] = 0; });
       /* reacción mía que aún no confirmó el servidor: se muestra igual (y se vuelve a enviar) */
@@ -434,7 +448,7 @@ async function iniciar() {
         id, uid: d.uid, autor: (u && u.nombre) || d.autor || 'Kendoka', pais: (u && u.pais) || d.pais || 'PE',
         tiempo: hace(d.creado && d.creado.toMillis ? d.creado.toMillis() : 0),
         texto: d.texto || '', foto: null, media: d.media || [], r, mia: reac[UID] || null,
-        c: (d.c || []).map(c => { const cu = USERS[c.uid]; return { ...c, autor: (cu && cu.nombre) || c.autor, pais: (cu && cu.pais) || c.pais, tiempo: hace(c.t) }; }),
+        c: (d.c || []).filter(c => !bloqueado(c.uid)).map(c => { const cu = USERS[c.uid]; return { ...c, autor: (cu && cu.nombre) || c.autor, pais: (cu && cu.pais) || c.pais, tiempo: hace(c.t) }; }),
         editado: !!d.editado, draft: a.draft, gd: GUARDADOS ? GUARDADOS.has(String(id)) : !!a.gd
       };
     });
@@ -485,7 +499,7 @@ async function iniciar() {
     if (cargandoVisto) return; cargandoVisto = true;
     let l = null;
     let gl = null;
-    if (UID) try { const d = await getDoc(doc(db, 'privado', UID)); if (d.exists()) { if (Array.isArray(d.data().nfVistos)) l = d.data().nfVistos; if (Array.isArray(d.data().guardados)) gl = d.data().guardados; } } catch (e) {}
+    if (UID) try { const d = await getDoc(doc(db, 'privado', UID)); if (d.exists()) { if (Array.isArray(d.data().nfVistos)) l = d.data().nfVistos; if (Array.isArray(d.data().guardados)) gl = d.data().guardados; if (Array.isArray(d.data().bloqueados)) ponBloqueados(d.data().bloqueados); } } catch (e) {}
     if (!gl) { try { const r = localStorage.getItem(gKey()); if (r) gl = JSON.parse(r); } catch (e) {} }
     if (UID && !INVITADO) { ponGuardados(gl || []); repinta(); }
     if (!l) { try { const r = localStorage.getItem(nKey()); if (r) l = JSON.parse(r); } catch (e) {} }
@@ -514,7 +528,7 @@ async function iniciar() {
     if (window.KB && window.KB.eventosHistorias) ev.push(...window.KB.eventosHistorias());
     /* quién empezó a seguirme (social.js) */
     if (window.KB && window.KB.eventosSociales) ev.push(...window.KB.eventosSociales());
-    return ev;
+    return ev.filter(e => !bloqueado(e.uid));
   }
   const nombreDe = e => (USERS[e.uid] && USERS[e.uid].nombre) || e.autor || 'Un kendoka';
   const textoDe = e => {
@@ -688,7 +702,7 @@ async function iniciar() {
     if (!UID || !YO.verif || verifPedido) return;
     const okG = MIS_SOL.find(x => x.tipo === 'grado' && x.estado === 'aprobada' && x.objetivo === YO.grado); if (!okG) return;
     verifPedido = true;
-    updateDoc(doc(db, 'usuarios', UID), { verif: deleteField(), verifSol: okG.id }).then(() => { YO.verif = ''; repinta(); }).catch(e => { verifPedido = false; console.warn('verif', e); });
+    updateDoc(doc(db, 'usuarios', UID), { verif: deleteField(), verifSol: okG.id, act: serverTimestamp() }).then(() => { YO.verif = ''; repinta(); }).catch(e => { verifPedido = false; console.warn('verif', e); });
   }
   const solPendiente = (tipo, objetivo) => MIS_SOL.find(x => x.tipo === tipo && x.objetivo === objetivo && x.estado === 'pendiente');
   const PRIV = 'Tus datos solo los ven los moderadores de Suburi, para comprobar tu identidad y contactarte. Nunca se muestran en la app.';
@@ -798,7 +812,7 @@ async function iniciar() {
       e$('#caOk').disabled = true;
       try {
         await enviaCertAlta(YO.grado, YO.gradoDesde, f, e$('#caMsg').value);
-        if (YO.verif === 'rechazado') await updateDoc(doc(db, 'usuarios', UID), { verif: 'pendiente' });
+        if (YO.verif === 'rechazado') await updateDoc(doc(db, 'usuarios', UID), { verif: 'pendiente', act: serverTimestamp() });
         capaCierra(); aviso('¡Listo! Enviamos tu certificado. Un moderador lo validará pronto.');
       } catch (x) { e$('#caErr').textContent = msg(x); e$('#caOk').disabled = false; }
     };
@@ -811,7 +825,7 @@ async function iniciar() {
     await addDoc(collection(db, 'solicitudes'), { tipo: 'grado', objetivo: grado, objetivoNombre: grado + ' · examen del ' + fechaEx(fecha), fecha,
       gradoAntes: YO.grado, uid: UID, cuentaNombre: YO.nombre, nombreCompleto: YO.nombre, celular: '', correo: (auth.currentUser && auth.currentUser.email) || '',
       mensaje: (mensaje || '').trim().slice(0, 300), docFoto: foto, estado: 'pendiente', creado: serverTimestamp() });
-    await updateDoc(doc(db, 'usuarios', UID), { examen: { grado, fecha, estado: 'revision' } });
+    await updateDoc(doc(db, 'usuarios', UID), { examen: { grado, fecha, estado: 'revision' }, act: serverTimestamp() });
   }
   function formExamen(modo) {
     const e = examenDe(YO), i = GRADOS.indexOf(YO.grado), sig = GRADOS.slice(Math.max(1, i + 1));
@@ -837,7 +851,7 @@ async function iniciar() {
     e$('#exMFut').onclick = () => { if (pasado) formExamen(); };
     e$('#exMPas').onclick = () => { if (!pasado) formExamen('pasado'); };
     if (e$('#exQuita')) e$('#exQuita').onclick = async () => {
-      try { await updateDoc(doc(db, 'usuarios', UID), { examen: deleteField() }); capaCierra(); aviso('Examen quitado de tu perfil'); } catch (x) { e$('#exErr').textContent = msg(x); }
+      try { await updateDoc(doc(db, 'usuarios', UID), { examen: deleteField(), act: serverTimestamp() }); capaCierra(); aviso('Examen quitado de tu perfil'); } catch (x) { e$('#exErr').textContent = msg(x); }
     };
     e$('#exOk').onclick = async () => {
       const grado = e$('#exG').value, fecha = e$('#exF').value, err = t => { e$('#exErr').textContent = t; };
@@ -853,7 +867,7 @@ async function iniciar() {
       if (fecha < hoyISO()) return err('La fecha ya pasó. Si ya aprobaste, elige «Ya aprobé un examen».');
       if (diasA(fecha) > 730) return err('Elige una fecha dentro de los próximos 2 años.');
       e$('#exOk').disabled = true;
-      try { await updateDoc(doc(db, 'usuarios', UID), { examen: { grado, fecha, estado: '' } }); capaCierra(); aviso('¡Listo! Tu perfil muestra tu examen de ' + grado); exPreguntado = false; }
+      try { await updateDoc(doc(db, 'usuarios', UID), { examen: { grado, fecha, estado: '' }, act: serverTimestamp() }); capaCierra(); aviso('¡Listo! Tu perfil muestra tu examen de ' + grado); exPreguntado = false; }
       catch (x) { err(msg(x)); e$('#exOk').disabled = false; }
     };
   }
@@ -883,7 +897,7 @@ async function iniciar() {
     e$('#exSi').onclick = () => { e$('#exPaso1').hidden = true; e$('#exPaso2').hidden = false; };
     e$('#exAtras').onclick = () => { e$('#exPaso1').hidden = false; e$('#exPaso2').hidden = true; };
     e$('#exNoAp').onclick = async () => {
-      try { await updateDoc(doc(db, 'usuarios', UID), { examen: deleteField() }); capaCierra(); aviso('¡Ánimo! Cada examen te hace más fuerte. La próxima será.'); } catch (x) { err(msg(x)); }
+      try { await updateDoc(doc(db, 'usuarios', UID), { examen: deleteField(), act: serverTimestamp() }); capaCierra(); aviso('¡Ánimo! Cada examen te hace más fuerte. La próxima será.'); } catch (x) { err(msg(x)); }
     };
     e$('#exEnviar').onclick = async () => {
       const f = e$('#exCert').files[0]; if (!f) return err('Adjunta la foto de tu certificado.');
@@ -1035,10 +1049,10 @@ async function iniciar() {
     return out;
   };
   function armaTemas() {
-    TEMAS.splice(0, TEMAS.length, ...RAW_TEMAS.map(({ id, d }) => ({
+    TEMAS.splice(0, TEMAS.length, ...RAW_TEMAS.filter(({ d }) => !bloqueado(d.uid)).map(({ id, d }) => ({
       id, uid: d.uid, titulo: d.titulo || '', cat: d.cat || 'General', autor: nombreU(d.uid, d.autor), pais: d.pais || 'PE',
       tiempo: hace(msDe(d.creado)), texto: d.texto || '', media: (d.media || []).map(u => ({ t: 'foto', u })),
-      coms: (d.coms || []).map(c => ({ uid: c.uid, autor: nombreU(c.uid, c.autor), pais: c.pais || 'PE', texto: c.texto, tiempo: hace(c.t) }))
+      coms: (d.coms || []).filter(c => !bloqueado(c.uid)).map(c => ({ uid: c.uid, autor: nombreU(c.uid, c.autor), pais: c.pais || 'PE', texto: c.texto, tiempo: hace(c.t) }))
     })));
     if (typeof pintaChipsForo === 'function') pintaChipsForo();
     if (typeof pintaTemas === 'function') pintaTemas();
@@ -1082,7 +1096,7 @@ async function iniciar() {
     /* orden de las fotos del perfil y hasta 3 destacadas (las ven todos) */
     ordenPerfil(fijados, orden) {
       if (!UID || INVITADO) return Promise.reject(new Error('Necesitas una cuenta'));
-      return updateDoc(doc(db, 'usuarios', UID), { fijados: fijados.slice(0, 3).map(String), ordenFotos: orden.slice(0, 300).map(String) });
+      return updateDoc(doc(db, 'usuarios', UID), { fijados: fijados.slice(0, 3).map(String), ordenFotos: orden.slice(0, 300).map(String), act: serverTimestamp() });
     },
     puedeBorrarPost(p) { return !!(UID && !INVITADO && p && SOY_MOD); },
     puedeBorrarTema(t) { return !!(UID && !INVITADO && t && (t.uid === UID || SOY_MOD)); },
@@ -1103,33 +1117,264 @@ async function iniciar() {
     borrarArt(id) { return deleteDoc(doc(db, 'articulos', String(id))); }
   });
 
+  /* ---------- PERFILES: CARGA LIGERA ----------
+     Antes cada visita leía TODOS los perfiles de Firestore (hasta 1000 lecturas y varios MB de fotos por visita).
+     Ahora:
+       1. Si este navegador ya tiene la lista guardada (de hace menos de 1 día), se muestra al instante.
+       2. Si no, se pide a /api/perfiles: Vercel la guarda en caché 6 horas, así que no gasta lecturas de Firestore por visita.
+       3. Solo si eso falla (por ejemplo, sin la variable FIREBASE_SERVICE_ACCOUNT en Vercel) se lee todo de Firestore, como antes.
+     Después se escucha en tiempo real SOLO lo que cambia: los perfiles con «act» (hora de su último cambio) más nuevo
+     y los perfiles borrados (colección «borrados»). Todo sigue en vivo, y cuesta casi nada aunque haya miles de kendokas.
+     Las fotos de perfil viajan como miniatura (mini, ~3 KB); la grande se descarga solo al abrir ese perfil. */
+  const PF_KEY = 'suburi_perfiles_v1', PF_DIA = 24 * 3600e3, PF_MARGEN = 5 * 60e3, PF_TRAMOS = 8;
+  const PF_CAMPOS = ['nombre', 'pais', 'dojo', 'dojoId', 'grado', 'gradoDesde', 'desde', 'edad', 'pts', 'combates', 'logros', 'gradoPorTipo', 'gradoPor',
+    'reclamado', 'mini', 'rolFed', 'kamae', 'sigue', 'examen', 'verif', 'fijados', 'ordenFotos'];
+  let PF = null, PF_T = 0, PF_GEN = 0;
+  const msAct = d => (d && d.act && d.act.toMillis ? d.act.toMillis() : typeof (d && d.act) === 'number' ? d.act : 0);
+  const pfLimpia = d => {
+    const o = {}; PF_CAMPOS.forEach(k => { if (d[k] !== undefined && d[k] !== null) o[k] = d[k]; });
+    const a = msAct(d); if (a) o.act = a;
+    if (!o.mini && typeof d.foto === 'string' && d.foto) o.foto = d.foto;   /* perfil aún sin miniatura */
+    return o;
+  };
+  const jugadorDe = (id, d) => ({ id, uid: id, nombre: nombreBonito(d.nombre) || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '', grado: d.grado || '6º kyu',
+    gradoDesde: d.gradoDesde || '', desde: d.desde || '', edad: Number(d.edad) || 0, pts: Number(d.pts) || 0,
+    combates: Number(d.combates) || 0, logros: d.logros || [],
+    gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', reclamado: d.reclamado !== false, foto: d.mini || d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || '', sigue: Array.isArray(d.sigue) ? d.sigue : [], examen: d.examen || null, verif: d.verif || '',
+    fijados: Array.isArray(d.fijados) ? d.fijados : [], ordenFotos: Array.isArray(d.ordenFotos) ? d.ordenFotos : [] });
+  function publicaPerfiles() {
+    if (!PF) return;
+    const otros = [];
+    PF.forEach((d, id) => { if (id === UID) return; const j = jugadorDe(id, d); USERS[id] = j; otros.push(j); });
+    Object.keys(USERS).forEach(k => { if (k !== UID && !PF.has(k)) delete USERS[k]; });
+    JUGADORES.splice(0, JUGADORES.length, ...otros, ...(INVITADO ? [] : [YO]));
+    Object.keys(FOTO_AV).forEach(k => delete FOTO_AV[k]);
+    [...otros, ...(INVITADO ? [] : [YO])].forEach(j => { if (j.foto) FOTO_AV[j.nombre] = j.foto; });
+    armaPosts(); armaDojos(); armaTemas(); armaArts(); repinta(); revisaExamen();
+    if (window.KB && window.KB.refrescaPerfilDojo) window.KB.refrescaPerfilDojo();
+    if (primeraVez) {
+      primeraVez = false;
+      const m = /#perfil=([^&]+)/.exec(location.hash);
+      if (m && m[1] !== UID) setTimeout(() => window.verPerfil(decodeURIComponent(m[1])), 150);
+    }
+  }
+  const publicaPronto = (() => { let t = 0; return () => { clearTimeout(t); t = setTimeout(publicaPerfiles, 40); }; })();
+  /* copia en el navegador (si no cabe, no pasa nada: la próxima vez se pide a /api/perfiles) */
+  const pfGuarda = (() => { let t = 0; const ya = () => {
+    clearTimeout(t); t = 0; if (!PF) return;
+    try { localStorage.setItem(PF_KEY, JSON.stringify({ v: 1, g: Date.now(), t: PF_T, u: Object.fromEntries(PF) })); }
+    catch (e) { try { localStorage.removeItem(PF_KEY); } catch (x) {} }
+  }; addEventListener('pagehide', () => { if (t) ya(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && t) ya(); });
+  return () => { if (!t) t = setTimeout(ya, 15000); }; })();
+  function pfLeeCache() {
+    try {
+      const c = JSON.parse(localStorage.getItem(PF_KEY) || 'null');
+      if (c && c.v === 1 && c.t > 0 && c.u && Date.now() - c.g < PF_DIA) return { t: c.t, u: c.u };
+    } catch (e) {}
+    return null;
+  }
+  async function pfDeApi() {
+    if (location.protocol !== 'https:' && location.hostname !== 'localhost') return null;
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 15000);
+    try {
+      const rs = await Promise.all(Array.from({ length: PF_TRAMOS }, (_, i) => fetch('/api/perfiles?tramo=' + i, { signal: ctl.signal })
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })));
+      const u = {}; let t = Infinity;
+      rs.forEach(r => { if (!r || !r.u || !(r.t > 0)) throw new Error('respuesta rara'); Object.assign(u, r.u); t = Math.min(t, r.t); });
+      return { t, u };
+    } catch (e) { console.warn('perfiles (api)', e); return null; }
+    finally { clearTimeout(tm); }
+  }
+  async function pfArranca() {
+    const gen = ++PF_GEN;
+    PF = null; PF_T = 0;
+    const base = pfLeeCache() || await pfDeApi();
+    if (gen !== PF_GEN) return;
+    /* mi propio perfil siempre directo de Firestore (1 lectura) */
+    if (UID && !INVITADO) parar.push(onSnapshot(doc(db, 'usuarios', UID), s => {
+      if (gen !== PF_GEN || !s.exists()) return;
+      const d = s.data({ serverTimestamps: 'estimate' });
+      aplicaYo(d); revisaVerif(); if (PF) PF.set(UID, pfLimpia(d));
+      if (d.foto && !d.mini) migraMiFoto(d.foto);
+      publicaPronto();
+    }, e => console.warn('mi perfil', e)));
+    if (!base) { pfCompleto(gen); return; }
+    PF = new Map(Object.entries(base.u)); PF_T = base.t;
+    publicaPerfiles(); pfGuarda();
+    const desde = F.Timestamp.fromMillis(Math.max(0, PF_T - PF_MARGEN));
+    parar.push(onSnapshot(query(collection(db, 'usuarios'), where('act', '>', desde)), snap => {
+      if (gen !== PF_GEN) return;
+      let hubo = false;
+      snap.docChanges().forEach(c => {
+        hubo = true;
+        if (c.type === 'removed') { PF.delete(c.doc.id); return; }
+        const d = c.doc.data({ serverTimestamps: 'estimate' }); PF.set(c.doc.id, pfLimpia(d));
+        const a = msAct(d); if (a > PF_T && !c.doc.metadata.hasPendingWrites) PF_T = a;
+      });
+      if (hubo) { publicaPronto(); pfGuarda(); }
+    }, e => console.warn('perfiles (cambios)', e)));
+    parar.push(onSnapshot(query(collection(db, 'borrados'), where('t', '>', desde)), snap => {
+      if (gen !== PF_GEN) return;
+      let hubo = false;
+      snap.docChanges().forEach(c => { if (c.type === 'added' && PF.has(c.doc.id)) { PF.delete(c.doc.id); hubo = true; } });
+      if (hubo) { publicaPronto(); pfGuarda(); }
+    }, e => console.warn('perfiles (borrados)', e)));
+  }
+  /* plan C: todo desde Firestore (como antes) */
+  function pfCompleto(gen) {
+    parar.push(onSnapshot(query(collection(db, 'usuarios'), limit(5000)), snap => {
+      if (gen !== PF_GEN) return;
+      const m = new Map(); let t = 0;
+      snap.forEach(s => { const d = s.data({ serverTimestamps: 'estimate' }); m.set(s.id, pfLimpia(d)); const a = msAct(d); if (a > t && !s.metadata.hasPendingWrites) t = a; });
+      if (UID && PF && PF.has(UID) && !m.has(UID)) m.set(UID, PF.get(UID));
+      PF = m; PF_T = t || Date.now() - 30 * 60e3;
+      publicaPerfiles(); pfGuarda();
+    }, e => aviso(msg(e))));
+  }
+
+  /* ---------- foto de perfil grande (fotosPerfil/{uid}) ---------- */
+  const FOTO_GRANDE = new Map();
+  function fotoGrande(uid) {
+    if (!uid) return Promise.resolve('');
+    if (!FOTO_GRANDE.has(uid)) FOTO_GRANDE.set(uid, getDoc(doc(db, 'fotosPerfil', uid))
+      .then(s => (s.exists() && s.data().foto) || (PF && PF.get(uid) && PF.get(uid).foto) || '')
+      .catch(() => (PF && PF.get(uid) && PF.get(uid).foto) || ''));
+    return FOTO_GRANDE.get(uid);
+  }
+  function guardaFotoGrande(foto) {
+    if (!UID) return Promise.resolve();
+    FOTO_GRANDE.set(UID, Promise.resolve(foto || ''));
+    return (foto ? setDoc(doc(db, 'fotosPerfil', UID), { foto }) : deleteDoc(doc(db, 'fotosPerfil', UID))).catch(e => console.warn('foto grande', e));
+  }
+  /* cuentas antiguas: la foto grande estaba dentro del perfil. Se pasa sola a fotosPerfil la primera vez que entran. */
+  let migrando = false;
+  async function migraMiFoto(foto) {
+    if (migrando || !UID) return; migrando = true;
+    try {
+      const mini = await miniFoto(foto);
+      await setDoc(doc(db, 'fotosPerfil', UID), { foto });
+      await updateDoc(doc(db, 'usuarios', UID), { mini, foto: deleteField(), act: serverTimestamp() });
+      FOTO_GRANDE.set(UID, Promise.resolve(foto));
+    } catch (e) { console.warn('migrar foto', e); }
+  }
+  window.KB = Object.assign(window.KB || {}, { fotoGrande });
+
+  /* ---------- BLOQUEAR Y REPORTAR ----------
+     Bloquear: la lista va en privado/{uid}.bloqueados (solo la ve su dueño). No ves sus publicaciones, comentarios,
+     historias, temas del foro ni avisos, y las reglas de Firestore no le dejan escribirte mensajes. No se le avisa.
+     Reportar: crea reportes/{quien}_{a quién}_{tipo}_{ref}. Solo los moderadores los leen (pestaña «Reportes» del panel).
+     El id evita que una misma persona reporte lo mismo muchas veces. */
+  let BLOQUEADOS = new Set();
+  const bKey = () => 'suburi_bloq_' + (UID || '');
+  function bloqueado(uid) { return !!uid && BLOQUEADOS.has(String(uid)); }
+  function rehaceBloq() {
+    armaPosts(); armaTemas(); repinta(); actualizaNotif();
+    const KB = window.KB || {};
+    if (KB.rehaceHistorias) KB.rehaceHistorias();
+    if (KB.social && KB.social.refresca) KB.social.refresca();
+  }
+  function ponBloqueados(l, repintar = true) {
+    const n = new Set((l || []).map(String));
+    const igual = n.size === BLOQUEADOS.size && [...n].every(x => BLOQUEADOS.has(x));
+    BLOQUEADOS = n; try { localStorage.setItem(bKey(), JSON.stringify([...BLOQUEADOS])); } catch (e) {}
+    if (repintar && !igual) rehaceBloq();
+  }
+  function cargaBloqLocal() { let l = []; try { l = JSON.parse(localStorage.getItem(bKey()) || '[]'); } catch (e) {} BLOQUEADOS = new Set(Array.isArray(l) ? l.map(String) : []); }
+  const nomDe = uid => NC(nombreU(uid, 'esta persona'));
+  function confirma(titulo, texto, si, alAceptar) {
+    capaAbre(`<h3 style="margin:4px 0 8px">${titulo}</h3><p class="fb-nota">${texto}</p><p class="fb-err" id="bqErr"></p>
+      <div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="btn claro" id="bqNo">Cancelar</button><button type="button" class="btn rojo" id="bqOk">${si}</button></div>`);
+    e$('#bqNo').onclick = capaCierra;
+    e$('#bqOk').onclick = async () => { e$('#bqOk').disabled = true; try { await alAceptar(); capaCierra(); } catch (x) { e$('#bqErr').textContent = msg(x); e$('#bqOk').disabled = false; } };
+  }
+  function bloquear(uid) {
+    if (!UID || INVITADO || !uid || uid === UID) return;
+    const n = h(nomDe(uid));
+    confirma(`¿Bloquear a ${n}?`, `No verás sus publicaciones, comentarios, historias ni temas del foro, y no podrá escribirte mensajes. No se le avisa. Puedes desbloquearlo cuando quieras desde su perfil.`, 'Bloquear', async () => {
+      await setDoc(doc(db, 'privado', UID), { bloqueados: F.arrayUnion(uid) }, { merge: true });
+      if ((YO.sigue || []).includes(uid)) updateDoc(doc(db, 'usuarios', UID), { sigue: F.arrayRemove(uid), act: serverTimestamp() }).catch(e => console.warn('dejar de seguir', e));
+      ponBloqueados([...BLOQUEADOS, uid]);
+      aviso(`Bloqueaste a ${nomDe(uid)}`);
+    });
+  }
+  async function desbloquear(uid) {
+    if (!UID || !uid) return;
+    try {
+      await setDoc(doc(db, 'privado', UID), { bloqueados: F.arrayRemove(uid) }, { merge: true });
+      ponBloqueados([...BLOQUEADOS].filter(x => x !== uid)); aviso(`Desbloqueaste a ${nomDe(uid)}`);
+    } catch (e) { aviso(msg(e)); }
+  }
+  const MOTIVOS = [['spam', 'Spam o publicidad'], ['acoso', 'Acoso, insultos o amenazas'], ['inapropiado', 'Contenido inapropiado o violento'],
+    ['falso', 'Perfil falso o se hace pasar por otra persona'], ['otro', 'Otro motivo']];
+  function reportar(uid, postId) {
+    if (!UID || INVITADO) { aviso('Crea tu cuenta para reportar'); return; }
+    if (!uid || uid === UID) return;
+    const raw = postId ? RAW_POSTS.find(x => String(x.id) === String(postId)) : null;
+    const tipo = raw ? 'post' : 'perfil', ref = raw ? String(raw.id) : 'p';
+    const muestra = raw ? String(raw.d.texto || ((raw.d.media || []).length ? '(publicación con foto o video)' : '')).slice(0, 300) : '';
+    const n = h(nomDe(uid));
+    capaAbre(`<h3 style="margin:4px 0 8px">${tipo === 'post' ? 'Reportar publicación' : 'Reportar a ' + n}</h3>
+      <p class="fb-nota">Lo revisa un moderador de Suburi. ${n} no sabrá quién lo reportó.</p>
+      <div role="radiogroup" aria-label="Motivo" style="display:flex;flex-direction:column;gap:6px;margin:10px 0">${MOTIVOS.map(([k, t], i) =>
+        `<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:0"><input type="radio" name="rpMot" value="${k}"${i ? '' : ' checked'} style="width:auto;min-height:0">${t}</label>`).join('')}</div>
+      <label for="rpTx">Cuéntanos más (opcional)</label><textarea id="rpTx" maxlength="500" style="width:100%;min-height:70px;border:1px solid #BDBBB1;border-radius:6px;padding:8px;font:inherit"></textarea>
+      ${bloqueado(uid) ? '' : `<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="rpBq" style="width:auto;min-height:0">Bloquear también a ${n}</label>`}
+      <p class="fb-err" id="rpErr"></p>
+      <div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="btn claro" id="rpNo">Cancelar</button><button type="button" class="btn rojo" id="rpOk">Enviar reporte</button></div>`);
+    e$('#rpNo').onclick = capaCierra;
+    e$('#rpOk').onclick = async () => {
+      const bt = e$('#rpOk'); bt.disabled = true;
+      const motivo = (document.querySelector('input[name="rpMot"]:checked') || {}).value || 'otro';
+      const tambienBloq = e$('#rpBq') && e$('#rpBq').checked;
+      try {
+        await setDoc(doc(db, 'reportes', `${UID}_${uid}_${tipo}_${ref}`), {
+          uid: UID, quien: YO.nombre, objetivo: uid, objetivoNombre: nombreU(uid, '').slice(0, 80), tipo, ref, motivo,
+          texto: e$('#rpTx').value.trim().slice(0, 500), muestra, creado: serverTimestamp()
+        });
+      } catch (x) {
+        if (x && x.code === 'permission-denied') { capaCierra(); aviso('Ya habías reportado esto. Un moderador lo está revisando.'); }
+        else { e$('#rpErr').textContent = msg(x); bt.disabled = false; return; }
+      }
+      if (tambienBloq) {
+        try { await setDoc(doc(db, 'privado', UID), { bloqueados: F.arrayUnion(uid) }, { merge: true }); ponBloqueados([...BLOQUEADOS, uid]); }
+        catch (x) { console.warn('bloquear', x); }
+      }
+      capaCierra(); aviso(tambienBloq ? 'Gracias. Reporte enviado y persona bloqueada.' : 'Gracias. Un moderador revisará el reporte.');
+    };
+  }
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-rep-post],[data-rep-perfil],[data-bloq],[data-desbloq],[data-pf-mas]'); if (!t) return;
+    const d = t.dataset;
+    if (d.pfMas !== undefined) { e.stopPropagation(); const m = t.parentElement.querySelector('.pmenu'); if (m) m.hidden = !m.hidden; return; }
+    if (typeof cierraPm === 'function') cierraPm();
+    const m = t.closest('.pmenu'); if (m) m.hidden = true;
+    if (d.repPost) { const p = RAW_POSTS.find(x => String(x.id) === d.repPost); if (p) reportar(p.d.uid, p.id); }
+    else if (d.repPerfil) reportar(d.repPerfil);
+    else if (d.bloq) bloquear(d.bloq);
+    else if (d.desbloq) desbloquear(d.desbloq);
+  });
+  document.addEventListener('click', e => { if (!(e.target.closest && e.target.closest('.pf-mas'))) document.querySelectorAll('.pf-mas .pmenu:not([hidden])').forEach(x => { x.hidden = true; }); });
+  window.KB = Object.assign(window.KB || {}, {
+    bloqueado, puedeReportar: () => !!UID && !INVITADO,
+    /* botones del perfil de otra persona: «⋯» con Reportar y Bloquear, o aviso de bloqueado */
+    menuPerfil(y) {
+      const uid = y.uid || y.id; if (!UID || INVITADO || !uid || uid === UID || y.reclamado === false) return '';
+      return `<span class="pmw pf-mas"><button type="button" class="btn claro" data-pf-mas aria-haspopup="true" aria-label="Más opciones">⋯</button><div class="pmenu" role="menu" hidden>
+        <button type="button" role="menuitem" data-rep-perfil="${h(uid)}">Reportar</button>
+        ${bloqueado(uid) ? `<button type="button" role="menuitem" data-desbloq="${h(uid)}">Desbloquear</button>` : `<button type="button" role="menuitem" class="pm-del" data-bloq="${h(uid)}">Bloquear</button>`}</div></span>`;
+    },
+    avisoBloqueado(y) {
+      const uid = y.uid || y.id;
+      return `<p class="meta" style="flex-basis:100%;margin:4px 0">Bloqueaste a esta persona: no ves su contenido y no puede escribirte.</p><button type="button" class="btn claro" data-desbloq="${h(uid)}">Desbloquear</button><button type="button" class="btn claro" data-rep-perfil="${h(uid)}">Reportar</button>`;
+    }
+  });
+
   /* ---------- escuchar cambios en tiempo real ---------- */
   function entrar() {
     capaCierra();
     parar.forEach(f => f()); parar = [];
-    parar.push(onSnapshot(query(collection(db, 'usuarios'), limit(1000)), snap => {
-      const otros = [];
-      snap.forEach(s => {
-        const d = s.data();
-        if (s.id === UID) { aplicaYo(d); revisaVerif(); return; }
-        const j = { id: s.id, uid: s.id, nombre: nombreBonito(d.nombre) || 'Kendoka', pais: d.pais || 'PE', dojo: d.dojo || '', dojoId: d.dojoId || '', grado: d.grado || '6º kyu',
-          gradoDesde: d.gradoDesde || '', desde: d.desde || '', edad: Number(d.edad) || 0, pts: Number(d.pts) || 0,
-          combates: Number(d.combates) || 0, logros: d.logros || [],
-          gradoPorTipo: d.gradoPorTipo || '', gradoPor: d.gradoPor || '', reclamado: d.reclamado !== false, foto: d.foto || '', rolFed: d.rolFed || '', kamae: d.kamae || '', sigue: Array.isArray(d.sigue) ? d.sigue : [], examen: d.examen || null, verif: d.verif || '',
-          fijados: Array.isArray(d.fijados) ? d.fijados : [], ordenFotos: Array.isArray(d.ordenFotos) ? d.ordenFotos : [] };
-        USERS[s.id] = j; otros.push(j);
-      });
-      JUGADORES.splice(0, JUGADORES.length, ...otros, ...(INVITADO ? [] : [YO]));
-      Object.keys(FOTO_AV).forEach(k => delete FOTO_AV[k]);
-      [...otros, ...(INVITADO ? [] : [YO])].forEach(j => { if (j.foto) FOTO_AV[j.nombre] = j.foto; });
-      armaPosts(); armaDojos(); armaTemas(); armaArts(); repinta(); revisaExamen();
-      if (window.KB && window.KB.refrescaPerfilDojo) window.KB.refrescaPerfilDojo();
-      if (primeraVez) {
-        primeraVez = false;
-        const m = /#perfil=([^&]+)/.exec(location.hash);
-        if (m && m[1] !== UID) setTimeout(() => window.verPerfil(decodeURIComponent(m[1])), 150);
-      }
-    }, e => aviso(msg(e))));
+    cargaBloqLocal();
+    pfArranca();
     escuchaDojos(); if (!INVITADO) escuchaSolicitudes(); escuchaForoMercado();
     iniciarTiendas({ db, F, parar, uid: () => UID, aviso, h, nombreDe: nombreU, hace, msDe, fotosA });
     iniciarCompeticiones({ db, F, parar, uid: () => UID, aviso, msDe });
@@ -1163,7 +1408,7 @@ async function iniciar() {
   function salirInvitado() {
     try { localStorage.removeItem(INV_KEY); } catch (e) {}
     INVITADO = false; document.body.classList.remove('invitado');
-    parar.forEach(f => f()); parar = [];
+    parar.forEach(f => f()); parar = []; PF_GEN++;
     if (e$('#fbSalir')) e$('#fbSalir').textContent = 'Cerrar sesión';
     pantallaAcceso();
   }
@@ -1398,7 +1643,7 @@ async function iniciar() {
   if (A.getRedirectResult && !ES_APP) A.getRedirectResult(auth).catch(e => { if (e && e.code !== 'auth/no-auth-event') pantallaAcceso(msg(e)); });
   A.onAuthStateChanged(auth, async user => {
     AUTH_LISTO = true;
-    parar.forEach(f => f()); parar = [];
+    parar.forEach(f => f()); parar = []; PF_GEN++;
     if (user) { INVITADO = false; document.body.classList.remove('invitado'); try { localStorage.removeItem(INV_KEY); } catch (e) {} }
     if (!user) {
       let inv = false; try { inv = localStorage.getItem(INV_KEY) === '1'; } catch (e) {}

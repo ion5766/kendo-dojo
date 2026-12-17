@@ -28,7 +28,7 @@ const nombreDe = uid => { const p = persona(uid); return p ? p.nombre : 'Kendoka
 const avatar = n => (typeof av === 'function' ? av(n) : `<div class="av">${h((n || '?')[0])}</div>`);
 const sigueDe = uid => { const p = persona(uid); return (p && p.sigue) || []; };
 const idChat = (a, b) => [a, b].sort().join('_');
-const err = e => C.aviso('No se pudo: ' + (e && (e.code || e.message) || 'error'));
+const err = e => C.aviso(e && e.code === 'permission-denied' && ABIERTO ? 'No se pudo enviar: esta persona no recibe tus mensajes.' : 'No se pudo: ' + (e && (e.code || e.message) || 'error'));
 const hora = ms => { if (!ms) return ''; const d = new Date(ms), hoy = new Date(); return d.toDateString() === hoy.toDateString() ? d.toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString(LOC(), { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' }); };
 const repintaPerfil = () => { if (typeof pintaPerfil === 'function') try { pintaPerfil(); } catch (e) {} };
 
@@ -133,7 +133,7 @@ async function alternar(y) {
   me.sigue = ya ? (me.sigue || []).filter(x => x !== u) : [...(me.sigue || []), u];
   repintaPerfil();
   try {
-    await C.F.updateDoc(C.F.doc(C.db, 'usuarios', yo()), { sigue: ya ? C.F.arrayRemove(u) : C.F.arrayUnion(u) });
+    await C.F.updateDoc(C.F.doc(C.db, 'usuarios', yo()), { sigue: ya ? C.F.arrayRemove(u) : C.F.arrayUnion(u), act: C.F.serverTimestamp() });
     C.aviso(ya ? 'Dejaste de seguir a ' + y.nombre : 'Ahora sigues a ' + y.nombre);
   } catch (e) {
     me.sigue = ya ? [...(me.sigue || []), u] : (me.sigue || []).filter(x => x !== u);
@@ -185,8 +185,11 @@ function palomitas(c, t, pend) {
   if (en && en >= t) return `<span class="msj-tk" title="Entregado" aria-label="Entregado">${TK2}</span>`;
   return `<span class="msj-tk" title="Enviado" aria-label="Enviado">${TK1}</span>`;
 }
+/* personas que bloqueé: sus chats no salen ni cuentan (firebase-app.js) */
+const bloq = u => !!(window.KB && window.KB.bloqueado && window.KB.bloqueado(u));
+const visibles = () => [...CHATS.values()].filter(c => !bloq(otroDe(c)));
 function marcaBoton() {
-  const n = [...CHATS.values()].filter(sinLeer).length;
+  const n = visibles().filter(sinLeer).length;
   botones.forEach(b => { const s = b.querySelector('.nf-num'); s.hidden = !n; s.textContent = n > 99 ? '99+' : n; b.setAttribute('aria-label', n ? `Mensajes: ${n} sin leer` : 'Mensajes'); });
 }
 function ponBotones() {
@@ -243,7 +246,7 @@ function cierraChat() { if (paraMsj) { paraMsj(); paraMsj = null; } ABIERTO = nu
 function pintaLista() {
   const L = $q('#msLista'); if (!L) return;
   const q = sinTildes(Q.trim());
-  const chats = [...CHATS.values()].sort((a, b) => (b.act || 0) - (a.act || 0))
+  const chats = visibles().sort((a, b) => (b.act || 0) - (a.act || 0))
     .filter(c => !q || sinTildes(nombreDe(otroDe(c))).includes(q));
   let html = chats.map(c => {
     const u = otroDe(c), n = nombreDe(u), nuevo = sinLeer(c);
@@ -260,6 +263,7 @@ function pintaLista() {
 
 function abreChat(uid) {
   if (!uid || uid === yo()) return;
+  if (bloq(uid)) { C.aviso('Bloqueaste a esta persona. Desbloquéala desde su perfil para escribirle.'); return; }
   const m = modal(); m.classList.add('en-chat');
   const id = idChat(yo(), uid);
   if (ABIERTO !== id) { cierraChat(); ABIERTO = id; OTRO = uid; }
@@ -436,7 +440,8 @@ export function iniciarSocial(ctx) {
     sigo, alternar,
     seguidores: y => seguidoresDe(uidDe(y)).length,
     seguidos: y => seguidosDe(uidDe(y)).length,
-    lista, mensaje: y => abre(uidDe(y)), enviarA
+    lista, mensaje: y => abre(uidDe(y)), enviarA,
+    refresca: () => { marcaBoton(); pintaLista(); if (ABIERTO && OTRO && bloq(OTRO)) cierra(); }
   };
   window.KB.eventosSociales = eventos;
   window.KB.salirSocial = () => { CHATS.clear(); cierra(); marcaBoton(); };

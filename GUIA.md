@@ -20,6 +20,7 @@ Esta carpeta tiene todo lo necesario:
 | `musica/` | Música de las historias (6 pistas originales de Suburi, libres de derechos). Para añadir otra, sube el .mp3 aquí y agrégala a la lista `MUSICA` en historias.js |
 | `mapa-paises.js` | Contornos de los países para el mapa de dojos (archivo generado, no se edita) |
 | `firestore.rules` | Reglas de seguridad de la base de datos |
+| `api/perfiles.js` | Entrega la lista de kendokas desde la caché de Vercel, para que entrar a la app no gaste lecturas de Firestore |
 
 Si `firebase-config.js` todavía dice `PEGA_AQUI`, la app funciona en **modo demostración** con los datos de ejemplo.
 
@@ -213,3 +214,35 @@ Luego vuelve a generar e instalar la app (o súbela otra vez a Play Store). El `
 **Después de subir los archivos:** en Firebase → Firestore → Reglas, pega otra vez el contenido de `firestore.rules` y pulsa **Publicar** (las reglas nuevas aceptan el tipo de aviso «menciones»). Si no lo haces, todo funciona igual, solo que no llegarán avisos push de menciones.
 
 Archivos: `tema.js` (nuevo), `app.js`, `estilos.css`, `index.html`, `firebase-app.js`, `notificaciones.js`, `dojo-perfil.js`, `actualiza.js`, `api/notificar.js`, `firestore.rules`, `GUIA.md`.
+
+---
+
+## Reportar, bloquear y carga ligera de perfiles
+
+**Reportar.** En el perfil de otra persona, el botón **⋯** tiene **Reportar** y **Bloquear**. En las publicaciones de otros, el menú **⋯** tiene **Reportar publicación** y **Bloquear a …**. Se elige el motivo (spam, acoso, contenido inapropiado, perfil falso u otro) y se puede escribir un detalle. Una persona no puede reportar lo mismo dos veces. La persona reportada no sabe quién la reportó.
+
+**Panel de moderadores → pestaña «Reportes».** Agrupa los reportes por cuenta y pone primero a quien reportaron más personas distintas. Desde ahí: ver el perfil, ver o borrar la publicación, quitar la foto de perfil y **Listo** (cierra esos reportes).
+
+**Bloquear.** Quien bloquea deja de ver las publicaciones, comentarios, historias, temas del foro y avisos de esa persona, y deja de seguirla. La persona bloqueada no puede escribirle mensajes (lo impiden las reglas de Firestore, no solo la app) y no le llegan avisos push de sus menciones. No se le avisa. Se desbloquea desde su perfil. Así cada kendoka resuelve solo las molestias pequeñas y los moderadores solo ven lo serio.
+
+**Carga ligera.** Antes, cada visita descargaba todos los perfiles con sus fotos (hasta 1000 lecturas de Firestore y varios MB). Ahora:
+- La foto de perfil se guarda en dos tamaños: una miniatura de unos 3 KB dentro del perfil (para avatares y listas) y la grande aparte (`fotosPerfil`), que solo se descarga al abrir ese perfil.
+- El navegador guarda la lista de kendokas un día. Si no la tiene, la pide a `/api/perfiles`, que Vercel guarda en caché 6 horas: miles de visitas gastan solo unas pocas lecturas al día.
+- Después solo se escuchan en vivo los perfiles que cambiaron (campo `act`) y los borrados (`borrados`). Todo sigue en tiempo real.
+- Si `/api/perfiles` falla (por ejemplo, sin la variable `FIREBASE_SERVICE_ACCOUNT` en Vercel), la app carga los perfiles de Firestore como antes, así que nunca se queda sin datos.
+
+### Pasos (una sola vez, en este orden)
+1. **Reglas.** Firebase → Firestore → **Reglas** → pega todo `firestore.rules` → **Publicar**. Hazlo justo antes de subir los archivos: las reglas nuevas piden que cada cambio de perfil lleve su hora (`act`).
+2. **Subir los archivos a GitHub en un solo commit** (arrastra todo el contenido de la carpeta). Es nuevo `api/perfiles.js`; cambian `app.js`, `estilos.css`, `firebase-app.js`, `datos-kendo.js`, `historias.js`, `social.js`, `moderadores.html`, `api/notificar.js`, `firestore.rules` y `GUIA.md`.
+3. Comprueba que en Vercel → Settings → Environment Variables sigue `FIREBASE_SERVICE_ACCOUNT` (la misma de los avisos push). Si no la tienes, la app funciona igual, pero sin el ahorro grande.
+4. **Panel de moderadores → Perfiles → «Aligerar fotos de perfil».** Púlsalo una vez: pasa todas las fotos antiguas al formato ligero (cada kendoka que entra también se pasa solo, pero así no queda ninguno).
+
+### Probar
+- Abre `https://suburi-app.vercel.app/api/perfiles?tramo=0`: debe salir un texto con `"u":{…}`. Si sale un error de `FIREBASE_SERVICE_ACCOUNT`, revisa el paso 3.
+- Con dos cuentas: reporta a la otra y mira la pestaña Reportes del panel. Bloquéala e intenta escribirte desde ella: el mensaje no sale.
+
+| Qué pasa | Solución |
+|---|---|
+| «Missing or insufficient permissions» al editar el perfil o seguir a alguien | Falta publicar las reglas (paso 1), o esa pestaña tenía la versión vieja: recarga |
+| Las fotos de perfil se ven borrosas en el perfil | Normal un instante: primero sale la miniatura y luego la grande |
+| Una cuenta borrada sigue saliendo en un navegador | Se quita sola en menos de un día (la copia guardada caduca) |

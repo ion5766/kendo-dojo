@@ -855,16 +855,23 @@ export function iniciarHistorias(ctx) {
   }
   if (!yo()) { HIST.clear(); pintaFila(); return; }   /* invitado: sin historias */
   const desde = C.F.Timestamp.fromMillis(Date.now() - DIA);
-  C.parar.push(C.F.onSnapshot(C.F.query(C.F.collection(C.db, 'historias'), C.F.where('creado', '>', desde)), s => {
+  /* la última lista recibida se guarda para rehacerla al bloquear o desbloquear a alguien */
+  let ultima = null;
+  const bloq = uid => !!(window.KB && window.KB.bloqueado && window.KB.bloqueado(uid));
+  window.KB.rehaceHistorias = () => { if (ultima) carga(ultima); };
+  C.parar.push(C.F.onSnapshot(C.F.query(C.F.collection(C.db, 'historias'), C.F.where('creado', '>', desde)), s => carga(s), e => console.warn('historias', e)));
+  function carga(s) {
+    ultima = s;
     HIST.clear();
     s.docs.forEach(d => {
       const v = d.data({ serverTimestamps: 'estimate' });
+      if (bloq(v.uid)) return;
       HIST.set(d.id, { id: d.id, uid: v.uid, dojoId: v.dojoId || '', autor: v.autor || '', foto: v.foto || '', video: v.video || '', vpath: v.vpath || '', poster: typeof v.poster === 'string' && v.poster.startsWith('data:image/jpeg;base64,') ? v.poster : '', texto: v.texto || '', ty: typeof v.ty === 'number' ? v.ty : .5, fondo: v.fondo || '', musica: v.musica && typeof v.musica.id === 'string' ? { id: v.musica.id, ini: +v.musica.ini || 0 } : null, t: C.msDe(v.creado) || Date.now() });
     });
     escuchaVistas(); sincronizaVistas();
     if (!V) pintaFila();
     if (window.actualizaNotif) window.actualizaNotif();
-  }, e => console.warn('historias', e)));
+  }
   pintaFila();
   limpia();
 }

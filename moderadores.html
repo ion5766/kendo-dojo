@@ -145,7 +145,7 @@ header a:hover,header button:hover{background:var(--hover)}
 <noscript><div style="padding:20px;font:18px/1.5 Arial,sans-serif;background:#fff;color:#000">Suburi necesita JavaScript. Act&iacute;valo en tu navegador o abre la p&aacute;gina en Chrome, Safari o Firefox.</div></noscript>
 <script type="module">
 import { firebaseConfig } from './firebase-config.js';
-import { NOMBRES_PAIS, bandera, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, datosFusionados, crearEditorFoto, ajustarFoto, FEDS, FED_LISTA, limpiaIg } from './datos-kendo.js';
+import { NOMBRES_PAIS, bandera, claveDojo, crearEditorSedes, htmlSedes, sedesDe, crearEditorLogo, activaVisor, cargaFotosDojo, guardaFotosDojo, pintaFotosSedes, crearSelectorDojo, nombreCompletoOk, nombreBonito, nombresParecidos, datosFusionados, crearEditorFoto, ajustarFoto, miniFoto, FEDS, FED_LISTA, limpiaIg } from './datos-kendo.js';
 window.KENDO_OK = true;
 activaVisor();
 const CDN = 'https://www.gstatic.com/firebasejs/11.10.0/';
@@ -163,10 +163,29 @@ if (window.KENDO_VIEJO) {
 } else (async () => {
   const [{ initializeApp }, A, F] = await Promise.all([import(CDN + 'firebase-app.js'), import(CDN + 'firebase-auth.js'), import(CDN + 'firebase-firestore.js')]);
   const app = initializeApp(firebaseConfig), auth = A.getAuth(app), db = F.getFirestore(app);
-  const { doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, deleteField, writeBatch, collection, query, where, onSnapshot, serverTimestamp } = F;
+  const { doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, deleteField, writeBatch, collection, query, where, orderBy, limit, onSnapshot, serverTimestamp } = F;
   let selDojo = null, edFotoU = null, CUENTAS = null, parar = [], TAB = 'pendiente', UID = null, YO_NOMBRE = 'Moderador', edCrear = null, edLogo = null, EDIT = null, VOLVER = 'aprobado', PEDIT = null;
   const FOTOS = new Map();
-  const DATOS = { pendiente: [], aprobado: [], solicitudes: [], perfiles: [] };
+  const DATOS = { pendiente: [], aprobado: [], solicitudes: [], perfiles: [], reportes: [] };
+  /* ---------- fotos de perfil: miniatura en el perfil (lista ligera) y la grande aparte en fotosPerfil ---------- */
+  const fotoDe = d => d.mini || d.foto || '';
+  /* añade al lote los cambios para poner (foto = dataURL) o quitar (foto = '') la foto de un perfil */
+  async function campoFoto(b, uid, foto) {
+    if (foto) { const mini = await miniFoto(foto); b.set(doc(db, 'fotosPerfil', uid), { foto }); return { mini, foto: deleteField() }; }
+    b.delete(doc(db, 'fotosPerfil', uid)); return { mini: deleteField(), foto: deleteField() };
+  }
+  async function fotoGrandeDe(uid) { try { const g = await getDoc(doc(db, 'fotosPerfil', uid)); return g.exists() ? g.data().foto || '' : ''; } catch (e) { return ''; } }
+  /* al unir un perfil con una cuenta: la cuenta recibe la foto si no tenía, y el perfil viejo queda anotado como borrado
+     (así los navegadores que tienen la lista guardada lo quitan sin volver a leer todo) */
+  async function fusionDatos(b, deId, aId, cuenta, perfil) {
+    const fus = datosFusionados(cuenta, perfil);
+    if (cuenta.foto || cuenta.mini) { delete fus.mini; delete fus.foto; }
+    else if (fus.mini) { const g = await fotoGrandeDe(deId); if (g) b.set(doc(db, 'fotosPerfil', aId), { foto: g }); }
+    delete fus.act; fus.act = serverTimestamp();
+    b.set(doc(db, 'usuarios', aId), fus, { merge: true });
+    b.delete(doc(db, 'usuarios', deId)); b.delete(doc(db, 'fotosPerfil', deId));
+    b.set(doc(db, 'borrados', deId), { t: serverTimestamp() });
+  }
   const GRADOS = ['Shoshinsha','6º kyu','5º kyu','4º kyu','3º kyu','2º kyu','1º kyu','1º dan','2º dan','3º dan','4º dan','5º dan','6º dan','7º dan','8º dan'];
   const paisesOpc = sel => '<option value="">Elige el país…</option>' + Object.entries(NOMBRES_PAIS).sort((a, b) => a[1].localeCompare(b[1], 'es'))
     .map(([k, n]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${h(n)}</option>`).join('');
@@ -273,10 +292,70 @@ if (window.KENDO_VIEJO) {
     [...DATOS.pendiente, ...DATOS.aprobado].filter(x => (x.d.admins || []).includes(perfilId))
       .forEach(x => b.update(doc(db, 'dojos', x.id), { admins: [...new Set((x.d.admins || []).map(u => u === perfilId ? cuentaId : u))] }));
   }
+  /* ---------- Aligerar fotos antiguas ----------
+     Antes la foto de perfil (hasta ~80 KB) iba dentro de cada perfil, y la app descargaba todas al entrar.
+     Ahora el perfil lleva una miniatura (~3 KB) y la foto grande va en fotosPerfil/{uid}.
+     Cada kendoka se pasa solo al entrar; este botón pasa de una vez a todos los demás (perfiles sin reclamar incluidos). */
+  const fotosViejas = () => [...(CUENTAS || []), ...DATOS.perfiles].filter(x => x.d.foto && !x.d.mini);
+  function cajaAligerar() {
+    const n = fotosViejas().length;
+    if (CUENTAS === null || !CUENTAS.length && !DATOS.perfiles.length) return '';
+    return n ? `<div class="caja" style="margin:0 0 20px;max-width:560px"><h2>Aligerar fotos de perfil</h2>
+      <p class="nota">${n} ${n === 1 ? 'perfil tiene' : 'perfiles tienen'} la foto grande guardada a la antigua (hace la carga de la app más pesada). Pulsa una vez para pasarlas al formato ligero. No cambia cómo se ven.</p>
+      <div class="acc"><button type="button" class="btn rojo" id="aligera"${ALIGERANDO ? ' disabled' : ''}>Aligerar ${n} ${n === 1 ? 'foto' : 'fotos'}</button></div><p class="nota" id="aligeraEst"></p></div>` : '';
+  }
+  let ALIGERANDO = false;
+  async function aligerarFotos() {
+    if (ALIGERANDO) return; ALIGERANDO = true;
+    const l = fotosViejas(); let est = $('#aligeraEst'), bt = $('#aligera'); if (bt) bt.disabled = true;
+    let hechas = 0, fallos = 0;
+    for (let i = 0; i < l.length; i += 25) {
+      const b = writeBatch(db);
+      for (const x of l.slice(i, i + 25)) {
+        try { const mini = await miniFoto(x.d.foto); b.set(doc(db, 'fotosPerfil', x.id), { foto: x.d.foto }); b.update(doc(db, 'usuarios', x.id), { mini, foto: deleteField(), act: serverTimestamp() }); x.d.mini = mini; }
+        catch (e) { fallos++; }
+      }
+      try { await b.commit(); hechas = Math.min(l.length, i + 25); } catch (e) { fallos += Math.min(25, l.length - i); console.warn(e); }
+      est = $('#aligeraEst'); bt = $('#aligera'); if (bt) bt.disabled = true;
+      if (est) est.textContent = `Listas ${hechas} de ${l.length}…`;
+    }
+    ALIGERANDO = false;
+    aviso(fallos ? `Listo, pero ${fallos} no se pudieron pasar. Vuelve a intentarlo.` : 'Fotos aligeradas');
+    CUENTAS = null; pinta();
+  }
+
+  /* ---------- Reportes de usuarios ---------- */
+  const MOTIVO_TXT = { spam: 'Spam o publicidad', acoso: 'Acoso, insultos o amenazas', inapropiado: 'Contenido inapropiado o violento', falso: 'Perfil falso o suplantación', otro: 'Otro motivo' };
+  const gruposReportes = () => {
+    const g = new Map();
+    DATOS.reportes.forEach(r => { const k = r.d.objetivo; if (!g.has(k)) g.set(k, []); g.get(k).push(r); });
+    return [...g.entries()].sort((a, b) => new Set(b[1].map(r => r.d.uid)).size - new Set(a[1].map(r => r.d.uid)).size);
+  };
+  function vistaReportes() {
+    const grupos = gruposReportes();
+    if (!grupos.length) return '<p class="vacio">No hay reportes pendientes.</p>';
+    return `<p class="nota" style="margin-bottom:12px">Primero salen las cuentas reportadas por más personas distintas. Revisa, actúa si hace falta y pulsa «Listo» para quitarlas de la lista. La persona reportada no sabe quién la reportó. Cada kendoka también puede bloquear por su cuenta a quien le moleste.</p>`
+      + grupos.map(([uid, l]) => {
+        const nombre = l[0].d.objetivoNombre || 'Kendoka', personas = new Set(l.map(r => r.d.uid)).size;
+        const posts = [...new Set(l.filter(r => r.d.tipo === 'post').map(r => r.d.ref))];
+        return `<article class="dj" style="grid-template-columns:1fr"><div>
+          <h3>${h(nombreBonito(nombre))} <span class="meta">· reportado por ${personas} ${personas === 1 ? 'persona' : 'personas'}</span></h3>
+          <ul style="margin:8px 0 0;padding-left:18px">${l.map(r => `<li style="margin:6px 0"><b>${h(MOTIVO_TXT[r.d.motivo] || r.d.motivo)}</b> · ${r.d.tipo === 'post' ? 'en una publicación' : 'su perfil'} <span class="meta">· lo reporta ${h(r.d.quien || 'un kendoka')}${fecha(r.d.creado) ? ' · ' + fecha(r.d.creado) : ''}</span>${r.d.texto ? `<br>«${h(r.d.texto)}»` : ''}${r.d.muestra ? `<br><span class="meta">Publicación: «${h(r.d.muestra)}»</span>` : ''}</li>`).join('')}</ul>
+          <div class="acc"><a class="btn" href="/#perfil=${encodeURIComponent(uid)}" target="_blank" rel="noopener">Ver perfil</a>
+          ${posts.map((p, i) => { const n = posts.length > 1 ? ' ' + (i + 1) : ''; return `<a class="btn" href="/#post=${encodeURIComponent(p)}" target="_blank" rel="noopener">Ver publicación${n}</a><button type="button" class="btn" data-repborrapost="${h(p)}">Borrar publicación${n}</button>`; }).join('')}
+          <button type="button" class="btn" data-quitafoto="${h(uid)}">Quitar su foto de perfil</button>
+          <button type="button" class="btn rojo" data-replisto="${h(uid)}">Listo: quitar de la lista</button></div></div></article>`;
+      }).join('');
+  }
+  async function borraReportes(filtro) {
+    const l = DATOS.reportes.filter(filtro);
+    for (let i = 0; i < l.length; i += 400) { const b = writeBatch(db); l.slice(i, i + 400).forEach(r => b.delete(doc(db, 'reportes', r.id))); await b.commit(); }
+  }
+
   function vistaPerfiles() {
     const l = DATOS.perfiles;
     if (PEDIT && !l.some(x => x.id === PEDIT)) PEDIT = null;
-    return `<div class="caja" id="uCaja" style="margin:0 0 20px;max-width:560px">
+    return cajaAligerar() + `<div class="caja" id="uCaja" style="margin:0 0 20px;max-width:560px">
       ${PEDIT ? `<h2>Editar perfil</h2><p class="nota">Cambia lo que haga falta y guarda. Deja la edad vacía si no la sabes.</p>`
         : `<h2>Crear perfil</h2><p class="nota">Queda «sin reclamar». Si el kendoka se registra, puede pedirlo enviando la foto de su documento.</p>`}
       <label>Foto de perfil (opcional)</label><div id="uFoto"></div>
@@ -294,12 +373,12 @@ if (window.KENDO_VIEJO) {
       <div class="acc"><button type="button" class="btn rojo" id="uOk">${PEDIT ? 'Guardar cambios' : 'Crear perfil'}</button>${PEDIT ? '<button type="button" class="btn" id="uCancel">Cancelar</button>' : ''}</div><p class="err" id="uErr"></p></div>
       <h3 style="margin-bottom:10px">Perfiles sin reclamar (${l.length})</h3>
       <div class="lista">${l.length ? l.map(({ id, d }) => { const dup = (CUENTAS || []).filter(c => nombresParecidos(c.d.nombre, d.nombre));
-        return `<article class="dj" style="grid-template-columns:1fr"><div><h3 style="display:flex;align-items:center;gap:10px">${d.foto ? `<img src="${d.foto}" alt="" style="width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none">` : ''}${h(nombreBonito(d.nombre))}</h3>
+        return `<article class="dj" style="grid-template-columns:1fr"><div><h3 style="display:flex;align-items:center;gap:10px">${fotoDe(d) ? `<img src="${fotoDe(d)}" alt="" style="width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none">` : ''}${h(nombreBonito(d.nombre))}</h3>
         <p class="meta">${bandera(d.pais)}${h(pais(d.pais))} · ${h(d.grado || '')}${d.dojo ? ' · ' + h(d.dojo) : ''}${Number(d.edad) > 0 ? ' · ' + Number(d.edad) + ' años' : ''}</p>
         ${dup.map(c => `<div class="dup" style="margin:10px 0">Posible duplicado: ya existe la cuenta <b>${h(nombreBonito(c.d.nombre))}</b> (${bandera(c.d.pais)}${h(pais(c.d.pais))} · ${h(c.d.grado || '')}${c.d.dojo ? ' · ' + h(c.d.dojo) : ''}).
           <div class="acc" style="margin-top:8px"><button type="button" class="btn rojo" data-fusion="${h(id)}|${h(c.id)}">Unir con esa cuenta</button></div></div>`).join('')}
         ${senseiHtml(id, d.dojoId || '')}
-        <div class="acc"><button type="button" class="btn" data-editaperfil="${h(id)}">Editar perfil</button><label class="btn">${d.foto ? 'Cambiar foto' : 'Poner foto'}<input type="file" accept="image/*" hidden data-fotoperfil="${h(id)}"></label>${d.foto ? `<button type="button" class="btn" data-quitafoto="${h(id)}">Quitar foto</button>` : ''}<button type="button" class="btn" data-borraperfil="${h(id)}">Eliminar perfil</button></div></div></article>`; }).join('') : '<p class="vacio">No hay perfiles sin reclamar.</p>'}</div>`;
+        <div class="acc"><button type="button" class="btn" data-editaperfil="${h(id)}">Editar perfil</button><label class="btn">${fotoDe(d) ? 'Cambiar foto' : 'Poner foto'}<input type="file" accept="image/*" hidden data-fotoperfil="${h(id)}"></label>${fotoDe(d) ? `<button type="button" class="btn" data-quitafoto="${h(id)}">Quitar foto</button>` : ''}<button type="button" class="btn" data-borraperfil="${h(id)}">Eliminar perfil</button></div></div></article>`; }).join('') : '<p class="vacio">No hay perfiles sin reclamar.</p>'}</div>`;
   }
 
   /* ---------- Roles: sensei (administra un dojo) y miembro de federación ---------- */
@@ -333,13 +412,14 @@ if (window.KENDO_VIEJO) {
 
   function pinta() {
     const tabs = [['pendiente', 'Dojos por aprobar', DATOS.pendiente.length], ['aprobado', 'Dojos aprobados', DATOS.aprobado.length],
-      ['solicitudes', 'Solicitudes', DATOS.solicitudes.length], ['crear', 'Crear dojo', null], ['perfiles', 'Perfiles', DATOS.perfiles.length], ['roles', 'Roles y grados', null]];
+      ['solicitudes', 'Solicitudes', DATOS.solicitudes.length], ['crear', 'Crear dojo', null], ['perfiles', 'Perfiles', DATOS.perfiles.length], ['roles', 'Roles y grados', null], ['reportes', 'Reportes', gruposReportes().length]];
     let cuerpo;
     if (TAB === 'pendiente' || TAB === 'aprobado') cuerpo = DATOS[TAB].length ? DATOS[TAB].map(tarjetaDojo).join('') : `<p class="vacio">${TAB === 'pendiente' ? 'No hay dojos esperando aprobación.' : 'Aún no hay dojos aprobados.'}</p>`;
     else if (TAB === 'solicitudes') cuerpo = DATOS.solicitudes.length ? DATOS.solicitudes.map(tarjetaSol).join('') : '<p class="vacio">No hay solicitudes pendientes.</p>';
     else if (TAB === 'crear') cuerpo = vistaCrearDojo();
     else if (TAB === 'editar') cuerpo = vistaCrearDojo(EDIT);
     else if (TAB === 'roles') cuerpo = vistaRoles();
+    else if (TAB === 'reportes') cuerpo = vistaReportes();
     else cuerpo = vistaPerfiles();
     main.innerHTML = `<div class="tabs" role="tablist">${tabs.map(([k, n, c]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${TAB === k}">${n}${c != null ? `<b>${c}</b>` : ''}</button>`).join('')}</div><div class="lista">${cuerpo}</div>`;
     if (TAB === 'crear') { edLogo = crearEditorLogo($('#cLogo'), ''); $('#cSedes').innerHTML = ''; edCrear = crearEditorSedes($('#cSedes'), null); $('#cOk').onclick = crearDojo; }
@@ -364,13 +444,16 @@ if (window.KENDO_VIEJO) {
         $('#uGDa').value = ga || ''; $('#uGDm').value = gm || ''; $('#uDSa').value = da || ''; $('#uDSm').value = dm || '';
         $('#uCancel').onclick = () => { PEDIT = null; pinta(); };
       }
-      edFotoU = crearEditorFoto($('#uFoto'), pe ? pe.foto || '' : '');
+      const fIni = pe ? fotoDe(pe) : '';
+      edFotoU = crearEditorFoto($('#uFoto'), fIni);
+      if (pe && pe.mini) { const ed = PEDIT; fotoGrandeDe(ed).then(async g => { const el = $('#uFoto'); if (!g || PEDIT !== ed || !el || (await edFotoU.leer()) !== undefined) return; const n = el.cloneNode(false); el.replaceWith(n); edFotoU = crearEditorFoto(n, g); }); }
       const est = 'width:100%;min-height:46px;border:1px solid #BDBBB1;border-radius:6px;padding:0 10px;background:#fff';
       selDojo = crearSelectorDojo($('#uDojoW'), { lista: () => DATOS.aprobado.map(({ id, d }) => ({ id, nombre: d.nombre, pais: d.pais })), pais: $('#uPais').value, estilo: est, ...(pe ? { nombre: pe.dojo || '', id: pe.dojoId || '' } : {}) });
       $('#uPais').onchange = () => selDojo.setPais($('#uPais').value);
       const verSho = () => { const s = $('#uGrado').value === 'Shoshinsha'; $('#uGDW').hidden = s; $('#uShoN').hidden = !s; $('#uDSo').textContent = s ? '' : '(opcional)'; };
       $('#uGrado').onchange = verSho; verSho();
       $('#uOk').onclick = crearPerfil;
+      if ($('#aligera')) $('#aligera').onclick = () => aligerarFotos().catch(e => aviso('No se pudo: ' + (e.code || e.message)));
     }
   }
   /* No repintar formularios mientras se escribe */
@@ -443,12 +526,18 @@ if (window.KENDO_VIEJO) {
       const foto = await edFotoU.leer().catch(() => undefined);
       if (PEDIT) {
         /* Edad vacía = no se sabe: se borra el dato para que no salga «0 años» */
-        await updateDoc(doc(db, 'usuarios', PEDIT), { ...(foto === undefined ? {} : { foto: foto || deleteField() }), nombre, pais: p, grado: $('#uGrado').value, ...selDojo.leer(), gradoDesde: gd, desde,
-          edad: edad || deleteField(), editadoPor: UID, editado: serverTimestamp() });
+        const b = writeBatch(db), cf = foto === undefined ? {} : await campoFoto(b, PEDIT, foto);
+        b.update(doc(db, 'usuarios', PEDIT), { ...cf, nombre, pais: p, grado: $('#uGrado').value, ...selDojo.leer(), gradoDesde: gd, desde,
+          edad: edad || deleteField(), editadoPor: UID, editado: serverTimestamp(), act: serverTimestamp() });
+        await b.commit();
         PEDIT = null; aviso('Perfil actualizado'); pinta(); return;
       }
-      await addDoc(collection(db, 'usuarios'), { ...(foto ? { foto } : {}), nombre, pais: p, grado: $('#uGrado').value, ...selDojo.leer(), gradoDesde: gd, desde, ...(edad ? { edad } : {}),
-        pts: 0, combates: 0, logros: [], reclamado: false, creadoPor: UID, creado: serverTimestamp() });
+      const nuevo = doc(collection(db, 'usuarios')), b = writeBatch(db);
+      const mini = foto ? await miniFoto(foto) : '';
+      b.set(nuevo, { ...(mini ? { mini } : {}), nombre, pais: p, grado: $('#uGrado').value, ...selDojo.leer(), gradoDesde: gd, desde, ...(edad ? { edad } : {}),
+        pts: 0, combates: 0, logros: [], reclamado: false, creadoPor: UID, creado: serverTimestamp(), act: serverTimestamp() });
+      if (foto) b.set(doc(db, 'fotosPerfil', nuevo.id), { foto });
+      await b.commit();
       aviso('Perfil creado'); pinta();
     } catch (e) { $('#uOk').disabled = false; err('No se pudo: ' + (e.code || e.message)); }
   }
@@ -464,8 +553,7 @@ if (window.KENDO_VIEJO) {
     const [pf, cu] = await Promise.all([getDoc(doc(db, 'usuarios', perfilId)), getDoc(doc(db, 'usuarios', cuentaId))]);
     if (!pf.exists()) throw new Error('Ese perfil ya no existe.');
     const b = writeBatch(db);
-    b.set(doc(db, 'usuarios', cuentaId), datosFusionados(cu.exists() ? cu.data() : {}, pf.data()), { merge: true });
-    b.delete(doc(db, 'usuarios', perfilId));
+    await fusionDatos(b, perfilId, cuentaId, cu.exists() ? cu.data() : {}, pf.data());
     pasaSensei(b, perfilId, cuentaId);
     return b;
   }
@@ -478,22 +566,21 @@ if (window.KENDO_VIEJO) {
       b.update(doc(db, 'dojos', d.objetivo), { admins: [...new Set([...(dj.data().admins || []), d.uid])] });
     }
     if (aprobar && d.tipo === 'fed') {
-      b.update(doc(db, 'usuarios', d.uid), { rolFed: d.objetivo });
+      b.update(doc(db, 'usuarios', d.uid), { rolFed: d.objetivo , act: serverTimestamp() });
     }
     if (d.tipo === 'grado') {
       const u = await getDoc(doc(db, 'usuarios', d.uid));
       if (!u.exists()) throw new Error('Esa cuenta ya no existe.');
       /* Al validar cualquier certificado, la cuenta queda verificada (verif) y aparece en Kendokas */
-      if (aprobar) b.update(doc(db, 'usuarios', d.uid), { grado: d.objetivo, ...(d.fecha ? { gradoDesde: String(d.fecha).slice(0, 7) } : {}), ...(d.alta ? {} : { examen: deleteField() }), verif: deleteField() });
-      else if (d.alta) { if (u.data().verif) b.update(doc(db, 'usuarios', d.uid), { verif: 'rechazado' }); }
-      else b.update(doc(db, 'usuarios', d.uid), { examen: { grado: d.objetivo, fecha: d.fecha || '', estado: 'rechazado' } });
+      if (aprobar) b.update(doc(db, 'usuarios', d.uid), { grado: d.objetivo, ...(d.fecha ? { gradoDesde: String(d.fecha).slice(0, 7) } : {}), ...(d.alta ? {} : { examen: deleteField() }), verif: deleteField() , act: serverTimestamp() });
+      else if (d.alta) { if (u.data().verif) b.update(doc(db, 'usuarios', d.uid), { verif: 'rechazado' , act: serverTimestamp() }); }
+      else b.update(doc(db, 'usuarios', d.uid), { examen: { grado: d.objetivo, fecha: d.fecha || '', estado: 'rechazado' } , act: serverTimestamp() });
     }
     if (aprobar && d.tipo === 'perfil') {
       const [pf, cu] = await Promise.all([getDoc(doc(db, 'usuarios', d.objetivo)), getDoc(doc(db, 'usuarios', d.uid))]);
       if (!pf.exists()) throw new Error('Ese perfil ya no existe.');
       /* La cuenta de quien lo pidió recibe lo que le falta del perfil (y sus puntos) y el perfil «sin reclamar» se borra */
-      b.set(doc(db, 'usuarios', d.uid), datosFusionados(cu.exists() ? cu.data() : {}, pf.data()), { merge: true });
-      b.delete(doc(db, 'usuarios', d.objetivo));
+      await fusionDatos(b, d.objetivo, d.uid, cu.exists() ? cu.data() : {}, pf.data());
       pasaSensei(b, d.objetivo, d.uid);
     }
     b.update(doc(db, 'solicitudes', id), { estado: aprobar ? 'aprobada' : 'rechazada', docFoto: deleteField(), revisadoPor: UID, revisado: serverTimestamp() });
@@ -508,7 +595,8 @@ if (window.KENDO_VIEJO) {
   /* Poner o cambiar la foto de un perfil sin dueño */
   main.addEventListener('change', async e => {
     const inp = e.target.closest('[data-fotoperfil]'); if (!inp || !inp.files[0]) return;
-    try { const foto = await ajustarFoto(inp.files[0]); inp.value = ''; if (!foto) return; await updateDoc(doc(db, 'usuarios', inp.dataset.fotoperfil), { foto }); aviso('Foto guardada'); }
+    try { const foto = await ajustarFoto(inp.files[0]); inp.value = ''; if (!foto) return; const uid = inp.dataset.fotoperfil, b = writeBatch(db);
+      b.update(doc(db, 'usuarios', uid), { ...(await campoFoto(b, uid, foto)), act: serverTimestamp() }); await b.commit(); aviso('Foto guardada'); }
     catch (err) { aviso('No se pudo: ' + (err.code || err.message)); }
   });
   main.addEventListener('click', async e => {
@@ -516,7 +604,7 @@ if (window.KENDO_VIEJO) {
     const v = e.target.closest('[data-verdoc]');
     if (v) { e.preventDefault(); const s = DATOS.solicitudes.find(x => x.id === v.dataset.verdoc);
       const w = window.open('', '_blank'); if (w && s) w.document.write(`<title>Documento</title><body style="margin:0;background:#111"><img src="${s.d.docFoto}" style="max-width:100%;display:block;margin:auto">`); return; }
-    const b = e.target.closest('[data-ok],[data-no],[data-editar],[data-ocultar],[data-sinadmin],[data-solok],[data-solno],[data-solborrafoto],[data-borraperfil],[data-editaperfil],[data-fusion],[data-quitafoto],[data-hazsensei],[data-quitasensei],[data-dafed],[data-quitafed],[data-cambgrado],[data-validagrado]'); if (!b) return;
+    const b = e.target.closest('[data-ok],[data-no],[data-editar],[data-ocultar],[data-sinadmin],[data-solok],[data-solno],[data-solborrafoto],[data-borraperfil],[data-editaperfil],[data-fusion],[data-quitafoto],[data-repborrapost],[data-replisto],[data-hazsensei],[data-quitasensei],[data-dafed],[data-quitafed],[data-cambgrado],[data-validagrado]'); if (!b) return;
     const k = b.dataset; b.disabled = true;
     try {
       if (k.ok) { const o = DATOS.pendiente.find(x => x.id === k.ok), c = { estado: 'aprobado', revisadoPor: UID, revisado: serverTimestamp() };
@@ -537,15 +625,17 @@ if (window.KENDO_VIEJO) {
         await updateDoc(doc(db, 'dojos', dj), { admins: [...new Set([...(o.d.admins || []), k.hazsensei])] }); aviso('Ahora es sensei de ' + o.d.nombre); }
       else if (k.quitasensei) { const [uid, dj] = k.quitasensei.split('|'), o = DATOS.aprobado.find(x => x.id === dj);
         if (o && confirm('¿Quitarle el rol de sensei de ' + o.d.nombre + '?')) { await updateDoc(doc(db, 'dojos', dj), { admins: (o.d.admins || []).filter(x => x !== uid) }); aviso('Rol de sensei quitado'); } else b.disabled = false; }
-      else if (k.dafed) { const c = $('#rf_' + k.dafed).value; await updateDoc(doc(db, 'usuarios', k.dafed), { rolFed: c }); const cu = (CUENTAS || []).find(x => x.id === k.dafed); if (cu) cu.d.rolFed = c; aviso('Rol de federación asignado'); pintaRoles(); }
-      else if (k.quitafed) { if (confirm('¿Quitarle el rol de federación?')) { await updateDoc(doc(db, 'usuarios', k.quitafed), { rolFed: deleteField() }); const cu = (CUENTAS || []).find(x => x.id === k.quitafed); if (cu) delete cu.d.rolFed; aviso('Rol de federación quitado'); pintaRoles(); } else b.disabled = false; }
+      else if (k.dafed) { const c = $('#rf_' + k.dafed).value; await updateDoc(doc(db, 'usuarios', k.dafed), { rolFed: c , act: serverTimestamp() }); const cu = (CUENTAS || []).find(x => x.id === k.dafed); if (cu) cu.d.rolFed = c; aviso('Rol de federación asignado'); pintaRoles(); }
+      else if (k.quitafed) { if (confirm('¿Quitarle el rol de federación?')) { await updateDoc(doc(db, 'usuarios', k.quitafed), { rolFed: deleteField() , act: serverTimestamp() }); const cu = (CUENTAS || []).find(x => x.id === k.quitafed); if (cu) delete cu.d.rolFed; aviso('Rol de federación quitado'); pintaRoles(); } else b.disabled = false; }
       else if (k.cambgrado) { const g = $('#rg_' + k.cambgrado).value, cu = (CUENTAS || []).find(x => x.id === k.cambgrado);
         if (cu && cu.d.grado === g) { b.disabled = false; return aviso('Ya tiene ese grado'); }
-        if (confirm('¿Cambiar su grado a ' + g + '? Hazlo solo si comprobaste su certificado.')) { await updateDoc(doc(db, 'usuarios', k.cambgrado), { grado: g, verif: deleteField() }); if (cu) cu.d.grado = g; aviso('Grado actualizado a ' + g); pintaRoles(); } else b.disabled = false; }
+        if (confirm('¿Cambiar su grado a ' + g + '? Hazlo solo si comprobaste su certificado.')) { await updateDoc(doc(db, 'usuarios', k.cambgrado), { grado: g, verif: deleteField() , act: serverTimestamp() }); if (cu) cu.d.grado = g; aviso('Grado actualizado a ' + g); pintaRoles(); } else b.disabled = false; }
       else if (k.editaperfil) { PEDIT = k.editaperfil; pinta(); const c = $('#uCaja'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); $('#uNom') && $('#uNom').focus({ preventScroll: true }); }
-      else if (k.validagrado) { await updateDoc(doc(db, 'usuarios', k.validagrado), { verif: deleteField() }); const cu = (CUENTAS || []).find(x => x.id === k.validagrado); if (cu) delete cu.d.verif; aviso('Grado validado: ya sale en Kendokas'); pintaRoles(); }
-      else if (k.quitafoto) { await updateDoc(doc(db, 'usuarios', k.quitafoto), { foto: deleteField() }); aviso('Foto quitada'); }
-      else if (k.borraperfil) { if (confirm('¿Eliminar este perfil sin reclamar?')) { await deleteDoc(doc(db, 'usuarios', k.borraperfil)); aviso('Perfil eliminado'); } else b.disabled = false; }
+      else if (k.validagrado) { await updateDoc(doc(db, 'usuarios', k.validagrado), { verif: deleteField() , act: serverTimestamp() }); const cu = (CUENTAS || []).find(x => x.id === k.validagrado); if (cu) delete cu.d.verif; aviso('Grado validado: ya sale en Kendokas'); pintaRoles(); }
+      else if (k.quitafoto) { const lb = writeBatch(db); lb.update(doc(db, 'usuarios', k.quitafoto), { ...(await campoFoto(lb, k.quitafoto, '')), act: serverTimestamp() }); await lb.commit(); aviso('Foto quitada'); }
+      else if (k.repborrapost) { if (confirm('¿Borrar esta publicación? No se puede deshacer.')) { await deleteDoc(doc(db, 'posts', k.repborrapost)); await borraReportes(r => r.d.tipo === 'post' && r.d.ref === k.repborrapost); aviso('Publicación borrada'); } else b.disabled = false; }
+      else if (k.replisto) { await borraReportes(r => r.d.objetivo === k.replisto); aviso('Reportes cerrados'); }
+      else if (k.borraperfil) { if (confirm('¿Eliminar este perfil sin reclamar?')) { const lb = writeBatch(db); lb.delete(doc(db, 'usuarios', k.borraperfil)); lb.delete(doc(db, 'fotosPerfil', k.borraperfil)); lb.set(doc(db, 'borrados', k.borraperfil), { t: serverTimestamp() }); await lb.commit(); aviso('Perfil eliminado'); } else b.disabled = false; }
     } catch (err) { b.disabled = false; aviso('No se pudo: ' + (err.code || err.message)); }
   });
 
@@ -565,6 +655,7 @@ if (window.KENDO_VIEJO) {
     escucha(query(collection(db, 'dojos'), where('estado', '==', 'aprobado')), 'aprobado');
     escucha(query(collection(db, 'solicitudes'), where('estado', '==', 'pendiente')), 'solicitudes');
     escucha(query(collection(db, 'usuarios'), where('reclamado', '==', false)), 'perfiles');
+    escucha(query(collection(db, 'reportes'), orderBy('creado', 'desc'), limit(300)), 'reportes');
     pinta();
   });
 })().catch(e => { console.error(e); main.innerHTML = '<div class="caja"><h2>No se pudo cargar el panel</h2><p class="nota">Revisa tu conexión o usa Chrome, Safari o Firefox actualizados.</p><button type="button" class="btn rojo" onclick="location.reload()">Reintentar</button></div>'; });
