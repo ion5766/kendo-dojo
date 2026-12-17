@@ -1057,3 +1057,28 @@ img,video,canvas,iframe{max-width:100%}
   .rail{grid-row:1/4}
 }
 
+
+/* ===== Menú de reacciones: que no se corte =====
+   La tarjeta recorta lo que sale de ella (esquinas redondeadas); mientras el menú está abierto deja verlo
+   por encima de la tarjeta y de las de al lado. Si arriba no hay sitio, se abre hacia abajo. */
+.ig.pk-on{overflow:visible;z-index:20}
+.picker.abajo{bottom:auto;top:calc(100% + 8px);animation-name:pkb}
+@keyframes pkb{from{opacity:0;transform:translateY(-10px) scale(.92)}}
+.picker.abajo .po span{bottom:auto;top:calc(100% + 6px)}
+@media(max-width:400px){.picker{gap:4px;padding:6px 8px}.po{width:44px;height:44px}.po i{font-size:1.3rem}}
+
+/* ===== Editar y borrar publicaciones ===== */
+.igh .pmw{position:relative;margin-left:auto;flex:none}
+.pmb{width:38px;height:38px;color:var(--suave)}
+.pmb svg{fill:currentColor;stroke:none;width:22px;height:22px}
+.pmenu{position:absolute;right:0;top:calc(100% + 4px);z-index:25;min-width:150px;background:#fff;border:1px solid var(--linea);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.18);padding:6px;display:flex;flex-direction:column}
+.pmenu[hidden]{display:none}
+.pmenu button{border:0;background:none;text-align:left;font:inherit;font-size:.95rem;padding:10px 12px;border-radius:6px;cursor:pointer;color:var(--sumi)}
+.pmenu button:hover,.pmenu button:focus-visible{background:#F1EFE8}
+.pmenu .pm-del{color:var(--rojo)}
+.ig.pm-on{overflow:visible;z-index:20}
+.pedit{padding:4px 14px 8px}
+.pedit textarea{width:100%;min-height:90px;resize:vertical;font:inherit;font-size:1rem;line-height:1.5;padding:10px 12px;border:1px solid var(--linea);border-radius:8px;background:var(--papel,#fff);color:var(--sumi)}
+.pedit textarea:focus{outline:2px solid var(--rojo);outline-offset:-1px}
+.pedit-b{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.pedit-b .btn{width:auto;min-height:38px;padding:0 16px}
