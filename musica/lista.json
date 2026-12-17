@@ -1,0 +1,8 @@
+[
+  { "archivo": "taiko.mp3",         "titulo": "Taiko",               "categoria": "Japonesa" },
+  { "archivo": "shakuhachi.mp3",    "titulo": "Shakuhachi y koto",   "categoria": "Japonesa" },
+  { "archivo": "koto.mp3",          "titulo": "Koto en calma",       "categoria": "Japonesa" },
+  { "archivo": "epica.mp3",         "titulo": "Camino del guerrero", "categoria": "Épica" },
+  { "archivo": "kiai.mp3",          "titulo": "Kiai",                "categoria": "Épica" },
+  { "archivo": "entrenamiento.mp3", "titulo": "Keiko intenso",       "categoria": "Entrenamiento" }
+]
