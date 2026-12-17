@@ -21,6 +21,8 @@ activaVisor();
 
 const V = '11.10.0'; // versión con la que funcionan también celulares y navegadores de hace varios años
 const CDN = `https://www.gstatic.com/firebasejs/${V}/`;
+const CACHE_BORRAR = 'kd_cache_borrar'; /* marca para borrar la copia local de Firestore al cerrar sesión */
+const marcaBorrarCache = () => { try { localStorage.setItem(CACHE_BORRAR, '1'); } catch (e) {} };
 
 
 /* ---------- utilidades de la app original (ya existen como globales) ---------- */
@@ -185,7 +187,17 @@ async function iniciar() {
   if (DOMINIOS_PROPIOS.includes(location.host)) cfg.authDomain = location.host;
   const app = initializeApp(cfg);
   const auth = A.getAuth(app);
-  const db = F.getFirestore(app);
+  /* AHORRO DE LECTURAS: Firestore guarda una copia de los datos en el navegador (IndexedDB).
+     Al recargar, al volver a abrir la app o cuando actualiza.js trae una versión nueva, Firebase solo
+     cobra lo que cambió desde la última vez (si no pasaron más de 30 minutos), en vez de volver a leer todo.
+     Todo sigue en tiempo real. Si el navegador no lo permite (modo privado, muy antiguo), funciona como antes. */
+  let db;
+  try {
+    db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
+    /* tras «Cerrar sesión» se borra esa copia (por si el equipo es compartido) */
+    let borrar = false; try { borrar = localStorage.getItem(CACHE_BORRAR) === '1'; } catch (e) {}
+    if (borrar) { try { await F.clearIndexedDbPersistence(db); } catch (e) { console.warn('caché', e); } try { localStorage.removeItem(CACHE_BORRAR); } catch (e) {} }
+  } catch (e) { console.warn('Sin caché local de Firestore', e); db = db || F.getFirestore(app); }
   const { doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, orderBy, limit, onSnapshot, getDocs, deleteDoc, serverTimestamp, arrayUnion, deleteField } = F;
 
   /* Quita los datos de ejemplo del inicio y del ranking (foro, mercado y dojos se quedan) */
@@ -307,7 +319,7 @@ async function iniciar() {
     e$('#pfGrado').onchange = () => { verSho(); if (!porTocado) { e$('#pfPor').value = porDefecto(e$('#pfGrado').value); verFed(); } };
     verFed(); verSho();
     if (e$('#pfNo')) e$('#pfNo').onclick = capaCierra;
-    if (e$('#pfSalir')) e$('#pfSalir').onclick = () => salirAvisos().finally(() => A.signOut(auth));
+    if (e$('#pfSalir')) e$('#pfSalir').onclick = () => salirAvisos().finally(() => { marcaBorrarCache(); return A.signOut(auth); });
     e$('#pfOk').onclick = async () => {
       const nombre = nombreBonito(e$('#pfNom').value);
       if (!nombreCompletoOk(nombre)) { e$('#pfErr').textContent = 'Escribe tu nombre completo: al menos un nombre y un apellido (por ejemplo, Nayeli López). Así los moderadores pueden distinguir a dos personas con el mismo nombre.'; e$('#pfNom').focus(); return; }
@@ -1282,7 +1294,7 @@ async function iniciar() {
     const caja = document.createElement('div'); caja.className = 'fb-cuenta';
     caja.innerHTML = `<div class="lb">Cuenta</div><p class="meta" id="fbQuien"></p><button type="button" class="btn claro" id="fbSalir" style="margin-top:8px">Cerrar sesión</button>`;
     acc.parentNode.insertBefore(caja, acc);
-    e$('#fbSalir').onclick = () => { e$('#mAj').hidden = true; if (INVITADO) { salirInvitado(); return; } salirAvisos().finally(() => A.signOut(auth)); if (LOGIN_NATIVO) LOGIN_NATIVO.signOut().catch(() => {}); };
+    e$('#fbSalir').onclick = () => { e$('#mAj').hidden = true; if (INVITADO) { salirInvitado(); return; } salirAvisos().finally(() => { marcaBorrarCache(); return A.signOut(auth); }); if (LOGIN_NATIVO) LOGIN_NATIVO.signOut().catch(() => {}); };
   }
 
   /* al cerrar sesión, este dispositivo deja de recibir los avisos push de esa cuenta (notificaciones.js) */
