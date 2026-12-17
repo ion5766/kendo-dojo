@@ -62,7 +62,8 @@ const gv=g=>{const n=parseInt(g);return /dan/.test(g)?100+n:/kyu/.test(g)?100-n:
 const tipo=g=>/dan/.test(g)?'dan':/kyu/.test(g)?'kyu':'sho';
 /* Estilo según el rol (sensei o federación); lo define firebase-app.js */
 const rolK=j=>window.KB&&window.KB.estiloRol?window.KB.estiloRol(j):{c:'',s:'',t:''};
-const REAC=[{k:'rei',kj:'礼',n:'Respeto'},{k:'ki',kj:'気',n:'Ánimo'},{k:'kokoro',kj:'心',n:'Espíritu'},{k:'on',kj:'恩',n:'Gracias'},{k:'homare',kj:'誉',n:'Honor'}];
+/* Reacciones: kanji + nombre siempre visible + un color propio, para que se distingan de un vistazo (sin emojis) */
+const REAC=[{k:'rei',kj:'礼',n:'Respeto',c:'#1E2A44'},{k:'ki',kj:'気',n:'Ánimo',c:'#C8641A'},{k:'kokoro',kj:'心',n:'Espíritu',c:'#9E1B1E'},{k:'on',kj:'恩',n:'Gracias',c:'#2E7D4F'},{k:'homare',kj:'誉',n:'Honor',c:'#A9811F'},{k:'ippon',kj:'一本',n:'¡Ippon!',c:'#1F5FAF'},{k:'warai',kj:'笑',n:'Divertido',c:'#7A4BB0'}];
 const KN=['','一','二','三','四','五','六','七','八','九','十'];
 const kanjiGrado=g=>{if(tipo(g)==='sho')return '初心';const n=parseInt(g);return /dan/.test(g)?(n===1?'初段':KN[n]+'段'):KN[n]+'級'};
 const DB={
@@ -132,7 +133,7 @@ async function pintaFeed(){if(typeof pnPinta==='function')try{pnPinta()}catch(e)
   const ae=document.activeElement,eId=ae&&ae.dataset&&ae.dataset.pet,eSel=eId?ae.selectionStart:0;
   $('#feed').innerHTML=ps.map(p=>{
     const n=TOTAL(p),mi=REAC.find(r=>r.k===p.mia),md=p.media||[];
-    const top=REAC.filter(r=>p.r[r.k]>0).sort((x,y)=>p.r[y.k]-p.r[x.k]).slice(0,3);
+    const top=REAC.filter(r=>p.r[r.k]>0).sort((x,y)=>p.r[y.k]-p.r[x.k]);
     let media;
     if(md.length)media=`<div class="igw" data-pm="${p.id}"><div class="igm">${md.map(m=>`<div class="igs">${m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img loading="lazy" decoding="async" src="${m.u}" alt="" draggable="false">`}</div>`).join('')}</div>${md.length>1?`<span class="cnt">1/${md.length}</span>`:''}<span class="stamp" aria-hidden="true">礼</span></div>`;
     else if(p.foto)media=`<div class="igw tile ph" data-pm="${p.id}"><span class="kz2" aria-hidden="true">道</span><span class="lab">${esc(p.foto)}</span><span class="stamp" aria-hidden="true">礼</span></div>`;
@@ -140,13 +141,13 @@ async function pintaFeed(){if(typeof pnPinta==='function')try{pnPinta()}catch(e)
     if(!md.length&&!p.foto)media=ed||`<div class="igw igtx${(p.texto||'').length<90?' corto':''}" data-pm="${p.id}"><p>${esc(p.texto)}</p><span class="stamp" aria-hidden="true">礼</span></div>`;
     const cap=(md.length||p.foto)&&ed?ed:(md.length||p.foto)&&p.texto?`<p class="cap"><b>${esc(nc(p.autor))}</b> ${esc(p.texto)}</p>`:'';
     const mn=postBorrable(p)?`<div class="pmw"><button type="button" class="ib pmb" data-pmenu="${p.id}" aria-haspopup="true" aria-label="Opciones de la publicación"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button><div class="pmenu" data-pmn="${p.id}" role="menu" hidden>${postMio(p)?`<button type="button" role="menuitem" data-pedit="${p.id}">Editar</button>`:''}<button type="button" role="menuitem" class="pm-del" data-pdel="${p.id}">Eliminar</button></div></div>`:'';
-    const cnt=n?`<div class="igc"><span class="rs">${top.map(r=>`<i>${r.kj}</i>`).join('')}</span><b>${n} ${n===1?'reacción':'reacciones'}</b></div>`:`<div class="igc"><span class="meta">Sé el primero en reaccionar</span></div>`;
+    const cnt=n?`<div class="igc"><span class="rs">${top.map(r=>`<span class="rch${p.mia===r.k?' yo':''}" style="--rc:${r.c}" title="${r.n}"><i${r.kj.length>1?' class="k2"':''}>${r.kj}</i>${r.n} <b>${p.r[r.k]}</b></span>`).join('')}</span></div>`:`<div class="igc"><span class="meta">Sé el primero en reaccionar</span></div>`;
     return `<article class="ig">
       <div class="igh"><span class="ring">${av(p.autor)}</span><div class="igi"><div class="nombre">${esc(nc(p.autor))}${(()=>{const j=JUGADORES.find(x=>x.nombre===p.autor),g=j&&j.grado;return g&&tipo(g)!=='sho'?`<span class="gr ${tipo(g)}">${esc(g)}</span>`:''})()}</div><div class="meta">${PAISES[p.pais]||''}${p.editado?' · editado':''}</div></div>${mn}</div>
       ${media}
       <div class="iga">
-        <div class="rw"><button type="button" class="ib rb ${mi?'on':''}" data-rb="${p.id}" aria-haspopup="true" aria-pressed="${!!mi}" aria-label="${mi?mi.n:'Respeto'}">${mi?mi.kj:'礼'}</button>${mi?`<span class="rl">${mi.n}</span>`:''}
-          <div class="picker" data-pk="${p.id}" role="menu" hidden>${REAC.map((r,i)=>`<button type="button" role="menuitem" class="po" data-po="${r.k}" aria-label="${r.n}" style="--n:${i}"><i>${r.kj}</i><span>${r.n}</span></button>`).join('')}</div></div>
+        <div class="rw"><button type="button" class="ib rb ${mi?'on':''}${mi&&mi.kj.length>1?' k2':''}" data-rb="${p.id}" aria-haspopup="true" aria-pressed="${!!mi}" aria-label="${mi?'Tu reacción: '+mi.n+'. Toca para quitarla':'Reaccionar (mantén presionado para elegir)'}"${mi?` style="--rc:${mi.c}"`:''}>${mi?mi.kj:'礼'}</button><button type="button" class="rl" data-rpk="${p.id}" aria-haspopup="true" title="Elegir reacción"${mi?` style="color:${mi.c}"`:''}>${mi?mi.n:'Reaccionar'}</button>
+          <div class="picker" data-pk="${p.id}" role="menu" hidden>${REAC.map((r,i)=>`<button type="button" role="menuitem" class="po${p.mia===r.k?' sel':''}" data-po="${r.k}" aria-label="${r.n}" style="--n:${i};--rc:${r.c}"><i${r.kj.length>1?' class="k2"':''}>${r.kj}</i><span>${r.n}</span></button>`).join('')}</div></div>
         <button type="button" class="ib" data-cm="${p.id}" data-f="1" aria-label="Comentar">${IC.cm}</button>
         <button type="button" class="ib" data-sh="${p.id}" aria-label="Compartir">${IC.sh}</button>
         <button type="button" class="ib gd ${p.gd?'on':''}" data-gd="${p.id}" aria-pressed="${!!p.gd}" aria-label="Guardar">${IC.gd}</button>
@@ -227,6 +228,7 @@ $('#feed').addEventListener('keydown',e=>{const t=e.target.closest&&e.target.clo
   if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();guardaEdicion(t.dataset.pet)}});
 $('#feed').onclick=e=>{
   const t=e.target;
+  const rpk=t.closest('[data-rpk]');if(rpk){const pk=document.querySelector('[data-pk="'+rpk.dataset.rpk+'"]');if(pk&&!pk.hidden)cierraPk();else abrePk(rpk.dataset.rpk);return}
   const pmb=t.closest('[data-pmenu]');if(pmb){const m=document.querySelector('[data-pmn="'+pmb.dataset.pmenu+'"]');const ab=m&&m.hidden;cierraPm();if(m&&ab){m.hidden=false;const g=m.closest('.ig');if(g)g.classList.add('pm-on')}return}
   const pe=t.closest('[data-pedit]');if(pe){cierraPm();const p=fid(pe.dataset.pedit);if(!p)return;EDT.set(p.id,p.texto||'');pintaFeed().then(()=>{const x=document.querySelector('[data-pet="'+p.id+'"]');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}});return}
   const pd=t.closest('[data-pdel]');if(pd){cierraPm();borraPost(pd.dataset.pdel);return}
@@ -237,7 +239,7 @@ $('#feed').onclick=e=>{
     if(cm.dataset.f){const i=document.querySelector('[data-d="'+id+'"]');if(i)i.focus()}return}
   const sd=t.closest('[data-send]');if(sd){enviaCom(sd.dataset.send);return}
   const sh=t.closest('[data-sh]');if(sh){compartir(sh.dataset.sh);return}
-  const gd=t.closest('[data-gd]');if(gd){const p=fid(gd.dataset.gd);p.gd=!p.gd;pintaFeed();return}
+  const gd=t.closest('[data-gd]');if(gd){alternaGuardado(gd.dataset.gd);return}
   const rb=t.closest('[data-rb]');if(rb&&e.detail===0){const p=fid(rb.dataset.rb);reacciona(rb.dataset.rb,p.mia||'rei');return}
   const po=t.closest('[data-po]');if(po&&e.detail===0){const id=po.closest('[data-pk]').dataset.pk;cierraPk();reacciona(id,po.dataset.po)}
 };
@@ -450,29 +452,56 @@ pintaMercado();
 const abC=new Set();let adjP=[];
 const fid=x=>POSTS.find(p=>p.id==x);
 /* ===== Visor de publicación ===== */
-let VISOR=null;
+let VISOR=null,VPE=null;   /* VPE: texto mientras se edita la publicación abierta en el visor */
+/* Guardar publicaciones: se ven luego en «Mi perfil › Guardados» (firebase-app.js las guarda en la nube) */
+function alternaGuardado(id){const p=fid(id);if(!p)return;p.gd=!p.gd;
+  if(window.KB&&window.KB.guardarPost)window.KB.guardarPost(p.id,p.gd);
+  aviso(p.gd?'Guardado. Lo verás en tu perfil, en «Guardados»':'Quitado de Guardados');pintaFeed();pintaPerfil()}
+async function guardaVisor(){const p=fid(VISOR);if(!p||VPE==null)return;const tx=VPE.trim();
+  if(!tx&&!(p.media||[]).length&&!p.foto){aviso('La publicación no puede quedar vacía');return}
+  if(tx===(p.texto||'').trim()){VPE=null;pintaVisor();return}
+  const b=$('#mPostC [data-vp-es]');if(b){b.disabled=true;b.textContent='Guardando…'}
+  try{await DB.editarPost(p.id,tx);p.texto=tx;p.editado=true;VPE=null;pintaFeed();pintaPerfil();aviso('Publicación editada')}
+  catch(er){if(b){b.disabled=false;b.textContent='Guardar'}aviso('No se pudo editar: '+((er&&(er.code||er.message))||'error'))}}
+async function borraVisor(){const p=fid(VISOR);if(!p)return;
+  if(!confirm(postMio(p)?'¿Eliminar esta publicación? No se puede deshacer.':'¿Eliminar la publicación de '+nc(p.autor)+'? No se puede deshacer.'))return;
+  try{await DB.borrarPost(p.id);POSTS.splice(0,POSTS.length,...POSTS.filter(x=>x.id!=p.id));cierraVisor();pintaFeed();pintaPerfil();aviso('Publicación eliminada')}
+  catch(er){aviso('No se pudo eliminar: '+((er&&(er.code||er.message))||'error'))}}
 function pintaVisor(){
   const p=VISOR!=null&&fid(VISOR);if(!p){cierraVisor();return}
+  const ae=document.activeElement,edFoco=ae&&ae.matches&&ae.matches('[data-vp-et]'),edSel=edFoco?ae.selectionStart:0;
+  const mn=postBorrable(p)?`<div class="pmw"><button type="button" class="ib pmb" data-vp-menu aria-haspopup="true" aria-label="Opciones de la publicación"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button><div class="pmenu" data-vp-mn role="menu" hidden>${postMio(p)?`<button type="button" role="menuitem" data-vp-edit>Editar</button>`:''}<button type="button" role="menuitem" class="pm-del" data-vp-del>Eliminar</button></div></div>`:'';
+  const ed=VPE!=null?`<div class="pedit vp-ed"><textarea data-vp-et maxlength="2000" rows="4" aria-label="Editar publicación">${esc(VPE)}</textarea><div class="pedit-b"><button type="button" class="btn claro sm" data-vp-ec>Cancelar</button><button type="button" class="btn rojo sm" data-vp-es>Guardar</button></div></div>`:'';
   const md=p.media||[],foco=document.activeElement&&document.activeElement.matches('[data-vp-d]');
   const sc=$('#mPostC .vp-tira')?$('#mPostC .vp-tira').scrollLeft:0;
-  $('#mPostC').innerHTML=`<div class="vp-top"><span class="ring">${av(p.autor)}</span><div><b>${esc(nc(p.autor))}</b><div class="meta">${PAISES[p.pais]||''}${p.tiempo?' · '+p.tiempo:''}</div></div><button type="button" class="vp-x" data-vp-x aria-label="Cerrar">×</button></div>
+  $('#mPostC').innerHTML=`<div class="vp-top"><span class="ring">${av(p.autor)}</span><div><b>${esc(nc(p.autor))}</b><div class="meta">${PAISES[p.pais]||''}${p.tiempo?' · '+p.tiempo:''}${p.editado?' · editado':''}</div></div><button type="button" class="ib gd vp-gd ${p.gd?'on':''}" data-vp-gd aria-pressed="${!!p.gd}" aria-label="${p.gd?'Quitar de Guardados':'Guardar'}">${IC.gd}</button>${mn}<button type="button" class="vp-x" data-vp-x aria-label="Cerrar">×</button></div>
   <div class="vp-in">${md.length?`<div class="vp-media"><div class="vp-tira">${md.map(m=>m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img src="${m.u}" alt="">`).join('')}</div>${md.length>1?`<span class="vp-n">1/${md.length}</span>`:''}</div>`:`<div class="vp-txt">${esc(p.foto||p.texto||'')}</div>`}
-  <div class="vp-body">${md.length&&p.texto?`<p><b>${esc(nc(p.autor))}</b> ${esc(p.texto)}</p>`:''}
-    <div class="vp-reac">${REAC.map(r=>`<button type="button" class="vp-r ${p.mia===r.k?'on':''}" data-vp-r="${r.k}" aria-pressed="${p.mia===r.k}" title="${r.n}"><i>${r.kj}</i><span>${(p.r&&p.r[r.k])||0}</span></button>`).join('')}</div>
+  <div class="vp-body">${ed||(md.length&&p.texto?`<p><b>${esc(nc(p.autor))}</b> ${esc(p.texto)}</p>`:'')}
+    <div class="vp-reac">${REAC.map(r=>`<button type="button" class="vp-r ${p.mia===r.k?'on':''}" data-vp-r="${r.k}" aria-pressed="${p.mia===r.k}" title="${r.n}" style="--rc:${r.c}"><i>${r.kj}</i>${r.n}<span>${(p.r&&p.r[r.k])||0}</span></button>`).join('')}</div>
     <div class="vp-coms">${(p.c||[]).length?p.c.map(cLine).join(''):'<p class="meta">Aún no hay comentarios.</p>'}</div>
     <div class="cnew"><input data-vp-d value="${esc(p.draft||'')}" placeholder="Agrega un comentario…" aria-label="Agrega un comentario" maxlength="500" autocomplete="off"><button type="button" class="pbtn" data-vp-send>Publicar</button></div></div></div>`;
   const t=$('#mPostC .vp-tira');if(t){t.scrollLeft=sc;t.onscroll=()=>{const n=$('#mPostC .vp-n');if(n)n.textContent=(Math.round(t.scrollLeft/t.clientWidth)+1)+'/'+t.children.length}}
   if(foco){const i=$('#mPostC [data-vp-d]');i.focus();i.setSelectionRange(i.value.length,i.value.length)}
+  if(edFoco){const x=$('#mPostC [data-vp-et]');if(x){x.focus({preventScroll:true});try{x.setSelectionRange(edSel,edSel)}catch(_){}}}
 }
 function abreVisor(id){VISOR=id;$('#mPost').hidden=false;pintaVisor()}
-function cierraVisor(){VISOR=null;$('#mPost').hidden=true;$('#mPostC').innerHTML=''}
+function cierraVisor(){VISOR=null;VPE=null;$('#mPost').hidden=true;$('#mPostC').innerHTML=''}
 $('#mPost').addEventListener('click',e=>{
   if(e.target.id==='mPost'||e.target.closest('[data-vp-x]')){cierraVisor();return}
+  const vm=$('#mPostC [data-vp-mn]');
+  if(e.target.closest('[data-vp-menu]')){if(vm)vm.hidden=!vm.hidden;return}
+  if(vm&&!vm.hidden&&!e.target.closest('.pmenu'))vm.hidden=true;
+  if(e.target.closest('[data-vp-edit]')){const p=fid(VISOR);if(!p)return;VPE=p.texto||'';pintaVisor();const x=$('#mPostC [data-vp-et]');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}return}
+  if(e.target.closest('[data-vp-del]')){if(vm)vm.hidden=true;borraVisor();return}
+  if(e.target.closest('[data-vp-ec]')){VPE=null;pintaVisor();return}
+  if(e.target.closest('[data-vp-es]')){guardaVisor();return}
+  if(e.target.closest('[data-vp-gd]')){alternaGuardado(VISOR);return}
   const r=e.target.closest('[data-vp-r]');if(r){window.reacciona(VISOR,r.dataset.vpR);return}
   if(e.target.closest('[data-vp-send]')){const p=fid(VISOR),i=$('#mPostC [data-vp-d]');if(p&&i){p.draft=i.value;window.enviaCom(VISOR)}}
 });
-$('#mPost').addEventListener('input',e=>{if(e.target.matches('[data-vp-d]')){const p=fid(VISOR);if(p)p.draft=e.target.value}});
-$('#mPost').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-vp-d]')){e.preventDefault();const p=fid(VISOR);if(p){p.draft=e.target.value;window.enviaCom(VISOR)}}});
+$('#mPost').addEventListener('input',e=>{if(e.target.matches('[data-vp-d]')){const p=fid(VISOR);if(p)p.draft=e.target.value}if(e.target.matches('[data-vp-et]'))VPE=e.target.value});
+$('#mPost').addEventListener('keydown',e=>{if(e.target.matches('[data-vp-et]')){if(e.key==='Escape'){e.stopPropagation();VPE=null;pintaVisor()}else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();guardaVisor()}return}
+  if(e.key==='Enter'&&e.target.matches('[data-vp-d]')){e.preventDefault();const p=fid(VISOR);if(p){p.draft=e.target.value;window.enviaCom(VISOR)}}});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&VISOR!=null)cierraVisor()});
 const cLine=c=>`<p class="cl"><b>${esc(nc(c.autor))}</b> ${esc(c.texto)}</p>`;
 function cmHtml(p){const c=p.c||[],ab=abC.has(p.id),n=c.length;
@@ -824,6 +853,9 @@ const TR=[
 ['Espíritu','Spirit','Espírito','精神','Esprit'],
 ['Gracias','Thanks','Obrigado','ありがとう','Merci'],
 ['Honor','Honor','Honra','名誉','Honneur'],
+['¡Ippon!','Ippon!','Ippon!','一本！','Ippon !'],
+['Divertido','Funny','Engraçado','面白い','Drôle'],
+['Reaccionar','React','Reagir','リアクション','Réagir'],
 ['Comentar','Comment','Comentar','コメント','Commenter'],
 ['# comentario','# comment','# comentário','コメント#件','# commentaire'],
 ['# comentarios','# comments','# comentários','コメント#件','# commentaires'],
@@ -1165,11 +1197,35 @@ const TRX=[
 ];
 TRX.forEach(r=>['en','pt','ja','fr'].forEach((l,i)=>{if(I18N[l][r[0]]===undefined)I18N[l][r[0]]=r[i+1]}));
 
-let PERFIL='yo',PTAB='posts';const SIGO=new Set();
+let PERFIL='yo',PTAB='posts',ORD=null;const SIGO=new Set();
+/* Orden de las fotos del perfil: primero las ancladas (máx. 3, en su orden), luego las nuevas que aún no se ordenaron
+   y después las demás en el orden que eligió la persona (campos fijados y ordenFotos de su perfil) */
+const MAX_FIJ=3;
+const IC_PIN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l-1 6 4 4v2h-5v6l-1 1-1-1v-6H6v-2l4-4z"/></svg>';
+function ordenaPosts(y,ps){const fj=(y.fijados||[]).map(String),or=(y.ordenFotos||[]).map(String),pos=p=>or.indexOf(String(p.id));
+  const fij=fj.map(id=>ps.find(p=>String(p.id)===id)).filter(Boolean),resto=ps.filter(p=>!fj.includes(String(p.id)));
+  return {fij,resto:[...resto.filter(p=>pos(p)<0),...resto.filter(p=>pos(p)>=0).sort((a,b)=>pos(a)-pos(b))]}}
+const celPost=(p,fijo)=>{const m=(p.media||[])[0],n=(p.c||[]).length;
+  return `<button type="button" class="igp-cel" data-pf-post="${p.id}" aria-label="${esc(p.texto||p.foto||'')}">${m&&m.t!=='video'?`<img loading="lazy" decoding="async" src="${m.u}" alt="">`:`<span class="igp-k" aria-hidden="true">道</span><span class="igp-tx">${esc(p.foto||p.texto||'')}</span>`}${(p.media||[]).length>1?'<i class="igp-multi" aria-hidden="true"></i>':''}${fijo?`<span class="igp-pin" title="Destacada">${IC_PIN}</span>`:''}<span class="igp-ov" aria-hidden="true"><span><em>礼</em>${TOTAL(p)}</span><span>${IC.cm}${n}</span></span></button>`};
+/* Celda en modo «Ordenar»: flechas para mover y alfiler para destacar */
+const celOrden=(p,fijo,i,tot)=>{const m=(p.media||[])[0];
+  return `<div class="igp-cel igp-oc${fijo?' fijo':''}">${m&&m.t!=='video'?`<img loading="lazy" decoding="async" src="${m.u}" alt="">`:`<span class="igp-k" aria-hidden="true">道</span><span class="igp-tx">${esc(p.foto||p.texto||'')}</span>`}
+    <span class="igp-ob"><button type="button" data-or-mv="-1" data-or-id="${p.id}" aria-label="Mover antes" ${i===0?'disabled':''}>‹</button><button type="button" class="pin${fijo?' on':''}" data-or-pin="${p.id}" aria-pressed="${fijo}" aria-label="${fijo?'Quitar de destacadas':'Anclar como destacada'}">${IC_PIN}</button><button type="button" data-or-mv="1" data-or-id="${p.id}" aria-label="Mover después" ${i===tot-1?'disabled':''}>›</button></span></div>`};
+function mueveOrden(id,d){if(!ORD)return;const g=ORD.fij.includes(id)?ORD.fij:ORD.resto,i=g.indexOf(id),j=i+d;if(i<0||j<0||j>=g.length)return;[g[i],g[j]]=[g[j],g[i]];pintaPerfil()}
+function anclaOrden(id){if(!ORD)return;
+  if(ORD.fij.includes(id)){ORD.fij=ORD.fij.filter(x=>x!==id);ORD.resto.unshift(id)}
+  else{if(ORD.fij.length>=MAX_FIJ){aviso('Solo puedes destacar '+MAX_FIJ+' fotos. Quita una primero.');return}ORD.resto=ORD.resto.filter(x=>x!==id);ORD.fij.push(id)}
+  pintaPerfil()}
+async function guardaOrden(){if(!ORD)return;const b=$('#p3 [data-or-ok]');if(b){b.disabled=true;b.textContent='Guardando…'}
+  const fij=ORD.fij.map(String),orden=ORD.resto.map(String);
+  try{if(window.KB&&window.KB.ordenPerfil)await window.KB.ordenPerfil(fij,orden);YO.fijados=fij;YO.ordenFotos=orden;ORD=null;pintaPerfil();aviso('Orden guardado')}
+  catch(er){if(b){b.disabled=false;b.textContent='Guardar'}aviso('No se pudo guardar el orden: '+((er&&(er.code||er.message))||'error'))}}
+/* El menú de la foto propia se cierra al tocar en cualquier otro sitio */
+document.addEventListener('click',e=>{const m=document.querySelector('.igp-avm:not([hidden])');if(m&&!(e.target.closest&&e.target.closest('[data-pf-acc="avmenu"]')))m.hidden=true},true);
 const persona=id=>id==='yo'?YO:JUGADORES.find(j=>j.id===id);
 const vacio=(k,t)=>`<div class="igp-vacio"><span aria-hidden="true">${k}</span><p>${t}</p></div>`;
 const plural=(n,a,b)=>`<b>${n}</b> <span>${n===1?a:b}</span>`;
-window.verPerfil=function(id){if(!persona(id))return;PERFIL=id;PTAB='posts';pintaPerfil();ir(4);$('#p3').scrollTo({top:0})};
+window.verPerfil=function(id){if(!persona(id))return;PERFIL=id;PTAB='posts';ORD=null;pintaPerfil();ir(4);$('#p3').scrollTo({top:0})};
 pintaPerfil=async function(){
   /* Invitado: su «perfil» invita a crear una cuenta */
   if(PERFIL==='yo'&&window.KB&&window.KB.invitado&&window.KB.invitado()){$('#p3 .col').innerHTML=window.KB.perfilInvitado();return}
@@ -1182,16 +1238,28 @@ pintaPerfil=async function(){
   const tabs=[['posts','Publicaciones','<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>'],
               ['foro','Foro','<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'],
               ['mercado','Mercado','<path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/>']];
+  if(propio)tabs.push(['guardados','Guardados','<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>']);
+  else if(PTAB==='guardados')PTAB='posts';
+  if(!propio||PTAB!=='posts')ORD=null;
   let panel;
-  if(PTAB==='posts')panel=posts.length?`<div class="igp-grid">${posts.map(p=>{const m=(p.media||[])[0],nc=(p.c||[]).length;
-      return `<button type="button" class="igp-cel" data-pf-post="${p.id}" aria-label="${esc(p.texto||p.foto||'')}">${m&&m.t!=='video'?`<img loading="lazy" decoding="async" src="${m.u}" alt="">`:`<span class="igp-k" aria-hidden="true">道</span><span class="igp-tx">${esc(p.foto||p.texto||'')}</span>`}${(p.media||[]).length>1?'<i class="igp-multi" aria-hidden="true"></i>':''}<span class="igp-ov" aria-hidden="true"><span><em>礼</em>${TOTAL(p)}</span><span>${IC.cm}${nc}</span></span></button>`}).join('')}</div>`:vacio('道','Aún no hay publicaciones');
+  if(PTAB==='posts'){
+    if(ORD){const ids=new Set(posts.map(p=>String(p.id)));ORD.fij=ORD.fij.filter(x=>ids.has(x));ORD.resto=ORD.resto.filter(x=>ids.has(x));
+      posts.forEach(p=>{const k=String(p.id);if(!ORD.fij.includes(k)&&!ORD.resto.includes(k))ORD.resto.unshift(k)});
+      const de=k=>posts.find(p=>String(p.id)===k);
+      panel=`<div class="igp-ordb on"><p>Usa <b>‹ ›</b> para mover las fotos y el <b>alfiler</b> para destacar hasta ${MAX_FIJ} (salen primero).</p><div><button type="button" class="btn claro sm" data-or-no>Cancelar</button><button type="button" class="btn rojo sm" data-or-ok>Guardar</button></div></div>
+        <div class="igp-grid">${ORD.fij.map((k,i)=>celOrden(de(k),true,i,ORD.fij.length)).join('')}${ORD.resto.map((k,i)=>celOrden(de(k),false,i,ORD.resto.length)).join('')}</div>`}
+    else if(posts.length){const o=ordenaPosts(y,posts);
+      panel=`${propio?`<div class="igp-ordb"><button type="button" class="btn claro sm" data-or-ini>${IC_PIN}Ordenar y destacar fotos</button></div>`:''}<div class="igp-grid">${o.fij.map(p=>celPost(p,true)).join('')}${o.resto.map(p=>celPost(p,false)).join('')}</div>`}
+    else panel=vacio('道','Aún no hay publicaciones')}
+  else if(PTAB==='guardados'){const gs=POSTS.filter(p=>p.gd);
+    panel=gs.length?`<div class="igp-grid">${gs.map(p=>celPost(p,false)).join('')}</div>`:vacio('印','Aún no guardaste nada. Toca el marcador de una publicación para guardarla aquí. Solo tú ves tus guardados.')}
   else if(PTAB==='foro')panel=temas.length?`<div class="igp-lista">${temas.map(t=>`<button type="button" class="pf-tema" data-pf-tema="${t.id}"><span class="cat">${t.cat}</span><b>${esc(t.titulo)}</b><span class="meta">${t.tiempo} · ${t.coms.length} ${t.coms.length===1?'comentario':'comentarios'}</span></button>`).join('')}</div>`:vacio('和','Aún no hay temas');
-  else panel=arts.length?`<div class="igp-grid">${arts.map(a=>`<div class="igp-cel igp-art ${a.est==='Vendido'?'vendido':''}">${a.fotos&&a.fotos[0]?`<img loading="lazy" decoding="async" src="${a.fotos[0]}" alt="">`:`<span class="igp-k" aria-hidden="true">市</span>`}<span class="igp-tx"><b>${esc(a.titulo)}</b>${a.tipo==='Intercambio'?'Intercambio':a.mon+' '+a.precio.toLocaleString(LOC())} · ${a.est}</span></div>`).join('')}</div>`:vacio('市','Nada publicado en el mercado');
+  else panel=arts.length?`<div class="igp-grid">${arts.map(a=>`<div class="igp-cel igp-art ${a.est==='Vendido'?'vendido':''}">${a.fotos&&a.fotos[0]?`<img loading="lazy" decoding="async" src="${a.fotos[0]}" alt="">`:`<span class="igp-k" aria-hidden="true">市</span>`}<span class="igp-tx"><b>${esc(a.titulo)}</b>${a.tipo==='Intercambio'?'Intercambio':a.mon+' '+Number(a.precio||0).toLocaleString(LOC())} · ${a.est}</span>${propio&&window.KB&&window.KB.borrarArt?`<span class="igp-artb"><button type="button" data-pf-est="${a.id}">Cambiar estado</button><button type="button" class="del" data-pf-borra-art="${a.id}">Eliminar</button></span>`:''}</div>`).join('')}</div>`:vacio('市','Nada publicado en el mercado');
   const col=$('#p3 .col');
   col.innerHTML=`
   ${propio?'':`<button type="button" class="igp-volver" data-pf="yo">‹ Volver a mi perfil</button>`}
   <section class="igp${rolK(y).c}" style="${rolK(y).s}">
-    <div class="igp-av">${propio?`<button type="button" class="ring igp-avb" data-pf-acc="editar" title="Cambiar foto de perfil" aria-label="Cambiar foto de perfil">${av(y.nombre)}<span class="igp-cam" aria-hidden="true">📷</span></button>`:FOTO_AV[y.nombre]?`<button type="button" class="ring igp-avb" data-pf-foto="${esc(FOTO_AV[y.nombre])}" aria-label="Ver foto de perfil de ${esc(nc(y.nombre))}">${av(y.nombre)}</button>`:`<span class="ring">${av(y.nombre)}</span>`}</div>
+    <div class="igp-av">${propio?`<button type="button" class="ring igp-avb" data-pf-acc="avmenu" aria-haspopup="true" aria-label="Tu foto de perfil">${av(y.nombre)}<span class="igp-cam" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></button><div class="pmenu igp-avm" role="menu" hidden>${FOTO_AV[y.nombre]?`<button type="button" role="menuitem" data-pf-foto="${esc(FOTO_AV[y.nombre])}" aria-label="Tu foto de perfil">Ver foto de perfil</button>`:''}<button type="button" role="menuitem" data-pf-acc="editar">${FOTO_AV[y.nombre]?'Cambiar foto de perfil':'Poner foto de perfil'}</button></div>`:FOTO_AV[y.nombre]?`<button type="button" class="ring igp-avb" data-pf-foto="${esc(FOTO_AV[y.nombre])}" aria-label="Ver foto de perfil de ${esc(nc(y.nombre))}">${av(y.nombre)}</button>`:`<span class="ring">${av(y.nombre)}</span>`}</div>
     <div class="igp-nm"><h2>${esc(nc(y.nombre))}</h2><span class="gr ${tipo(y.grado)}">${y.grado}</span></div>
     <div class="igp-acc${!propio&&y.reclamado===false?' solo':''}">${propio
       ?`<button type="button" class="btn claro" data-pf-acc="editar">Editar perfil</button><button type="button" class="btn claro" data-pf-acc="compartir">Compartir</button>${window.KB&&window.KB.accPropio?window.KB.accPropio(y):''}`
@@ -1208,16 +1276,24 @@ pintaPerfil=async function(){
       ${window.KB&&window.KB.extraPerfil?window.KB.extraPerfil(y):''}
     </div>
   </section>
-  <div class="igp-tabs" role="tablist">${tabs.map(([k,n,ic])=>`<button type="button" role="tab" aria-selected="${PTAB===k}" data-ptab="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${n}</span></button>`).join('')}</div>
+  <div class="igp-tabs" role="tablist" style="--n:${tabs.length}">${tabs.map(([k,n,ic])=>`<button type="button" role="tab" aria-selected="${PTAB===k}" data-ptab="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${n}</span></button>`).join('')}</div>
   <div class="igp-panel">${panel}</div>`;
 };
 $('#p3').addEventListener('click',e=>{
-  const tb=e.target.closest('[data-ptab]');if(tb){PTAB=tb.dataset.ptab;pintaPerfil();return}
+  const tb=e.target.closest('[data-ptab]');if(tb){PTAB=tb.dataset.ptab;ORD=null;pintaPerfil();return}
+  if(e.target.closest('[data-or-ini]')){const o=ordenaPosts(YO,POSTS.filter(p=>p.autor===YO.nombre));ORD={fij:o.fij.map(p=>String(p.id)),resto:o.resto.map(p=>String(p.id))};pintaPerfil();return}
+  if(e.target.closest('[data-or-no]')){ORD=null;pintaPerfil();return}
+  if(e.target.closest('[data-or-ok]')){guardaOrden();return}
+  const om=e.target.closest('[data-or-mv]');if(om){mueveOrden(om.dataset.orId,+om.dataset.orMv);return}
+  const op=e.target.closest('[data-or-pin]');if(op){anclaOrden(op.dataset.orPin);return}
+  const ba=e.target.closest('[data-pf-borra-art]');if(ba){if(confirm('¿Eliminar este artículo?'))window.KB.borrarArt(ba.dataset.pfBorraArt).then(()=>aviso('Artículo eliminado')).catch(er=>aviso('No se pudo: '+(er.code||er.message)));return}
+  const ea=e.target.closest('[data-pf-est]');if(ea){const a=ART.find(x=>x.id==ea.dataset.pfEst);if(a&&window.KB&&window.KB.estadoArt){const nv=ESTS[(ESTS.indexOf(a.est)+1)%3];window.KB.estadoArt(a.id,nv).then(()=>aviso('Estado cambiado a '+nv)).catch(er=>aviso('No se pudo: '+(er.code||er.message)))}return}
   const v=e.target.closest('[data-pf]');if(v){verPerfil(v.dataset.pf);return}
   const SC=window.KB&&window.KB.social;
   const li=e.target.closest('[data-pf-lista]');if(li){if(SC)SC.lista(persona(PERFIL),li.dataset.pfLista);return}
   const a=e.target.closest('[data-pf-acc]');
   if(a){const k=a.dataset.pfAcc,y=persona(PERFIL);
+    if(k==='avmenu'){const m=$('#p3 .igp-avm');if(!m)return;if(!FOTO_AV[YO.nombre]){m.hidden=true;const ed=m.querySelector('[data-pf-acc="editar"]');if(ed)ed.click();return}m.hidden=!m.hidden;return}
     if(k==='mensaje'&&SC)SC.mensaje(y);
     else if(k==='seguir'&&SC)SC.alternar(y);
     else if(k==='editar'||k==='mensaje')aviso('Esta función estará disponible al conectar la cuenta');
