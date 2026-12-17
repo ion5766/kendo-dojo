@@ -1637,10 +1637,10 @@ async function iniciar() {
             t.on('state_changed', x => { if (progreso) progreso('Subiendo video ' + Math.round(x.bytesTransferred / Math.max(1, x.totalBytes) * 100) + '%'); }, mal, ok);
           });
           subidos.push(ruta);
-          fotos.push({ t: 'video', u: await S.getDownloadURL(r), p: ruta });
+          fotos.push({ t: 'video', u: await S.getDownloadURL(r), p: ruta, ...(m.r > 0 ? { r: Number(m.r) } : {}) });
         } else {
           iFoto++; if (progreso) progreso(nFotos > 1 ? `Preparando foto ${iFoto}/${nFotos}…` : 'Preparando foto…');
-          fotos.push({ t: 'foto', u: await comprimePost(m.f || m.u, porFoto) });
+          fotos.push({ t: 'foto', u: await comprimePost(m.f || m.u, porFoto), ...(m.r > 0 ? { r: Number(m.r) } : {}) });   /* r: formato elegido (1, 0.8 o 1.7778) */
         }
       }
       if (progreso) progreso('Publicando…');

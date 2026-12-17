@@ -280,9 +280,10 @@ El servidor guarda el resultado 10 minutos, aunque lo abran varios moderadores. 
 ## Carrusel de fotos y emojis del chat
 
 - **Publicaciones con varias fotos (carrusel):** ahora se pueden subir **hasta 10 fotos o videos** en una publicación (antes 4). En el inicio y al abrir la publicación se deslizan con el dedo como en Instagram; en computadora salen flechas ‹ ›. Abajo de la foto van los puntitos y arriba el contador (2/5). Al reaccionar o comentar, el carrusel se queda en la foto que estabas viendo. Las fotos se reparten el espacio de la publicación (1 MB en Firestore): con 10 fotos cada una se guarda un poco más pequeña.
+- **Encuadrar cada foto antes de publicar:** al elegir fotos sale **Formato** (Cuadrado 1:1, Vertical 4:5 u Horizontal 16:9); el formato es el mismo para todas las fotos de la publicación. Tocando una miniatura se abre el editor: arrastra para mover la foto, pellizca (o rueda del ratón o la barra) para acercar, «Foto entera» la deja completa con franjas blancas y «Llenar el marco» vuelve a llenarlo. Con las flechas o la tira de abajo se pasa a la siguiente foto. Al publicar cada foto se recorta tal cual se ve, y el carrusel del inicio sale con ese formato. Las publicaciones antiguas se siguen viendo cuadradas, como antes.
 - **Emojis en los mensajes:** junto al cuadro de texto del chat hay un botón con una carita que abre un panel con emojis respetuosos y afines al kendo (Kendo y Japón, Ánimo y logros, Caras, Entrenamiento, Corazones), más una pestaña **Palabras** con los saludos del dojo en japonés (お願いします, ありがとうございました, お疲れ様でした…). Guarda los últimos usados en «Recientes». Un mensaje de solo 1 a 3 emojis se ve grande. Es el único lugar de la app con emojis.
 
 ### Pasos (una sola vez)
 
-1. Sube a GitHub `app.js`, `social.js`, `estilos.css` y `GUIA.md`.
+1. Sube a GitHub `app.js`, `social.js`, `estilos.css`, `firebase-app.js` y `GUIA.md`.
 2. Firebase → **Firestore Database → Reglas**: pega todo `firestore.rules` y pulsa **Publicar**. Sin este paso, una publicación con más de 4 fotos da error de permisos.

@@ -188,7 +188,8 @@ async function pintaFeed(){if(typeof pnPinta==='function')try{pnPinta()}catch(e)
     const n=TOTAL(p),mi=REAC.find(r=>r.k===p.mia),md=p.media||[];
     const top=REAC.filter(r=>p.r[r.k]>0).sort((x,y)=>p.r[y.k]-p.r[x.k]);
     let media;
-    if(md.length)media=`<div class="igw" data-pm="${p.id}"><div class="igm">${md.map(m=>`<div class="igs">${m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img loading="lazy" decoding="async" src="${m.u}" alt="" draggable="false">`}</div>`).join('')}</div>${md.length>1?`<span class="cnt">1/${md.length}</span>`:''}${carCtl(md.length)}<span class="stamp" aria-hidden="true">礼</span></div>`;
+    const r0=+((md.find(m=>m.r>0)||{}).r)||0,ar=r0?Math.min(2,Math.max(.5,r0)):0;
+    if(md.length)media=`<div class="igw${ar?' con-ar':''}" data-pm="${p.id}"${ar?` style="--ar:${ar}"`:''}><div class="igm">${md.map(m=>`<div class="igs">${m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img loading="lazy" decoding="async" src="${m.u}" alt="" draggable="false">`}</div>`).join('')}</div>${md.length>1?`<span class="cnt">1/${md.length}</span>`:''}${carCtl(md.length)}<span class="stamp" aria-hidden="true">礼</span></div>`;
     else if(p.foto)media=`<div class="igw tile ph" data-pm="${p.id}"><span class="kz2" aria-hidden="true">道</span><span class="lab">${esc(p.foto)}</span><span class="stamp" aria-hidden="true">礼</span></div>`;
     const ed=EDT.has(p.id)?`<div class="pedit"><textarea data-pet="${p.id}" maxlength="2000" rows="3" aria-label="Editar publicación">${esc(EDT.get(p.id))}</textarea><div class="pedit-b"><button type="button" class="btn claro sm" data-pec="${p.id}">Cancelar</button><button type="button" class="btn rojo sm" data-pes="${p.id}">Guardar</button></div></div>`:'';
     if(!md.length&&!p.foto)media=ed||`<div class="igw igtx${(p.texto||'').length<90?' corto':''}" data-pm="${p.id}"><p>${ricoTxt(p.texto)}</p><span class="stamp" aria-hidden="true">礼</span></div>`;
@@ -315,7 +316,7 @@ $('#publicar').onclick=async()=>{
   const t=$('#txt').value.trim();
   if(!t&&!adjP.length){aviso('Escriba algo antes de publicar');$('#txt').focus();return}
   const b=$('#publicar');if(b.disabled)return;b.disabled=true;const bt=b.textContent;b.textContent='Publicando…';
-  try{await DB.publicar(t,adjP.map(({t,u,f})=>({t,u,f})),n=>{b.textContent=n})}
+  try{if(adjP.length)b.textContent='Recortando fotos…';await DB.publicar(t,await recLista(),n=>{b.textContent=n})}
   catch(er){b.disabled=false;b.textContent=bt;if(!er||!er.avisado)aviso('No se pudo publicar: '+((er&&(er.code||er.message))||'error'));return}
   b.disabled=false;b.textContent=bt;
   adjP.forEach(a=>URL.revokeObjectURL(a.u));adjP=[];pintaPrevP();$('#txt').value='';pintaFeed();aviso('Publicación realizada');pnCierra();
@@ -584,9 +585,94 @@ function enviaCom(id){const p=fid(id),tx=(p.draft||'').trim();
   const i=document.querySelector('[data-d="'+id+'"]');if(i)i.focus()}
 $('#feed').addEventListener('input',e=>{const d=e.target.closest('[data-d]');if(d){const p=fid(d.dataset.d);if(p)p.draft=d.value;const b=d.nextElementSibling;if(b)b.disabled=!d.value.trim()}});
 $('#feed').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-d]')){e.preventDefault();enviaCom(e.target.dataset.d)}});
-const pintaPrevP=()=>{$('#pPrev').innerHTML=adjP.map((a,i)=>`<div class="pv">${a.t==='video'?`<video src="${a.u}" muted playsinline></video>`:`<img src="${a.u}" alt="">`}<button type="button" data-q="${i}" aria-label="Quitar archivo">×</button></div>`).join('')};
+/* ===== Encuadre de fotos antes de publicar (como en Instagram) =====
+   Todas las fotos de una publicación comparten un formato: Cuadrado 1:1, Vertical 4:5 u Horizontal 16:9.
+   Cada foto se encuadra por separado tocándola: arrastrar para mover; pellizcar, rueda o barra para acercar.
+   «Foto entera» la deja completa con franjas blancas. Al publicar cada foto se recorta (1080 px de ancho)
+   y se guarda la proporción en la foto (campo r), así el carrusel del inicio sale con ese formato. */
+const FMT=[['c','Cuadrado',1],['v','Vertical',4/5],['h','Horizontal',16/9]],ZMAX=4;
+let FMT_P='c',REC=null;
+const arP=()=>(FMT.find(f=>f[0]===FMT_P)||FMT[0])[2];
+const icFmt=r=>`<i class="rec-fi" style="aspect-ratio:${r}" aria-hidden="true"></i>`;
+function recImg(a){if(a.img||a.t==='video'||a.mala)return Promise.resolve(a.img||null);
+  if(!a.carga)a.carga=new Promise(ok=>{const i=new Image();i.onload=()=>{a.img=i;a.c=a.c||{cx:.5,cy:.5,z:1};ok(i)};i.onerror=()=>{a.mala=true;ok(null)};i.src=a.u});return a.carga}
+/* dónde y de qué tamaño va la foto dentro de un marco W×H (z=1: llena el marco; zmin: se ve entera) */
+function recGeo(a,W,H){const w0=a.img.naturalWidth,h0=a.img.naturalHeight,cov=Math.max(W/w0,H/h0),zmin=Math.min(W/w0,H/h0)/cov;
+  const z=Math.min(ZMAX,Math.max(zmin,a.c.z)),k=cov*z,cl=(c,v,t)=>v>=t?.5:Math.min(1-v/2/t,Math.max(v/2/t,c));
+  const cx=cl(a.c.cx,W/k,w0),cy=cl(a.c.cy,H/k,h0);
+  return{x:W/2-cx*w0*k,y:H/2-cy*h0*k,w:w0*k,h:h0*k,z,zmin,cx,cy}}
+function recCanvas(a,W){const H=Math.round(W/arP()),c=document.createElement('canvas');c.width=W;c.height=H;
+  const g=c.getContext('2d'),q=recGeo(a,W,H);g.fillStyle='#fff';g.fillRect(0,0,W,H);g.imageSmoothingQuality='high';g.drawImage(a.img,q.x,q.y,q.w,q.h);return c}
+const pintaPrevP=()=>{const fotos=adjP.some(a=>a.t!=='video');
+  const bar=fotos?`<div class="rec-bar"><span>Formato</span>${FMT.map(f=>`<button type="button" class="${f[0]===FMT_P?'on':''}" data-fmt="${f[0]}" aria-pressed="${f[0]===FMT_P}">${icFmt(f[2])}${f[1]}</button>`).join('')}<small>Toca una foto para encuadrarla</small></div>`:'';
+  $('#pPrev').innerHTML=bar+adjP.map((a,i)=>`<div class="pv" style="aspect-ratio:${fotos?arP():1}">${a.t==='video'?`<video src="${a.u}" muted playsinline></video>`:`<button type="button" class="pv-ed" data-rec="${i}" aria-label="Encuadrar la foto ${i+1}"><img src="${a.th||a.u}" alt=""><i class="pv-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></svg></i></button>`}<button type="button" data-q="${i}" aria-label="Quitar archivo">×</button></div>`).join('');
+  adjP.forEach(a=>{if(a.t!=='video'&&!a.th&&!a.mala)recImg(a).then(i=>{if(i&&!a.th&&adjP.includes(a)){a.th=recCanvas(a,240).toDataURL('image/jpeg',.8);pintaPrevP()}})})};
+/* fotos ya recortadas, listas para DB.publicar */
+async function recLista(){const r=adjP.some(a=>a.t!=='video')?+arP().toFixed(4):0,out=[];
+  for(const a of adjP){if(a.t==='video'||!(await recImg(a))){out.push({t:a.t,u:a.u,f:a.f,...(r?{r}:{})});continue}
+    const bl=await new Promise(ok=>recCanvas(a,1080).toBlob(ok,'image/jpeg',.92));
+    out.push({t:'foto',u:bl?URL.createObjectURL(bl):a.u,f:bl||a.f,r})}   /* u solo lo usa el modo demostración; con Firebase se sube f */
+  return out}
+function abreRec(i){let m=$('#mRec');
+  if(!m){m=document.createElement('div');m.id='mRec';m.className='rec';m.hidden=true;m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-label','Encuadrar fotos');document.body.appendChild(m);recEventos(m)}
+  REC={i,fmt:FMT_P,antes:adjP.map(a=>a.c?{...a.c}:null)};m.hidden=false;pintaRec()}
+function cierraRec(ok){const m=$('#mRec');if(!m||!REC)return;
+  if(!ok){FMT_P=REC.fmt;adjP.forEach((a,k)=>{if(REC.antes[k])a.c=REC.antes[k]})}
+  REC=null;m.hidden=true;m.innerHTML='';adjP.forEach(a=>a.th=null);pintaPrevP()}
+function pintaRec(){const m=$('#mRec');if(!REC)return;if(REC.i>=adjP.length)REC.i=adjP.length-1;if(REC.i<0){cierraRec(true);return}
+  const a=adjP[REC.i],n=adjP.length;
+  m.innerHTML=`<div class="rec-in"><header><button type="button" class="rec-tx" data-rx>Cancelar</button><b>Encuadrar${n>1?` · ${REC.i+1} de ${n}`:''}</b><button type="button" class="rec-tx rec-ok" data-rok>Listo</button></header>
+  <div class="rec-fmt" role="group" aria-label="Formato de todas las fotos">${FMT.map(f=>`<button type="button" class="${f[0]===FMT_P?'on':''}" data-rfmt="${f[0]}" aria-pressed="${f[0]===FMT_P}">${icFmt(f[2])}${f[1]}</button>`).join('')}</div>
+  <div class="rec-zona">${n>1?`<button type="button" class="car-f" data-rnav="-1" aria-label="Foto anterior"${REC.i?'':' hidden'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>`:''}
+    <div class="rec-marco" style="--ar:${arP()}">${a.t==='video'?`<video src="${a.u}" muted playsinline autoplay loop></video><p class="rec-nota">Los videos se ajustan solos al formato</p>`:a.mala?`<p class="rec-nota">Esta foto no se puede encuadrar en este navegador; se publicará tal cual.</p>`:`<img alt="" draggable="false"><span class="rec-grid" aria-hidden="true"></span>`}</div>
+    ${n>1?`<button type="button" class="car-f sig" data-rnav="1" aria-label="Foto siguiente"${REC.i<n-1?'':' hidden'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>`:''}</div>
+  ${a.t==='video'||a.mala?'':`<div class="rec-ctl"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M16 16l5 5"/></svg><input type="range" min="0" max="1000" value="0" data-rz aria-label="Acercar o alejar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6M16 16l5 5"/></svg></div>
+  <div class="rec-bts"><button type="button" class="btn claro sm" data-rfit>Foto entera</button><button type="button" class="btn claro sm" data-rfill>Llenar el marco</button></div>`}
+  ${n>1?`<div class="rec-tira">${adjP.map((x,k)=>`<button type="button" class="${k===REC.i?'on':''}" data-rsel="${k}" aria-label="Foto ${k+1}" style="aspect-ratio:${arP()}">${x.t==='video'?`<video src="${x.u}" muted playsinline></video>`:`<img src="${x.th||x.u}" alt="">`}</button>`).join('')}</div>`:''}
+  <p class="rec-ayuda">${a.t==='video'||a.mala?'':'Arrastra la foto para moverla. Pellizca, usa la rueda del ratón o la barra para acercar.'} El formato es el mismo para todas las fotos.</p></div>`;
+  recImg(a).then(i=>{if(i&&REC&&adjP[REC.i]===a){const im=m.querySelector('.rec-marco img');if(im)im.src=a.u;recDibuja()}else if(!i&&REC&&adjP[REC.i]===a&&!m.querySelector('.rec-nota'))pintaRec()})}
+function recDibuja(){const m=$('#mRec');if(!REC)return;const a=adjP[REC.i];if(!a||!a.img)return;
+  const mc=m.querySelector('.rec-marco'),im=mc&&mc.querySelector('img');if(!im)return;
+  const q=recGeo(a,mc.clientWidth,mc.clientHeight);a.c={cx:q.cx,cy:q.cy,z:q.z};
+  Object.assign(im.style,{left:q.x+'px',top:q.y+'px',width:q.w+'px',height:q.h+'px'});
+  const r=m.querySelector('[data-rz]');if(r&&document.activeElement!==r)r.value=Math.round(1000*Math.log(q.z/q.zmin)/Math.log(ZMAX/q.zmin)||0);
+  const tb=m.querySelector('[data-rsel="'+REC.i+'"] img');if(tb){clearTimeout(REC.tt);REC.tt=setTimeout(()=>{if(REC&&adjP[REC.i]===a){a.th=recCanvas(a,240).toDataURL('image/jpeg',.8);tb.src=a.th}},250)}}
+function recZoom(f,px,py){if(!REC)return;const a=adjP[REC.i];if(!a||!a.img)return;const mc=$('#mRec .rec-marco'),W=mc.clientWidth,H=mc.clientHeight,q=recGeo(a,W,H);
+  const z=Math.min(ZMAX,Math.max(q.zmin,q.z*f));
+  /* se acerca hacia el punto tocado (px,py en el marco) */
+  if(px!=null){const ix=(px-q.x)/q.w,iy=(py-q.y)/q.h,k2=q.w/q.z*z/a.img.naturalWidth;a.c={z,cx:ix-(px-W/2)/(a.img.naturalWidth*k2),cy:iy-(py-H/2)/(a.img.naturalHeight*k2)}}
+  else a.c={...a.c,z};recDibuja()}
+function recEventos(m){
+  m.addEventListener('click',e=>{const t=e.target;
+    if(t===m||t.closest('[data-rx]')){cierraRec(false);return}
+    if(t.closest('[data-rok]')){cierraRec(true);return}
+    const f=t.closest('[data-rfmt]');if(f){FMT_P=f.dataset.rfmt;adjP.forEach(a=>a.th=null);pintaRec();return}
+    const nv=t.closest('[data-rnav]');if(nv){REC.i=Math.max(0,Math.min(adjP.length-1,REC.i+Number(nv.dataset.rnav)));pintaRec();return}
+    const s=t.closest('[data-rsel]');if(s){REC.i=+s.dataset.rsel;pintaRec();return}
+    const a=REC&&adjP[REC.i];if(!a||!a.img)return;
+    if(t.closest('[data-rfit]')){a.c={cx:.5,cy:.5,z:0};recDibuja();return}
+    if(t.closest('[data-rfill]')){a.c={cx:.5,cy:.5,z:1};recDibuja()}});
+  m.addEventListener('input',e=>{if(!e.target.matches('[data-rz]')||!REC)return;const a=adjP[REC.i];if(!a||!a.img)return;
+    const mc=m.querySelector('.rec-marco'),q=recGeo(a,mc.clientWidth,mc.clientHeight);
+    a.c={...a.c,z:q.zmin*Math.pow(ZMAX/q.zmin,e.target.value/1000)};recDibuja()});
+  const P=new Map();let dist=0;
+  m.addEventListener('pointerdown',e=>{const mc=e.target.closest('.rec-marco');if(!mc||!REC||!adjP[REC.i]||!adjP[REC.i].img)return;
+    e.preventDefault();mc.setPointerCapture(e.pointerId);P.set(e.pointerId,{x:e.clientX,y:e.clientY});mc.classList.add('mueve');
+    if(P.size===2){const [p1,p2]=[...P.values()];dist=Math.hypot(p1.x-p2.x,p1.y-p2.y)}});
+  m.addEventListener('pointermove',e=>{if(!P.has(e.pointerId)||!REC)return;const a=adjP[REC.i];if(!a||!a.img)return;
+    const ant=P.get(e.pointerId),mc=m.querySelector('.rec-marco');P.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(P.size===1){const q=recGeo(a,mc.clientWidth,mc.clientHeight);a.c={z:q.z,cx:q.cx-(e.clientX-ant.x)/q.w,cy:q.cy-(e.clientY-ant.y)/q.h};recDibuja()}
+    else if(P.size===2){const [p1,p2]=[...P.values()],d2=Math.hypot(p1.x-p2.x,p1.y-p2.y),r=mc.getBoundingClientRect();
+      if(dist>0)recZoom(d2/dist,(p1.x+p2.x)/2-r.left,(p1.y+p2.y)/2-r.top);dist=d2}});
+  const fin=e=>{P.delete(e.pointerId);dist=0;if(!P.size){const mc=m.querySelector('.rec-marco');if(mc)mc.classList.remove('mueve')}};
+  ['pointerup','pointercancel'].forEach(k=>m.addEventListener(k,fin));
+  m.addEventListener('wheel',e=>{const mc=e.target.closest('.rec-marco');if(!mc)return;e.preventDefault();const r=mc.getBoundingClientRect();recZoom(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+  m.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();cierraRec(false)}});
+  addEventListener('resize',()=>{if(REC)recDibuja()})}
 $('#pArch').onchange=e=>{if(e.target.files.length)pnAbre(false);for(const f of e.target.files){if(adjP.length>=MAX_POST){aviso('Máximo '+MAX_POST+' archivos');break}const vid=f.type.startsWith('video')||/\.(mp4|mov|m4v|webm|3gp)$/i.test(f.name);adjP.push({t:vid?'video':'foto',u:URL.createObjectURL(f),f})}e.target.value='';pintaPrevP()};
-$('#pPrev').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;const [a]=adjP.splice(+b.dataset.q,1);URL.revokeObjectURL(a.u);pintaPrevP()};
+$('#pPrev').onclick=e=>{const f=e.target.closest('[data-fmt]');if(f){FMT_P=f.dataset.fmt;adjP.forEach(a=>a.th=null);pintaPrevP();return}
+  const rc=e.target.closest('[data-rec]');if(rc){abreRec(+rc.dataset.rec);return}
+  const b=e.target.closest('[data-q]');if(!b)return;const [a]=adjP.splice(+b.dataset.q,1);URL.revokeObjectURL(a.u);pintaPrevP()};
 
 pintaFeed();pintaRank();pintaPerfil();pintaTemas();
 
