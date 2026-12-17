@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<script>
+/* Compatibilidad: este bloque usa JavaScript muy antiguo (ES3) a propósito, para que funcione
+   en cualquier navegador. Revisa si el navegador puede abrir la app y añade lo que falte. */
+(function(){
+  var ok=true;
+  try{ if(!('noModule' in document.createElement('script'))) ok=false; }catch(e){ ok=false; }
+  if(ok){ try{ new Function('async function f(){await 1} var g=(a=1,...b)=>`${a}`; let {x}={x:1}; const y=[...[1]], z={...{w:1}}; class C{} return function(){return import("./x.js")}'); }catch(e){ ok=false; } }
+  if(ok && !(window.Promise && window.fetch && window.Map && window.Set && window.Symbol && window.localStorage!==undefined)) ok=false;
+  window.KENDO_VIEJO=!ok;
+  if(!ok) return;
+  if(!Object.fromEntries) Object.fromEntries=function(l){var o={};Array.from(l).forEach(function(p){o[p[0]]=p[1];});return o;};
+  if(!Array.prototype.flatMap) Array.prototype.flatMap=function(f,t){var r=[];this.forEach(function(v,i,a){r=r.concat(f.call(t,v,i,a));});return r;};
+  if(!Array.prototype.flat) Array.prototype.flat=function(){var r=[];this.forEach(function(v){r=r.concat(v);});return r;};
+  if(!window.IntersectionObserver) window.IntersectionObserver=function(cb){var self=this;
+    this.observe=function(el){setTimeout(function(){cb([{isIntersecting:true,intersectionRatio:1,target:el}],self);},0);};
+    this.unobserve=function(){};this.disconnect=function(){};};
+})();
+</script>
+<script>
+/* Recarga «limpia». A veces Chrome del celular deja a medias la descarga de un archivo de la app
+   (por ejemplo, si la pestaña quedó congelada cuando se subió una versión nueva) y, mientras tanto,
+   cualquier otra descarga de ESE MISMO archivo espera sin fin: la página se queda en «Cargando…».
+   Al reintentar, la dirección lleva ?r=número y aquí pedimos todos los archivos de la app con ese
+   número, así son descargas nuevas que no esperan a las atascadas.
+   Si se añade un módulo .js nuevo a la app, añádelo también a esta lista.
+   Los archivos normales (estilos.css, globo.js, app.js) se piden con suburiCarga(), que también les pone ?r=número. */
+(function(){
+  var MODS=['firebase-app.js','firebase-config.js','datos-kendo.js','tiendas.js','competiciones.js','historias.js','social.js','dojo-perfil.js','mapa-paises.js','notificaciones.js'];
+  window.suburiRecarga=function(){
+    var q=location.search.replace(/([?&])r=\d+&?/,'$1').replace(/[?&]$/,'');
+    location.replace(location.pathname+(q?q+'&':'?')+'r='+Date.now()+location.hash);
+  };
+  var m=/[?&]r=(\d+)/.exec(location.search), R=m?'?r='+m[1]:'';
+  /* Escribe en la página la etiqueta de un archivo de la app, en el mismo sitio donde está la llamada.
+     Si el archivo no se puede bajar, lo anota para que el aviso de error diga cuál falta. */
+  window.suburiCarga=function(f){
+    if(/\.css$/.test(f)){ document.write('<link rel="stylesheet" href="'+f+R+'">'); return; }
+    if(window.KENDO_VIEJO) return;   /* navegador antiguo: no gastar datos en código que no puede usar */
+    document.write('<script src="'+f+R+'" onerror="window.SUBURI_FALTA=window.SUBURI_FALTA||\''+f+'\'"><\/script>');
+  };
+  /* Empezar a bajar ya el código de la app (se usa más abajo), en paralelo con lo demás */
+  if(!window.KENDO_VIEJO) try{
+    var pre=['globo.js','app.js'];
+    for(var j=0;j<pre.length;j++){ var l=document.createElement('link'); l.rel='preload'; l.as='script'; l.href=pre[j]+R; document.head.appendChild(l); }
+  }catch(e){}
+  if(!m) return;
+  try{
+    var map={imports:{}},base=location.href.replace(/[?#].*$/,'').replace(/[^\/]*$/,'');
+    for(var i=0;i<MODS.length;i++){ map.imports[base+MODS[i]]=base+MODS[i]+'?r='+m[1]; map.imports['./'+MODS[i]]=base+MODS[i]+'?r='+m[1]; }
+    var sc=document.createElement('script'); sc.type='importmap'; sc.textContent=JSON.stringify(map);
+    document.currentScript.parentNode.insertBefore(sc,document.currentScript.nextSibling);
+  }catch(e){}
+})();
+</script>
+<title>Suburi – Comunidad de kendokas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<!-- Las letras de Google se cargan sin bloquear la página: si Google Fonts tarda o no responde,
+     la web se muestra igual con la letra del sistema (antes se quedaba en blanco en algunos celulares). -->
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&family=Shippori+Mincho:wght@700;800&display=swap">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&family=Shippori+Mincho:wght@700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&family=Shippori+Mincho:wght@700;800&display=swap" rel="stylesheet"></noscript>
+<!-- Precarga: el celular pide todos los archivos de la app a la vez, en lugar de uno tras otro.
+     Si cambias la versión de Firebase (const V en firebase-app.js), cámbiala aquí también. -->
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="modulepreload" href="firebase-app.js">
+<link rel="modulepreload" href="firebase-config.js">
+<link rel="modulepreload" href="datos-kendo.js">
+<link rel="modulepreload" href="tiendas.js">
+<link rel="modulepreload" href="competiciones.js">
+<link rel="modulepreload" href="historias.js">
+<link rel="modulepreload" href="social.js">
+<link rel="modulepreload" href="dojo-perfil.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js">
+<!-- Conexiones que Firebase usará enseguida (base de datos e inicio de sesión) -->
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+<!-- Estilos de la app (archivo estilos.css: el celular lo guarda y no lo vuelve a bajar si no cambió) -->
+<script>suburiCarga('estilos.css')</script>
+<script>suburiCarga('tema.js')</script>
+</head>
+<body>
+<!-- Pantalla de arranque: tapa la página hasta que la app conectada a Firebase está lista,
+     para que nunca se vean los datos de ejemplo que trae el HTML. -->
+<div id="arranque" role="status" style="position:fixed;top:0;right:0;bottom:0;left:0;z-index:9998;background:#F6F5F2;color:#1E1F24;display:flex;align-items:center;justify-content:center;padding:20px;font:17px/1.5 system-ui,Arial,sans-serif;text-align:center">
+  <div style="max-width:420px">
+    <div style="display:inline-block;width:56px;height:56px;line-height:56px;border-radius:10px;background:#9E1B1E;color:#fff;font-size:30px" aria-hidden="true">&#21091;</div>
+    <h2 style="margin:12px 0 4px;font-size:1.4rem">Suburi</h2>
+    <p id="arrTxt" style="margin:0;color:#5E6272">Cargando&hellip;</p>
+    <div id="arrAyuda" hidden style="margin-top:14px">
+      <p style="margin:0 0 12px">La p&aacute;gina est&aacute; tardando en cargar. Toca <b>Reintentar</b>.</p>
+      <button type="button" onclick="window.suburiRecarga?suburiRecarga():location.reload()" style="padding:10px 20px;font:inherit;border:0;border-radius:6px;background:#9E1B1E;color:#fff;cursor:pointer">Reintentar</button>
+      <p style="margin:14px 0 0;color:#5E6272;font-size:.85rem">Si sigue igual, apaga el WiFi (o activa y desactiva el modo avi&oacute;n) unos segundos y vuelve a abrir la p&aacute;gina.</p>
+    </div>
+  </div>
+</div>
+<script>
+/* Quita la pantalla de arranque en cuanto la app cargó (firebase-app.js pone KENDO_OK y abre su propia pantalla). */
+(function(){
+  var t=setInterval(function(){
+    var c=document.getElementById('arranque');
+    if(!c){ clearInterval(t); return; }
+    if(window.KENDO_OK||window.KENDO_VIEJO){ clearInterval(t); c.parentNode.removeChild(c); }
+  },150);
+  /* Quita el ?r= que deja el reintento automático, para que la dirección quede limpia */
+  try{ if(/[?&]r=\d+/.test(location.search)) history.replaceState(null,'',location.pathname+location.search.replace(/([?&])r=\d+&?/,'$1').replace(/[?&]$/,'')+location.hash); }catch(e){}
+  /* Si la app no cargó y además lleva 8 s sin descargar nada (una descarga se quedó atascada), reintenta sola
+     UNA vez con una dirección nueva. Si el celular solo está lento pero sigue descargando, espera: no reinicia
+     la carga a medias. Si tras el reintento vuelve a atascarse, muestra el botón «Reintentar». */
+  var ini=+new Date(), quieto=ini, nAnt=-1;
+  var vig=setInterval(function(){
+    if(window.KENDO_OK||window.KENDO_ERR||!document.getElementById('arranque')){ clearInterval(vig); return; }
+    var n=0, ahora=+new Date();
+    try{ n=performance.getEntriesByType('resource').length; }catch(e){}
+    if(n!==nAnt){ nAnt=n; quieto=ahora; }
+    if(ahora-quieto<8000 && ahora-ini<40000) return;
+    clearInterval(vig);
+    var ya=0; try{ ya=+sessionStorage.getItem('suburiReint')||0; }catch(e){}
+    if(+new Date()-ya>120000){
+      try{ sessionStorage.setItem('suburiReint',String(+new Date())); }catch(e){}
+      var t=document.getElementById('arrTxt'); if(t) t.innerHTML='Reintentando&hellip;';
+      if(window.suburiRecarga) suburiRecarga(); else location.reload();
+      return;
+    }
+    var a=document.getElementById('arrAyuda'); if(a) a.hidden=false;
+  },1000);
+})();
+</script>
+<div class="app">
+  <header>
+    <div class="sello" aria-hidden="true">剣</div>
+    <h1>Suburi<small>Comunidad de kendokas</small></h1>
+    <div class="flechas">
+      <button id="prev" aria-label="Sección anterior">‹</button>
+      <button id="next" aria-label="Sección siguiente">›</button>
+    </div>
+    <button class="gear" id="ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </header>
+
+  <main class="pistas" id="pistas">
+    <!-- MERCADO (extremo izquierdo) -->
+    <section class="pagina" id="p4" aria-label="Mercado">
+      <div class="col">
+        <div class="banda"><span class="kz" aria-hidden="true">市</span><h2>Mercado</h2><p class="sub">Compra, venta e intercambio de equipo entre kendokas</p></div>
+          <div class="mseg" id="mseg" role="tablist" hidden><button type="button" role="tab" data-ms="art" aria-selected="true">Artículos</button><button type="button" role="tab" data-ms="tiendas" aria-selected="false">Tiendas</button></div>
+          <div class="aviso m-art">Revisen el equipo en persona, por ejemplo en el dojo, antes de pagar.</div>
+          <input class="buscar m-art" id="mbuscar" type="search" placeholder="Buscar artículos" aria-label="Buscar artículos">
+          <select class="msel m-art" id="mpais" aria-label="Filtrar por país"></select>
+          <button class="btn rojo full m-art" id="nuevoArt">Publicar artículo</button>
+          <div class="chips m-art" id="mchips"></div>
+          <div class="mgrid m-art" id="mlista"></div>
+          <div class="mtiendas" id="mtiendas" hidden></div>
+      </div>
+    </section>
+
+    <!-- COMUNIDAD / FORO -->
+    <section class="pagina" id="p2" aria-label="Comunidad">
+      <div class="col">
+        <div id="cabCom">
+          <div class="banda"><span class="kz" aria-hidden="true">和</span><h2>Comunidad</h2><p class="sub">Foro para conversar entre kendokas</p></div>
+                  </div>
+        <div id="foro"><div id="flist">
+          <input class="buscar" id="fbuscar" type="search" placeholder="Buscar temas" aria-label="Buscar temas">
+          <button class="btn rojo full" id="nuevoTema">Crear tema nuevo</button>
+          <div class="chips" id="fchips"></div>
+          <div id="ftemas"></div>
+        </div>
+        <div id="fdetalle" hidden></div></div>
+
+      </div>
+    </section>
+
+    <!-- INICIO (centro) -->
+    <section class="pagina" id="p0" aria-label="Inicio">
+      <div class="col">
+        <div class="banda"><span class="kz" aria-hidden="true">道</span><h2>Inicio</h2><p class="sub">Publicaciones de los miembros del dojo</p></div>
+        <div class="card nuevo pn" id="pNuevo">
+          <div class="pn-fila"><span id="pnAv" aria-hidden="true"></span>
+            <button type="button" class="pn-abre" id="pnAbre">¿Qué entrenaste hoy?</button>
+            <span class="pn-quien" id="pnQuien"><b></b><small>Visible para toda la comunidad</small></span>
+            <label class="pn-ic" for="pArch" title="Agregar fotos o video" aria-label="Agregar fotos o video"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="12" cy="12.5" r="3.6"/><path d="M8.5 5l1.5-2h4l1.5 2"/></svg></label></div>
+          <div class="pn-cuerpo">
+            <textarea id="txt" placeholder="Cuéntale a la comunidad…" aria-label="Escriba aquí su publicación"></textarea>
+            <div class="prev" id="pPrev"></div>
+            <div class="acc"><label class="pn-foto" for="pArch"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="12" cy="12.5" r="3.6"/><path d="M8.5 5l1.5-2h4l1.5 2"/></svg>Foto o video</label><input type="file" id="pArch" accept="image/*,video/*" multiple hidden>
+              <span class="pn-der"><button type="button" class="btn claro" id="pnNo">Cancelar</button><button class="btn rojo" id="publicar">Publicar</button></span></div>
+          </div>
+        </div>
+        <div id="feed"></div>
+      </div>
+    </section>
+
+    <!-- KENDOKAS (derecha) -->
+    <section class="pagina" id="p1" aria-label="Kendokas">
+      <div class="col">
+        <div class="banda" id="hero"></div>
+        <div class="seg" id="seg" data-m="pais">
+          <i class="pill"></i>
+          <button class="on" data-m="pais">Mi país</button>
+          <button data-m="mundo">Mundial</button>
+        </div>
+        <div class="filtros" id="fPais"><select id="pais" aria-label="Elegir país"></select></div>
+        <input class="buscar" id="buscar" type="search" placeholder="Buscar kendoka por nombre" aria-label="Buscar kendoka por nombre">
+        <div class="card tuPos" id="tuPos"></div>
+        <div id="rk"></div>
+      </div>
+    </section>
+
+    <!-- MI PERFIL -->
+    <section class="pagina" id="p3" aria-label="Mi perfil">
+      <div class="col pf"></div>
+    </section>
+
+    <!-- DOJOS: globo terráqueo (último) -->
+    <section class="pagina" id="p5" aria-label="Dojos">
+      <div class="col">
+        <div class="banda"><span class="kz" aria-hidden="true">場</span><h2>Mapa de dojos</h2><p class="sub">Encuentra y registra dojos de kendo en todo el planeta</p></div>
+        <div class="gl">
+          <div class="colb" id="colb" hidden><span>Toca el globo donde está tu dojo</span><button type="button" class="btn claro sm" id="colCancel">Cancelar</button></div>
+          <canvas id="gcv" role="img" aria-label="Globo terráqueo con los dojos de kendo registrados"></canvas>
+          <div class="gmapa" id="gMapa" hidden></div>
+          <div class="gpais" id="gPais" hidden><button type="button" class="btn claro sm" id="gVolver">‹ Globo</button><b id="gPaisN"></b></div>
+          <div class="gz" id="gZoom" style="display:none"><button type="button" id="zMas" aria-label="Acercar">+</button><button type="button" id="zMenos" aria-label="Alejar">−</button></div>
+          <p class="gh2" id="gHint">Arrastra para girar el globo</p>
+        </div>
+        <button class="btn rojo full" id="dReg">Registrar mi dojo</button>
+        <input class="buscar" id="dBus" type="search" placeholder="Buscar dojo o ciudad" aria-label="Buscar dojo o ciudad">
+        <div class="sep">Dojos registrados<small id="dCnt"></small></div>
+        <div id="dList"></div>
+      </div>
+    </section>
+
+    <!-- COMPETICIONES: torneos (competiciones.js) -->
+    <section class="pagina" id="p6" aria-label="Competiciones">
+      <div class="col">
+        <div class="banda"><h2>Competiciones</h2><p class="sub">Torneos de kendo organizados por la comunidad</p></div>
+        <div id="cpRoot"><div class="cp-vacio" style="background:#fff;border:1px solid var(--linea);border-radius:8px;padding:28px 16px;text-align:center;color:var(--suave)">Inicia sesión para ver y crear torneos.</div></div>
+      </div>
+    </section>
+  </main>
+
+  <nav role="tablist" aria-label="Secciones" style="--i:3">
+    <button role="tab" data-i="0" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>Mercado</button>
+    <button role="tab" data-i="1" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 11h7M8.5 14h4"/></svg>Comunidad</button>
+    <button role="tab" data-i="2" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Inicio</button>
+    <button role="tab" data-i="3" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>Kendokas</button>
+    <button role="tab" data-i="4" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>Mi perfil</button>
+    <button role="tab" data-i="5" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18"/></svg>Dojos</button>
+    <button role="tab" data-i="6" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/></svg><span class="nl-l">Competiciones</span><span class="nl-c">Torneos</span></button>
+  </nav>
+  <div class="modal" id="mTema" hidden role="dialog" aria-modal="true" aria-label="Nuevo tema">
+    <div class="hoja">
+      <h3>Nuevo tema</h3>
+      <label for="ntTitulo">Título</label>
+      <input id="ntTitulo" maxlength="90" placeholder="Escriba el título del tema">
+      <label for="ntCat">Categoría</label>
+      <select id="ntCat"></select>
+      <div id="ntOtraW" hidden><label for="ntOtra">Nombre de la categoría</label><input id="ntOtra" maxlength="30" placeholder="Ej.: Iaido, Kata, Viajes"></div>
+      <label for="ntTexto">Mensaje</label>
+      <textarea id="ntTexto" placeholder="Describa el tema para la comunidad"></textarea>
+      <label class="btn claro" for="ntArch">Agregar fotos o videos</label>
+      <input type="file" id="ntArch" accept="image/*,video/*" multiple hidden>
+      <div class="prev" id="ntPrev"></div>
+      <div class="acc2"><button class="btn claro" id="ntCancelar">Cancelar</button><button class="btn rojo" id="ntPublicar">Publicar tema</button></div>
+    </div>
+  </div>
+  <div class="modal vp-modal" id="mPost" hidden role="dialog" aria-modal="true" aria-label="Publicación"><div class="hoja vp" id="mPostC"></div></div>
+  <div class="modal" id="mArt" hidden role="dialog" aria-modal="true" aria-label="Publicar artículo">
+    <div class="hoja">
+      <h3>Publicar artículo</h3>
+      <label for="aTitulo">Título</label>
+      <input id="aTitulo" maxlength="70" placeholder="Ej.: Shinai de bambú 39">
+      <div class="dos"><div><label for="aCat">Categoría</label><select id="aCat"></select></div><div><label for="aTipo">Tipo</label><select id="aTipo"><option>Venta</option><option>Intercambio</option><option>Regalo</option></select></div></div>
+      <div class="dos"><div><label for="aEstado">Estado</label><select id="aEstado"><option>Nuevo</option><option selected>Buen estado</option><option>Usado</option></select></div><div><label for="aTalla">Talla o medida</label><input id="aTalla" maxlength="30" placeholder="Opcional"></div></div>
+      <div id="aPrecioW"><label for="aPrecio" id="aPrecioL">Precio</label><input id="aPrecio" type="number" min="1" inputmode="decimal" placeholder="Solo el número"></div>
+      <label for="aCiudad">Ciudad</label>
+      <input id="aCiudad" maxlength="40">
+      <label for="aTel">WhatsApp, con código de país</label>
+      <input id="aTel" type="tel" inputmode="tel" placeholder="Ej.: 51987654321">
+      <label class="btn claro" for="aFotos">Agregar fotos (hasta 4)</label>
+      <input type="file" id="aFotos" accept="image/*" multiple hidden>
+      <div class="prev" id="anPrev"></div>
+      <div class="acc2"><button class="btn claro" id="aCancelar">Cancelar</button><button class="btn rojo" id="aPublicar">Publicar artículo</button></div>
+    </div>
+  </div>
+  <div class="modal" id="mAj" hidden role="dialog" aria-modal="true" aria-label="Ajustes">
+    <div class="hoja">
+      <h3>Ajustes</h3>
+      <div class="lb">Idioma</div>
+      <div class="langs" id="langs"></div>
+      <p class="meta" style="margin-top:14px">El contenido que publican los miembros no se traduce.</p>
+      <div class="lb" style="margin-top:18px">Apariencia</div>
+      <div class="langs" id="temas-ui"></div>
+      <p class="meta" style="margin-top:8px">Automático usa el modo claro u oscuro de tu teléfono o computadora.</p>
+      <div class="acc2"><button class="btn rojo" id="ajCerrar">Cerrar</button></div>
+    </div>
+  </div>
+  <div class="modal" id="mDojo" hidden role="dialog" aria-modal="true" aria-label="Dojo">
+    <div class="hoja dj">
+      <div id="dFicha"></div>
+      <div class="mapbox" id="dMapaBox" hidden><iframe id="dMapaFr" title="Mapa del dojo" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><a class="btn claro sm" id="dMapaLink" target="_blank" rel="noopener">Abrir en Google Maps</a></div>
+      <div class="acc2"><button type="button" class="btn claro" id="dMapa" aria-expanded="false">Cómo llegar</button><button class="btn rojo" id="dCerrar">Cerrar</button></div>
+    </div>
+  </div>
+  <div class="modal" id="mDReg" hidden role="dialog" aria-modal="true" aria-label="Registrar mi dojo">
+    <div class="hoja dj">
+      <h3>Registrar mi dojo</h3>
+      <label for="dNom">Nombre del dojo</label>
+      <input id="dNom" maxlength="60">
+      <label for="dDesc">Descripción</label>
+      <textarea id="dDesc" maxlength="3000" data-cnt placeholder="Cuéntenos sobre el dojo: horarios, sensei, nivel…"></textarea><small class="cnt-desc" style="display:block;text-align:right;color:#6b6a65;font-size:.78rem;margin-top:2px">0 / 3000</small>
+      <label for="dIg">Instagram del dojo (opcional)</label>
+      <input id="dIg" maxlength="120" placeholder="@tudojo o el enlace de su perfil" autocomplete="off" autocapitalize="off">
+      <label for="dCiu">Ciudad y país</label>
+      <input id="dCiu" maxlength="60" placeholder="Ej.: Lima, Perú">
+      <div class="lb">Ubicación en el globo</div>
+      <p class="ubi" id="dUbi">Sin marcar</p>
+      <div class="dos"><button type="button" class="btn claro" id="dMarcar">Marcar en el globo</button><button type="button" class="btn claro" id="dGps">Usar mi ubicación</button></div>
+      <label class="btn claro" for="dFotos">Fotos del dojo (hasta 4)</label>
+      <input type="file" id="dFotos" accept="image/*" multiple hidden>
+      <div class="prev" id="dPrev"></div>
+      <div class="acc2"><button class="btn claro" id="dCancel">Cancelar</button><button class="btn rojo" id="dGuardar">Registrar dojo</button></div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+</div>
+
+<!-- Código de la app: globo.js (dibujo del globo de dojos) y app.js (todo lo demás).
+     Son archivos aparte para que el celular los guarde y no tenga que bajarlos en cada visita. -->
+<script>suburiCarga('globo.js');suburiCarga('app.js')</script>
+<script>
+/* Si el navegador es demasiado antiguo, en vez de una pantalla en blanco mostramos una página sencilla.
+   Si la app no termina de cargar (conexión lenta o navegador raro), avisamos con un botón para recargar. */
+(function(){
+  var web=location.host||'suburi-app.vercel.app';
+  function pagina(){
+    var q=document.getElementsByTagName('style'),i;
+    for(i=q.length-1;i>=0;i--) q[i].parentNode.removeChild(q[i]);
+    q=document.getElementsByTagName('link');
+    for(i=q.length-1;i>=0;i--) if(q[i].rel=='stylesheet') q[i].parentNode.removeChild(q[i]);
+    document.body.style.cssText='margin:0;padding:20px;background:#FAF9F6;color:#14161C;font-family:Arial,Helvetica,sans-serif;font-size:18px;line-height:1.5';
+    document.body.innerHTML='<div style="max-width:560px;margin:0 auto">'
+      +'<h1 style="font-size:28px;margin:10px 0">&#21091; Suburi</h1>'
+      +'<p><b>Tu navegador es demasiado antiguo para abrir Suburi.</b></p>'
+      +'<p>Funciona en Chrome, Firefox, Edge, Opera y Samsung Internet actualizados, y en Safari de iPhone, iPad o Mac (iOS 12 o m&aacute;s nuevo). Sirve en la mayor&iacute;a de celulares y computadoras de los &uacute;ltimos a&ntilde;os.</p>'
+      +'<p><b>Qu&eacute; puedes hacer:</b></p>'
+      +'<ul><li>Actualiza tu navegador desde la tienda de apps o la web oficial.</li>'
+      +'<li>O abre esta direcci&oacute;n en otro celular o computadora: <b>'+web+'</b></li></ul>'
+      +'<p style="color:#5E6272;font-size:15px">Las consolas (Wii, 3DS, PSP) y los celulares muy antiguos no pueden abrirla: su navegador no tiene la seguridad ni la tecnolog&iacute;a que hoy usan Google y Firebase para proteger tu cuenta.</p></div>';
+  }
+  if(window.KENDO_VIEJO){ pagina(); return; }
+  setTimeout(function(){
+    if(window.KENDO_OK||window.KENDO_ERR) return;
+    if(document.getElementById('arranque')) return; /* la pantalla de arranque ya muestra «Reintentar» */
+    var d=document.createElement('div');
+    d.setAttribute('role','alert');
+    d.style.cssText='position:fixed;left:10px;right:10px;top:10px;z-index:99999;background:#fff;color:#14161C;border:2px solid #9A2A24;border-radius:8px;padding:14px;font:16px/1.4 Arial,sans-serif';
+    d.innerHTML='<b>La p&aacute;gina no termin&oacute; de cargar.</b> Revisa tu conexi&oacute;n a internet. Si sigue igual, prueba con Chrome, Safari o Firefox actualizados. <button type="button" onclick="location.reload()" style="margin-left:6px;padding:6px 12px;font-size:16px">Recargar</button>';
+    document.body.appendChild(d);
+  },20000);
+})();
+</script>
+<noscript><div style="padding:20px;font:18px/1.5 Arial,sans-serif;background:#fff;color:#000">Suburi necesita JavaScript. Act&iacute;valo en tu navegador o abre la p&aacute;gina en Chrome, Safari o Firefox.</div></noscript>
+<script type="module">
+/* Carga la app conectada a Firebase. Si falla (falta un archivo o uno quedó desactualizado),
+   no se queda mostrando los datos de ejemplo: muestra qué archivo hay que volver a subir. */
+(window.SUBURI_FALTA?Promise.reject(new Error('No se pudo cargar '+window.SUBURI_FALTA)):import('./firebase-app.js')).catch(function(e){
+  window.KENDO_ERR=true;
+  var m=String(e&&e.message||e), f=m.match(/[\w-]+\.js/), arch=f?f[0]:'';
+  var DE={'datos-kendo.js':['COLORES_PAIS','colorPrincipal','FEDS','FED_LISTA','fedDePais','NOMBRES_PAIS','claveDojo','crearEditorSedes','htmlSedes','sedesDe','crearEditorLogo','activaVisor','cargaFotosDojo','guardaFotosDojo','pintaFotosSedes','comprimeImagen','crearSelectorDojo','nombreCompletoOk','nombreBonito','nombresParecidos','bandera','crearEditorFoto'],'competiciones.js':['iniciarCompeticiones'],'tiendas.js':['iniciarTiendas'],'historias.js':['iniciarHistorias'],'social.js':['iniciarSocial'],'mapa-paises.js':['PAISES_GEO'],'firebase-config.js':['firebaseConfig']};
+  if(!arch||arch==='firebase-app.js'&&/export|import|binding/i.test(m)) for(var k in DE) if(DE[k].some(function(n){return new RegExp('\\b'+n+'\\b').test(m);})){arch=k;break;}
+  var d=document.createElement('div');
+  d.setAttribute('role','alert');
+  d.style.cssText='position:fixed;inset:0;z-index:99999;background:#F6F5F2;color:#1E1F24;display:flex;align-items:center;justify-content:center;padding:20px;font:17px/1.5 system-ui,Arial,sans-serif';
+  d.innerHTML='<div style="max-width:560px;background:#fff;border:1px solid #DDD9D0;border-top:4px solid #9E1B1E;border-radius:8px;padding:22px">'
+    +'<h2 style="margin:0 0 8px;font-size:1.3rem">No se pudo conectar con Firebase</h2>'
+    +'<p style="margin:0 0 10px">'+(arch?'Falta subir o hay que actualizar el archivo <b>'+arch+'</b>.':'Uno de los archivos de la página falta o quedó desactualizado.')
+    +' Sube juntos, en un solo commit, la última versión de <b>index.html, app.js, estilos.css, globo.js, firebase-app.js, datos-kendo.js, competiciones.js, tiendas.js, historias.js y social.js</b>.</p>'
+    +'<p style="margin:0 0 14px;color:#6B6E78;font-size:.85rem;word-break:break-word">Detalle técnico: '+m.replace(/[<>&]/g,'')+'</p>'
+    +'<button type="button" onclick="window.suburiRecarga?suburiRecarga():location.reload()" style="padding:8px 16px;font:inherit;border:0;border-radius:6px;background:#9E1B1E;color:#fff;cursor:pointer">Recargar</button></div>';
+  document.body.appendChild(d);
+  console.error('Suburi: no cargó firebase-app.js', e);
+});
+</script>
+<script src="actualiza.js" defer></script>
+</body>
+
+
+</html>

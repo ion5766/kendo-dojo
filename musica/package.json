@@ -1,0 +1,9 @@
+{
+  "name": "suburi-web",
+  "private": true,
+  "description": "Web de Suburi. Solo /api usa estas dependencias (servidor de avisos en Vercel).",
+  "type": "module",
+  "dependencies": {
+    "firebase-admin": "^13.5.1"
+  }
+}
