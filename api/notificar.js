@@ -7,6 +7,11 @@
      { tipo: 'enc',  dojo, post }  → encuesta nueva en el muro de un dojo
      { tipo: 'menc', post [, t] }  → te mencionaron con @ en una publicación
                                      (o en un comentario, si viene t)
+     { tipo: 'post', post }        → publicación nueva  → a quienes te siguen
+     { tipo: 'like', post }        → reaccionaste a una publicación → a su autor
+     { tipo: 'seg',  a }           → empezaste a seguir a «a» → a esa persona
+     { tipo: 'venta', art }        → artículo nuevo en el Mercado → a TODOS los que activaron ese aviso
+     { tipo: 'torneo', id }        → torneo nuevo → a TODOS los que activaron ese aviso
    Comprueba quién llama (con su sesión de Firebase), que el mensaje,
    la historia o la encuesta existen y son suyos, y que no se avisó antes.
    Luego busca los dispositivos de quienes deben enterarse y les manda
@@ -61,7 +66,8 @@ export default async function handler(req, res) {
   try { b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}); }
   catch (e) { res.status(400).json({ error: 'Datos no válidos' }); return; }
   if (!b || typeof b !== 'object') { res.status(400).json({ error: 'Datos no válidos' }); return; }
-  let clave, destinos = [], pref, titulo, cuerpo, url, tag;
+  let clave, destinos = [], pref, titulo, cuerpo, url, tag, paraTodos = false;
+  const miNombre = async () => { const u = await db.doc(`usuarios/${yo}`).get(); return nombreCorto(u.exists && u.data().nombre) || 'Un kendoka'; };
 
   try {
     /* 2. ¿qué pasó y a quién avisar? */
@@ -126,6 +132,61 @@ export default async function handler(req, res) {
       cuerpo = corta(texto, 150);
       url = '/#post=' + encodeURIComponent(b.post); tag = 'menc-' + b.post; pref = 'menc';
       clave = 'menc_' + clavePart;
+    } else if (b.tipo === 'post' && id(b.post)) {
+      const s = await db.doc(`posts/${b.post}`).get();
+      if (!s.exists) return res.status(404).json({ error: 'No existe' });
+      const x = s.data();
+      if (x.uid !== yo) return res.status(403).json({ error: 'No es tuya' });
+      if (Date.now() - msDe(x.creado) > RECIENTE_MS) return res.json({ ok: true, viejo: true });
+      /* solo a quienes me siguen (usuarios/{uid}.sigue contiene mi uid) */
+      const q = await db.collection('usuarios').where('sigue', 'array-contains', yo).select().get();
+      destinos = q.docs.map(d => d.id).filter(u => u !== yo);
+      titulo = (nombreCorto(x.autor) || await miNombre()) + ' publicó';
+      cuerpo = corta(x.texto, 150) || ((x.media || []).length ? 'Subió una foto nueva' : 'Publicación nueva');
+      url = '/#post=' + encodeURIComponent(b.post); tag = 'post-' + b.post; pref = 'post';
+      clave = 'post_' + b.post;
+    } else if (b.tipo === 'like' && id(b.post)) {
+      const s = await db.doc(`posts/${b.post}`).get();
+      if (!s.exists) return res.status(404).json({ error: 'No existe' });
+      const x = s.data();
+      if (!(x.reac && x.reac[yo])) return res.json({ ok: true, sinReaccion: true });
+      if (!x.uid || x.uid === yo) return res.json({ ok: true, propia: true });
+      destinos = [x.uid];
+      titulo = (await miNombre()) + ' reaccionó a tu publicación';
+      cuerpo = corta(x.texto, 120) || 'Toca para verla';
+      url = '/#post=' + encodeURIComponent(b.post); tag = 'like-' + b.post; pref = 'like';
+      clave = `like_${b.post}_${yo}`;
+    } else if (b.tipo === 'seg' && id(b.a) && b.a !== yo) {
+      const u = await db.doc(`usuarios/${yo}`).get();
+      if (!u.exists || !(u.data().sigue || []).includes(b.a)) return res.json({ ok: true, noSigue: true });
+      destinos = [b.a];
+      titulo = (nombreCorto(u.data().nombre) || 'Un kendoka') + ' empezó a seguirte';
+      cuerpo = 'Toca para ver su perfil';
+      url = '/#perfil=' + encodeURIComponent(yo); tag = 'seg-' + yo; pref = 'seg';
+      clave = `seg_${yo}_${b.a}`;
+    } else if ((b.tipo === 'venta' && id(b.art)) || (b.tipo === 'torneo' && id(b.id))) {
+      const venta = b.tipo === 'venta';
+      const s = await db.doc(venta ? `articulos/${b.art}` : `torneos/${b.id}`).get();
+      if (!s.exists) return res.status(404).json({ error: 'No existe' });
+      const x = s.data();
+      if (x.uid !== yo) return res.status(403).json({ error: 'No es tuyo' });
+      if (Date.now() - msDe(x.creado) > RECIENTE_MS) return res.json({ ok: true, viejo: true });
+      /* para que nadie llene de avisos a toda la comunidad: como mucho uno cada 10 minutos por persona */
+      const lim = db.doc(`avisosEnviados/todos_${yo}`), l = await lim.get();
+      if (l.exists && Date.now() - msDe(l.get('en')) < 10 * 60 * 1000) return res.json({ ok: true, espera: true });
+      await lim.set({ en: Timestamp.now(), expiraEn: Timestamp.fromMillis(Date.now() + 86400000) });
+      paraTodos = true;
+      if (venta) {
+        titulo = 'Mercado · ' + corta(x.titulo, 60);
+        cuerpo = corta([x.tipo === 'Venta' ? ((x.mon || '') + ' ' + (x.precio || '')).trim() : x.tipo, nombreCorto(x.autor)].filter(Boolean).join(' · '), 150) || 'Nuevo artículo en el Mercado';
+        url = '/#mercado=' + encodeURIComponent(b.art); tag = 'venta-' + b.art; pref = 'venta';
+        clave = 'venta_' + b.art;
+      } else {
+        titulo = 'Torneo nuevo · ' + corta(x.nombre || x.titulo, 60);
+        cuerpo = corta([x.fecha, x.lugar || x.ciudad, nombreCorto(x.autor)].filter(Boolean).join(' · '), 150) || 'Toca para ver los detalles';
+        url = '/#torneo=' + encodeURIComponent(b.id); tag = 'torneo-' + b.id; pref = 'torneo';
+        clave = 'torneo_' + b.id;
+      }
     } else {
       return res.status(400).json({ error: 'Datos incompletos' });
     }
@@ -143,10 +204,15 @@ export default async function handler(req, res) {
       const meBloquearon = new Set(priv.filter(d => d.exists && (d.get('bloqueados') || []).includes(yo)).map(d => d.id));
       destinos = destinos.filter(u => !meBloquearon.has(u));
     }
-    if (!destinos.length) return res.json({ ok: true, enviados: 0 });
+    if (!destinos.length && !paraTodos) return res.json({ ok: true, enviados: 0 });
 
     /* 4. dispositivos de esas personas que quieren este tipo de aviso */
     const disp = [];
+    if (paraTodos) {
+      /* Mercado y torneos: todos los dispositivos que activaron ese aviso, menos los míos */
+      const q = await db.collection('dispositivos').where('tipos', 'array-contains', pref).get();
+      q.docs.forEach(d => { const v = d.data(); if (v.uid !== yo) disp.push({ ref: d.ref, token: v.token, origen: v.origen }); });
+    }
     for (let i = 0; i < destinos.length; i += 30) {
       const q = await db.collection('dispositivos').where('uid', 'in', destinos.slice(i, i + 30)).get();
       q.docs.forEach(d => { const v = d.data(); if ((v.tipos || []).includes(pref)) disp.push({ ref: d.ref, token: v.token, origen: v.origen }); });
