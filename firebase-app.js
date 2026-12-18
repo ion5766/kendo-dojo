@@ -1292,7 +1292,8 @@ async function iniciar() {
     },
     async publicarArt(a, urls) {
       const fotos = await fotosA(urls, 4, 1000, 170000);
-      await addDoc(collection(db, 'articulos'), { ...a, titulo: a.titulo.slice(0, 90), uid: UID, autor: YO.nombre, pais: YO.pais, est: 'Disponible', fotos, creado: serverTimestamp() });
+      const ref = await addDoc(collection(db, 'articulos'), { ...a, titulo: a.titulo.slice(0, 90), uid: UID, autor: YO.nombre, pais: YO.pais, est: 'Disponible', fotos, creado: serverTimestamp() });
+      if (window.KB && window.KB.avisar) window.KB.avisar({ tipo: 'venta', art: ref.id });   /* aviso push a todos (Mercado) */
     },
     estadoArt(id, est) { return updateDoc(doc(db, 'articulos', String(id)), { est }); },
     borrarArt(id) { return deleteDoc(doc(db, 'articulos', String(id))); }
@@ -1696,6 +1697,7 @@ async function iniciar() {
         menc: uidsMencionados(texto)
       });
       avisaMenc({ post: ref.id }, texto);
+      if (window.KB && window.KB.avisar) window.KB.avisar({ tipo: 'post', post: ref.id });   /* aviso push a quienes me siguen */
       return { id: ref.id };
     } catch (e) {
       /* si algo falló, se borran los videos que ya se habían subido */
@@ -1796,7 +1798,7 @@ async function iniciar() {
     const k = REAC_PEND[id]; enviando.add(id);
     updateDoc(doc(db, 'posts', id), { ['reac.' + UID]: k || deleteField() }).then(() => {
       enviando.delete(id);
-      if (REAC_PEND[id] === k) { delete REAC_PEND[id]; guardaPend(); } else enviaReac(id);   /* cambió mientras se enviaba */
+      if (REAC_PEND[id] === k) { delete REAC_PEND[id]; guardaPend(); if (k) if (window.KB && window.KB.avisar) window.KB.avisar({ tipo: 'like', post: id }); } else enviaReac(id);   /* cambió mientras se enviaba */
     }, e => {
       enviando.delete(id);
       const c = e && e.code;

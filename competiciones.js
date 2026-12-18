@@ -370,6 +370,7 @@ function formTorneo(t) {
       else {
         const r = await C.F.addDoc(C.F.collection(C.db, 'torneos'), { ...d, uid: yoUid(), autor: YO.nombre, staff: [], invitados: [], estado: 'inscripciones', creado: C.F.serverTimestamp() });
         VISTA = r.id; escuchaDetalle();
+        if (window.KB && window.KB.avisar) window.KB.avisar({ tipo: 'torneo', id: r.id });   /* aviso push a todos (torneo nuevo) */
       }
       cerrar(); C.aviso(t ? 'Torneo actualizado' : 'Torneo creado'); pinta();
     } catch (er) { ev.target.disabled = false; e.textContent = 'No se pudo guardar: ' + (er.code || er.message); }

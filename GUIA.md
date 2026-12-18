@@ -332,3 +332,40 @@ Cuánto cuesta: **nada extra.** Quien toca el enlace va directo a la app sin lee
 1. Abre `https://suburi-app.vercel.app/privacidad`: debe verse la página, con tu correo al final.
 2. Pide a alguien que te escriba un mensaje directo mientras tienes Suburi abierto en otra pestaña: la pestaña debe decir «(1) Suburi…». Abre el chat y el número desaparece.
 
+
+## Conectados ahora (panel de moderadores)
+
+- Nueva pestaña **Conectados** en el panel de moderadores: muestra quién tiene la web o la app abierta en los últimos 5 minutos, con su foto, nombre, país, grado, dojo, si entra por la web o la app Android, y hace cuánto se le vio. Se actualiza sola.
+- **Cómo funciona**: mientras alguien tiene Suburi abierto y a la vista, la app guarda una marca pequeña en `conectados/{su uid}` al entrar y cada 4 minutos. Si la app está en segundo plano o minimizada, no escribe nada. Los invitados no se cuentan.
+- **Gasto de Firebase (optimizado)**:
+  - Cada persona conectada: unas 15 escrituras por hora de uso (el límite gratis es 20.000 al día).
+  - El panel lee **solo** las marcas de los últimos 5 minutos, nunca la colección completa: al abrir la pestaña cuesta 1 lectura por persona conectada, y después 1 lectura por cada marca nueva.
+  - Si cambias de pestaña o minimizas el panel, deja de escuchar y no gasta nada.
+  - Cada usuario tiene un solo documento que se sobrescribe: no se acumulan.
+- Solo los moderadores pueden leer `conectados`; cada usuario solo puede escribir el suyo.
+
+### Pasos (una sola vez)
+
+1. En **Firebase → Firestore → Reglas**, pega el contenido de `firestore.rules` y pulsa **Publicar**.
+2. Sube a GitHub `firebase-app.js`, `moderadores.html`, `privacidad.html` y `GUIA.md`.
+3. Si ya pusiste tu correo en `privacidad.html`, vuelve a ponerlo en el archivo nuevo (busca `ESCRIBE-AQUI-TU-CORREO`, sale dos veces).
+
+### Probar
+
+1. Abre Suburi con tu cuenta en una pestaña.
+2. En otra pestaña abre el panel de moderadores → **Conectados**: debes salir tú con un punto verde y «ahora».
+3. Si sale «Sin permiso», faltan las reglas del paso 1.
+
+## Más avisos push (seguidos, seguidores, reacciones, Mercado y torneos)
+
+Ahora los avisos (también con la app cerrada) llegan cuando:
+- alguien que **sigues** publica algo (de quien no sigues, nunca),
+- alguien **empieza a seguirte**,
+- alguien **reacciona** a tu publicación,
+- cualquier persona sube un artículo al **Mercado** o crea un **torneo** (como mucho un aviso de este tipo cada 10 minutos por persona, para evitar abusos).
+
+Al entrar, si el teléfono o navegador aún no tiene los avisos activados, sale una tarjeta «¿Activar los avisos?». Si tocas «Ahora no», vuelve a preguntar en 7 días. Quien ya tenía avisos recibe los nuevos tipos automáticamente; cada uno puede quitarlos en la campanita.
+
+### Pasos
+1. Firebase → Firestore → **Reglas** → pega todo `firestore.rules` → **Publicar** (aceptan los tipos de aviso nuevos).
+2. Sube a GitHub, en un solo commit: `notificaciones.js`, `firebase-app.js`, `social.js`, `competiciones.js`, `app-movil.js`, `GUIA.md` y `api/notificar.js` (respetando la carpeta `api/`).

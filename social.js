@@ -152,6 +152,7 @@ async function alternar(y) {
   try {
     await C.F.updateDoc(C.F.doc(C.db, 'usuarios', yo()), { sigue: ya ? C.F.arrayRemove(u) : C.F.arrayUnion(u), act: C.F.serverTimestamp() });
     C.aviso(ya ? 'Dejaste de seguir a ' + y.nombre : 'Ahora sigues a ' + y.nombre);
+    if (!ya) if (window.KB && window.KB.avisar) window.KB.avisar({ tipo: 'seg', a: u });   /* aviso push: «X empezó a seguirte» */
   } catch (e) {
     me.sigue = ya ? [...(me.sigue || []), u] : (me.sigue || []).filter(x => x !== u);
     repintaPerfil(); err(e);

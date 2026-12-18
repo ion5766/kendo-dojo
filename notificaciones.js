@@ -4,6 +4,9 @@
    - Mensajes directos nuevos
    - Historias nuevas de tu dojo
    - Encuestas nuevas de tu dojo
+   - Publicaciones nuevas de quien sigues, nuevos seguidores y reacciones a tus publicaciones
+   - Artículos nuevos del Mercado y torneos nuevos (de cualquier persona)
+   Al entrar, si este dispositivo aún no tiene los avisos activados, sale una tarjeta para activarlos.
    Funciona en la web (Chrome, Edge, Firefox, Android; en iPhone solo si
    Suburi está añadida a la pantalla de inicio) y en la app Android (Capacitor).
 
@@ -22,7 +25,10 @@ let M = null;              // firebase-messaging (web), se carga solo si hace fa
 let caja = null;           // tarjeta de ajustes dentro de «Notificaciones»
 let ocupado = false;
 let oyentesNativos = false;
-const TIPOS = [['msj', 'Mensajes'], ['menc', 'Cuando me mencionan con @'], ['hist', 'Historias de mi dojo'], ['enc', 'Encuestas de mi dojo']];
+const TIPOS = [['msj', 'Mensajes'], ['menc', 'Cuando me mencionan con @'], ['post', 'Publicaciones de quienes sigo'], ['seg', 'Nuevos seguidores'],
+  ['like', 'Reacciones a mis publicaciones'], ['venta', 'Artículos nuevos en el Mercado'], ['torneo', 'Torneos nuevos'],
+  ['hist', 'Historias de mi dojo'], ['enc', 'Encuestas de mi dojo']];
+const VIEJOS = ['msj', 'menc', 'hist', 'enc'];   /* los que aceptan las reglas antiguas de Firestore */
 const yo = () => (C && C.uid()) || null;
 const $q = s => document.querySelector(s);
 const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -47,11 +53,12 @@ async function guardaToken(token, tipos) {
   try { await guarda(tipos); }
   catch (e) {
     /* si todavía no se publicaron las reglas nuevas de Firestore (que aceptan «menc»), se guarda sin las menciones */
-    if (!(e && e.code === 'permission-denied' && tipos.includes('menc'))) throw e;
-    console.warn('push: faltan publicar las reglas nuevas de Firestore para los avisos de menciones');
-    await guarda(tipos.filter(t => t !== 'menc'));
+    if (!(e && e.code === 'permission-denied' && tipos.some(t => !VIEJOS.includes(t) || t === 'menc'))) throw e;
+    console.warn('push: faltan publicar las reglas nuevas de Firestore (avisos nuevos); se guardan solo los de antes');
+    try { await guarda(tipos.filter(t => VIEJOS.includes(t))); }
+    catch (e2) { if (!(e2 && e2.code === 'permission-denied')) throw e2; await guarda(tipos.filter(t => VIEJOS.includes(t) && t !== 'menc')); }
   }
-  guardaLocal({ token, tipos, menc: 1 });
+  guardaLocal({ token, tipos, menc: 1, v2: 1 });
 }
 
 async function messaging() {
@@ -137,6 +144,8 @@ async function renueva() {
     if (token !== l.token) { try { await C.F.deleteDoc(C.F.doc(C.db, 'dispositivos', l.token)); } catch (e) {} }
     /* quien ya tenía los avisos activados recibe también los de menciones (una sola vez; luego puede quitarlos) */
     const tipos = (l.tipos || []).slice(); if (!l.menc && !tipos.includes('menc')) tipos.push('menc');
+    /* los avisos nuevos (seguidos, seguidores, reacciones, Mercado, torneos) se activan una vez para quien ya tenía avisos */
+    if (!l.v2) ['post', 'seg', 'like', 'venta', 'torneo'].forEach(t => { if (!tipos.includes(t)) tipos.push(t); });
     await guardaToken(token, tipos);
   } catch (e) { console.warn('push', e); }
 }
@@ -159,9 +168,10 @@ function avisoDentro(n, data) {
   if (t) C.aviso(t.length > 110 ? t.slice(0, 107) + '…' : t);
 }
 
-/* ---------- abrir lo que dice el aviso: /#chat=uid, /#historia=id, /#dojo=id, /#post=id ---------- */
+/* ---------- abrir lo que dice el aviso: /#chat=uid, /#historia=id, /#dojo=id, /#post=id, /#perfil=uid, /#mercado=id, /#torneo=id ---------- */
+const RUTAS = /#(chat|historia|dojo|post|perfil|mercado|torneo)=([^&]+)/;
 function irA(url) {
-  const m = /#(chat|historia|dojo|post)=([^&]+)/.exec(url || ''); if (!m) return;
+  const m = RUTAS.exec(url || ''); if (!m) return;
   const id = decodeURIComponent(m[2]);
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
   let n = 0;
@@ -175,6 +185,11 @@ function irA(url) {
     else if (m[1] === 'historia' && KB.abreHistoria && n >= 6) { clearInterval(t); KB.abreHistoria(id); }
     else if (m[1] === 'post' && typeof POSTS !== 'undefined' && typeof abreVisor === 'function') {
       const p = POSTS.find(x => String(x.id) === id); if (p) { clearInterval(t); abreVisor(p.id); }
+    }
+    else if (m[1] === 'perfil' && typeof window.verPerfil === 'function' && typeof persona === 'function' && persona(id)) { clearInterval(t); window.verPerfil(id); }
+    else if (m[1] === 'mercado') { const b = $q('nav button[data-i="0"]'); if (b) { clearInterval(t); b.click(); } }
+    else if (m[1] === 'torneo' && KB.abreTorneo && n >= 4) {
+      clearInterval(t); const b = $q('nav button[data-i="6"]'); if (b) b.click(); try { KB.abreTorneo(id); } catch (e) {}
     }
   }, 400);
 }
@@ -206,7 +221,7 @@ function pinta(estado) {
   }
   const puede = PUSH_NATIVO || WEB_OK;
   caja.innerHTML = puede
-    ? `<p><b>Recibe avisos aunque Suburi esté cerrada</b><br><small>Mensajes, historias y encuestas de tu dojo.</small></p>
+    ? `<p><b>Recibe avisos aunque Suburi esté cerrada</b><br><small>Mensajes, menciones, publicaciones de quienes sigues, nuevos seguidores, reacciones, Mercado y torneos.</small></p>
        <div class="push-fila"><button type="button" class="btn rojo" data-push-si>Activar avisos</button></div>`
     : `<p><small>${ES_APP ? 'Para recibir avisos, actualiza la app Suburi desde Play Store.'
         : ES_IOS ? 'En iPhone, los avisos funcionan si añades Suburi a la pantalla de inicio (botón Compartir → «Añadir a inicio») y la abres desde ahí.'
@@ -221,6 +236,26 @@ function cambio(e) {
   cambiaTipos([...caja.querySelectorAll('[data-push-tipo]:checked')].map(x => x.dataset.pushTipo));
 }
 
+/* ---------- al entrar: tarjeta para activar los avisos (si aún no están activados en este dispositivo) ---------- */
+function preguntaAlEntrar() {
+  if (!yo() || leeLocal() || !(PUSH_NATIVO || WEB_OK) || $q('#pushPreg')) return;
+  if (WEB_OK && Notification.permission === 'denied') return;          /* bloqueados en el navegador: no insistir */
+  const k = 'kd_push_preg_' + yo();
+  try { const t = +localStorage.getItem(k) || 0; if (Date.now() - t < 7 * 86400000) return; } catch (e) {}   /* «Ahora no»: se vuelve a preguntar en 7 días */
+  if ($q('.fb-cap:not([hidden])') || $q('.modal:not([hidden])')) { setTimeout(preguntaAlEntrar, 5000); return; }   /* no tapar otra ventana */
+  const d = document.createElement('div'); d.id = 'pushPreg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Activar avisos');
+  d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 88px);z-index:60;max-width:440px;margin:0 auto;background:#fff;color:#1E1F24;border:1px solid #DDD9D0;border-top:4px solid #9E1B1E;border-radius:10px;padding:14px 16px;box-shadow:0 8px 28px rgba(0,0,0,.18);font-size:.95rem';
+  d.innerHTML = `<p style="margin:0 0 4px"><b>🔔 ¿Activar los avisos?</b></p>
+    <p style="margin:0 0 10px;color:#555;font-size:.85rem">Te avisamos de mensajes, nuevos seguidores, reacciones, publicaciones de quienes sigues, Mercado y torneos, aunque Suburi esté cerrada.</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn claro" data-pp-no>Ahora no</button><button type="button" class="btn rojo" data-pp-si>Activar</button></div>`;
+  const cierra = () => d.remove();
+  d.onclick = e => {
+    if (e.target.closest('[data-pp-si]')) { cierra(); activar(); }
+    else if (e.target.closest('[data-pp-no]')) { cierra(); try { localStorage.setItem(k, String(Date.now())); } catch (er) {} }
+  };
+  document.body.appendChild(d);
+}
+
 /* ============================================================ */
 export function iniciarNotificaciones(ctx) {
   C = ctx; ponCss(); preparaNativo();
@@ -233,10 +268,11 @@ export function iniciarNotificaciones(ctx) {
   };
   pinta();
   if (yo()) renueva();
+  if (yo()) setTimeout(preguntaAlEntrar, 4000);
   /* abrir lo que venía en el aviso */
-  if (/#(chat|historia|post)=/.test(location.hash)) irA(location.hash);
+  if (/#(chat|historia|post|mercado|torneo)=/.test(location.hash)) irA(location.hash);
   if (!document.body.dataset.pushListo) {
     document.body.dataset.pushListo = '1';
-    addEventListener('hashchange', () => { if (/#(chat|historia|dojo|post)=/.test(location.hash)) irA(location.hash); });
+    addEventListener('hashchange', () => { if (RUTAS.test(location.hash)) irA(location.hash); });
   }
 }

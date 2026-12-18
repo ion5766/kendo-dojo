@@ -16,7 +16,8 @@ service cloud.firestore {
       let n = vieja.size();
       let c = nueva[nueva.size() - 1];
       return nueva is list && nueva.size() == n + 1
-        && nueva[0:n] == vieja
+        // (con la lista vacía no se corta: Firebase da error con [0:0] y rechazaba el primer comentario)
+        && (n == 0 || nueva[0:n] == vieja)
         && c is map && c.keys().hasOnly(['uid', 'autor', 'pais', 'texto', 't', 'm'])
         && c.uid == request.auth.uid
         && c.texto is string && c.texto.size() > 0 && c.texto.size() <= maxTexto
@@ -130,6 +131,22 @@ service cloud.firestore {
       allow read: if lector();
       allow create, update: if esMod() && request.resource.data.keys().hasOnly(['t']) && request.resource.data.t == request.time;
       allow delete: if esMod();
+    }
+
+    // «Conectados ahora»: cada persona escribe solo su propia marca (cada 4 min mientras usa la app).
+    // Solo los moderadores la leen, desde su panel.
+    match /conectados/{uid} {
+      allow read: if esMod();
+      allow create, update: if conectado() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['visto', 'nombre', 'grado', 'pais', 'dojo', 'foto', 'app'])
+        && request.resource.data.visto == request.time
+        && request.resource.data.nombre is string && request.resource.data.nombre.size() <= 80
+        && request.resource.data.grado is string && request.resource.data.grado.size() <= 40
+        && request.resource.data.pais is string && request.resource.data.pais.size() <= 4
+        && request.resource.data.dojo is string && request.resource.data.dojo.size() <= 120
+        && request.resource.data.foto is string && request.resource.data.foto.size() <= 20000
+        && request.resource.data.app is bool;
+      allow delete: if conectado() && (request.auth.uid == uid || esMod());
     }
 
     // Reportes de usuarios. Cualquiera con cuenta puede reportar un perfil o una publicación.
@@ -421,7 +438,7 @@ service cloud.firestore {
         return d.keys().hasOnly(['uid', 'token', 'plat', 'tipos', 'origen', 'en'])
           && d.uid == request.auth.uid && d.token == tok && tok.size() <= 1000
           && d.plat in ['web', 'android']
-          && d.tipos is list && d.tipos.size() <= 4 && d.tipos.hasOnly(['msj', 'menc', 'hist', 'enc'])
+          && d.tipos is list && d.tipos.size() <= 9 && d.tipos.hasOnly(['msj', 'menc', 'hist', 'enc', 'post', 'seg', 'like', 'venta', 'torneo'])
           && d.origen is string && d.origen.size() <= 100
           && d.en == request.time;
       }
