@@ -70,3 +70,63 @@
 
   App.addListener('backButton', function () { try { atras(); } catch (e) { } });
 })();
+
+/* Suburi · «arrastrar hacia abajo para actualizar» (como Instagram), en la app y en el celular.
+   Arriba del todo de una sección, arrastra hacia abajo y suelta: se vuelve a dibujar la sección
+   y se revisa si hay una versión nueva de Suburi. Las publicaciones ya llegan solas en tiempo real,
+   así que NO se vuelve a descargar nada de Firebase (no gasta lecturas). */
+(function () {
+  'use strict';
+  if (!('ontouchstart' in window)) return;
+  var pistas = document.getElementById('pistas');
+  if (!pistas) return;
+  var UMBRAL = 70, MAX = 110;
+  var css = document.createElement('style');
+  css.textContent = '.ptr{position:absolute;left:50%;top:0;z-index:40;width:40px;height:40px;margin-left:-20px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.18);display:grid;place-items:center;opacity:0;transform:translateY(-50px);pointer-events:none}'
+    + '.ptr svg{width:22px;height:22px;fill:none;stroke:#9E1B1E;stroke-width:2.4;stroke-linecap:round}'
+    + '.ptr.gira svg{animation:ptrg .8s linear infinite}@keyframes ptrg{to{transform:rotate(360deg)}}'
+    + '.ptr.vuelve{transition:transform .25s,opacity .25s}';
+  document.head.appendChild(css);
+  var ind = document.createElement('div'); ind.className = 'ptr'; ind.setAttribute('aria-hidden', 'true');
+  ind.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg>';
+  var cont = pistas.parentNode; if (getComputedStyle(cont).position === 'static') cont.style.position = 'relative';
+  cont.insertBefore(ind, pistas);
+  ind.style.top = pistas.offsetTop + 'px';
+
+  var PINTA = { p0: ['pintaFeed'], p1: ['pintaRank'], p2: ['pintaTemas'], p3: ['pintaPerfil'], p4: ['pintaMercado'], p5: ['pintaDojos'] };
+  var y0 = null, x0 = 0, pag = null, dy = 0, activo = false, ocupado = false;
+
+  function pon(d, rot) { ind.style.opacity = Math.min(1, d / UMBRAL); ind.style.transform = 'translateY(' + (d - 44) + 'px) rotate(' + rot + 'deg)'; }
+  function esconde() { ind.classList.add('vuelve'); ind.classList.remove('gira'); ind.style.opacity = 0; ind.style.transform = 'translateY(-50px)'; setTimeout(function () { ind.classList.remove('vuelve'); }, 260); }
+
+  function actualiza(p) {
+    ocupado = true; ind.classList.add('vuelve', 'gira'); pon(UMBRAL * .8, 0);
+    try { dispatchEvent(new Event('online')); } catch (e) {}   /* revisa si hay versión nueva (actualiza.js) */
+    var fs = PINTA[p.id] || [];
+    if (p.id === 'p2' && document.getElementById('fdetalle') && !document.getElementById('fdetalle').hidden) fs = ['pintaDetalle'];
+    fs.forEach(function (f) { try { if (typeof window[f] === 'function') window[f](); } catch (e) {} });
+    setTimeout(function () { esconde(); ocupado = false; if (typeof aviso === 'function') try { aviso('Actualizado'); } catch (e) {} }, 700);
+  }
+
+  pistas.addEventListener('touchstart', function (e) {
+    y0 = null; activo = false;
+    if (ocupado || e.touches.length !== 1) return;
+    var p = e.target.closest && e.target.closest('.pagina');
+    if (!p || p.scrollTop > 0 || e.target.closest('.modal,[role=dialog],textarea,input,select,.igm')) return;
+    pag = p; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0;
+  }, { passive: true });
+  pistas.addEventListener('touchmove', function (e) {
+    if (y0 === null) return;
+    var d = e.touches[0].clientY - y0, dx = Math.abs(e.touches[0].clientX - x0);
+    if (!activo) { if (dx > 12 && dx > d) { y0 = null; return; } if (d < 8) return; if (pag.scrollTop > 0) { y0 = null; return; } activo = true; }
+    dy = Math.max(0, Math.min(MAX, d * .55));
+    pon(dy, dy * 4);
+  }, { passive: true });
+  function fin() {
+    if (y0 === null) return; y0 = null;
+    if (!activo) return; activo = false;
+    if (dy >= 60) actualiza(pag); else esconde();
+  }
+  pistas.addEventListener('touchend', fin, { passive: true });
+  pistas.addEventListener('touchcancel', function () { y0 = null; activo = false; esconde(); }, { passive: true });
+})();
