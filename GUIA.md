@@ -287,3 +287,26 @@ El servidor guarda el resultado 10 minutos, aunque lo abran varios moderadores. 
 
 1. Sube a GitHub `app.js`, `social.js`, `estilos.css`, `firebase-app.js` y `GUIA.md`.
 2. Firebase → **Firestore Database → Reglas**: pega todo `firestore.rules` y pulsa **Publicar**. Sin este paso, una publicación con más de 4 fotos da error de permisos.
+
+## Vista previa al compartir por WhatsApp
+
+Al pegar un enlace de Suburi en WhatsApp (o Facebook, Telegram, Messenger, X…) ahora sale una tarjeta con **foto, título y descripción**:
+
+- **La web en general** (`https://suburi-app.vercel.app`): imagen de Suburi (`vista-previa.jpg`, 1200×630), «Suburi – Comunidad de kendokas» y una línea de descripción.
+- **Un perfil** (botón «Compartir» del perfil → enlace `/u/…`): foto del kendoka, «Nombre en Suburi», su grado y dojo.
+- **Un dojo** (nuevo botón «Compartir» en la página del dojo → enlace `/d/…`): logo, nombre del dojo y ciudad. Solo dojos aprobados.
+- **Una publicación** (botón compartir de la publicación → enlace `/p/…`): la primera foto, el autor y el comienzo del texto. Quien toca el enlace entra a Suburi con esa publicación abierta (si es de las 100 más recientes; si no, entra al inicio).
+
+Cuánto cuesta: **nada extra.** Quien toca el enlace va directo a la app sin leer Firestore. Solo el robot de WhatsApp hace que `api/vista.js` lea **un** documento, y Vercel guarda esa respuesta 6 horas (la foto, 1 día): aunque el enlace se comparta en 100 grupos, Firestore se lee una vez. Usa la misma variable `FIREBASE_SERVICE_ACCOUNT` de las notificaciones; si falta, sale la tarjeta general de Suburi.
+
+### Pasos (una sola vez)
+
+1. Sube a GitHub `index.html`, `app.js`, `dojo-perfil.js`, `vercel.json`, `vista-previa.jpg`, `api/vista.js` y `GUIA.md` (respetando la carpeta `api/`).
+2. Espera a que Vercel termine de publicar. No hay que tocar Firebase ni las reglas.
+
+### Probar
+
+1. Abre tu perfil, toca **Compartir** y mándalo por WhatsApp a ti mismo (o a «Mensajes a mí mismo»). Debe salir tu foto y tu nombre.
+2. Para ver la tarjeta sin mandarla: pega el enlace en https://www.opengraph.xyz o en el depurador de Facebook (https://developers.facebook.com/tools/debug/).
+3. **WhatsApp guarda la vista previa de cada enlace durante un tiempo.** Si ya habías compartido `suburi-app.vercel.app` antes de este cambio, puede seguir saliendo sin foto unos días. Para comprobar al instante, comparte `https://suburi-app.vercel.app/?v=2` (cualquier número nuevo sirve).
+4. Si cambias la foto de perfil, la tarjeta de ese perfil se actualiza en unas horas.

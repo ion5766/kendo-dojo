@@ -8,6 +8,30 @@
     {
       "source": "/__/firebase/:path*",
       "destination": "https://suburi-cb88d.firebaseapp.com/__/firebase/:path*"
+    },
+    {
+      "source": "/u/:id/foto",
+      "destination": "/api/vista?t=u&id=:id&img=1"
+    },
+    {
+      "source": "/d/:id/foto",
+      "destination": "/api/vista?t=d&id=:id&img=1"
+    },
+    {
+      "source": "/p/:id/foto",
+      "destination": "/api/vista?t=p&id=:id&img=1"
+    },
+    {
+      "source": "/u/:id",
+      "destination": "/api/vista?t=u&id=:id"
+    },
+    {
+      "source": "/d/:id",
+      "destination": "/api/vista?t=d&id=:id"
+    },
+    {
+      "source": "/p/:id",
+      "destination": "/api/vista?t=p&id=:id"
     }
   ],
   "headers": [
@@ -66,6 +90,15 @@
         {
           "key": "Service-Worker-Allowed",
           "value": "/"
+        }
+      ]
+    },
+    {
+      "source": "/vista-previa.jpg",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
         }
       ]
     }

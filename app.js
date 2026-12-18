@@ -275,8 +275,15 @@ function carMueve(b){const w=b.parentNode,m=w.querySelector(':scope>.igm,:scope>
   const i=Math.round(m.scrollLeft/Math.max(1,m.clientWidth))+Number(b.dataset.car);
   m.scrollTo({left:Math.max(0,Math.min(m.children.length-1,i))*m.clientWidth,behavior:'smooth'})}
 $('#feed').addEventListener('scroll',e=>{const m=e.target;if(m.classList&&m.classList.contains('igm'))carAct(m)},true);
-async function compartir(id){const p=fid(id),tx=p.autor+': '+(p.texto||'');
-  try{if(navigator.share){await navigator.share({title:'Suburi',text:tx});return}await navigator.clipboard.writeText(tx);aviso('Texto copiado')}catch(e){}}
+/* Enlace corto para compartir (/p/…, /u/…, /d/…): WhatsApp muestra la vista previa con foto y título (api/vista.js) */
+const enlaceSuburi=(t,id)=>location.origin+'/'+t+'/'+encodeURIComponent(id);
+async function comparteEnlace(titulo,texto,url,copiado){
+  try{if(navigator.share){await navigator.share({title:titulo,text:texto,url});return}
+    await navigator.clipboard.writeText(texto?texto+'\n'+url:url);aviso(copiado)}catch(e){}}
+window.compartirEnlace=comparteEnlace;window.enlaceSuburi=enlaceSuburi;
+async function compartir(id){const p=fid(id);if(!p)return;
+  const tx=(nc(p.autor)+': '+(p.texto||'')).slice(0,180);
+  comparteEnlace('Suburi',tx,enlaceSuburi('p',p.id),'Enlace de la publicación copiado')}
 const cierraPm=()=>document.querySelectorAll('.pmenu:not([hidden])').forEach(x=>{x.hidden=true;const a=x.closest('.ig');if(a)a.classList.remove('pm-on')});
 async function guardaEdicion(id){const p=fid(id);if(!p||!EDT.has(p.id))return;
   const tx=(EDT.get(p.id)||'').trim();
@@ -1487,9 +1494,7 @@ $('#p3').addEventListener('click',e=>{
     if(k==='mensaje'&&SC)SC.mensaje(y);
     else if(k==='seguir'&&SC)SC.alternar(y);
     else if(k==='editar'||k==='mensaje')aviso('Esta función estará disponible al conectar la cuenta');
-    else if(k==='compartir'){const u=location.href.split('#')[0]+'#perfil='+y.id;
-      if(navigator.share)navigator.share({title:nc(y.nombre),url:u}).catch(()=>{});
-      else if(navigator.clipboard)navigator.clipboard.writeText(u).then(()=>aviso('Enlace del perfil copiado'),()=>{});}
+    else if(k==='compartir'){const pid=y.id==='yo'?y.uid:(y.uid||y.id);if(!pid){aviso('Inicia sesión para compartir tu perfil');return}comparteEnlace(nc(y.nombre),'',enlaceSuburi('u',pid),'Enlace del perfil copiado')}
     else if(k==='seguir'){SIGO.has(y.id)?SIGO.delete(y.id):SIGO.add(y.id);aviso(SIGO.has(y.id)?'Ahora sigues a este kendoka':'Dejaste de seguir a este kendoka');pintaPerfil()}
     return}
   const d=e.target.closest('[data-pf-dojo]');if(d){const o=DOJOS.find(x=>x.id==d.dataset.pfDojo);ir(5);if(o)setTimeout(()=>abreDojo(o),80);return}
@@ -1512,7 +1517,13 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
 
 document.addEventListener('click',e=>{const r=e.target.closest('#rail .rkd[data-kd]');if(r){e.stopPropagation();verPerfil(r.dataset.kd)}},true);
 pintaPerfil();
-if(/#perfil=/.test(location.hash)){const id=location.hash.split('=')[1];if(persona(id))setTimeout(()=>verPerfil(id),50)}
+/* enlace directo a un perfil: …/#perfil=ID (viene de /u/ID). Se espera a que lleguen los perfiles. */
+{const m=/#perfil=([^&]+)/.exec(location.hash);if(m){const id=decodeURIComponent(m[1]);let n=0;
+  const t=setInterval(()=>{const k=(YO.uid&&YO.uid===id)?'yo':persona(id)?id:null;
+    if(k){clearInterval(t);history.replaceState(null,'',location.pathname+location.search);verPerfil(k)}else if(++n>40)clearInterval(t)},300)}}
+/* enlace directo a una publicación: …/#post=ID (viene de /p/ID). Se espera a que lleguen las publicaciones. */
+{const m=/#post=([^&]+)/.exec(location.hash);if(m){const id=decodeURIComponent(m[1]);let n=0;
+  const t=setInterval(()=>{if(fid(id)){clearInterval(t);history.replaceState(null,'',location.pathname+location.search);abreVisor(id)}else if(++n>40)clearInterval(t)},400)}}
 })();
 
 /* ============================================================

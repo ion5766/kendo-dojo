@@ -70,9 +70,9 @@ function ponCss() {
 @media(max-width:699px){.dp-logo{width:84px;height:84px}.dp-cab{gap:12px;margin-top:-40px}.dp-tit{padding-top:44px}.dp-tit h1{font-size:1.15rem}.dp-portada{height:150px}}
 .dp-stats b{color:var(--sumi,#14161C)}
 .dp-acc{display:flex;flex-wrap:wrap;gap:8px;padding:12px 18px 4px;align-items:center}
-.dp-acc > .btn,.dp-acc > a.dp-pill{width:auto;min-height:40px;padding:0 16px;margin:0}
+.dp-acc > .btn,.dp-acc > a.dp-pill,.dp-acc > button.dp-pill{width:auto;min-height:40px;padding:0 16px;margin:0}
 .dp-acc .meta{flex-basis:100%;margin:0}
-a.dp-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--linea,#DAD8D0);border-radius:999px;background:#fff;color:var(--sumi,#14161C);text-decoration:none;font-weight:600;font-size:.9rem}
+a.dp-pill,button.dp-pill{cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--linea,#DAD8D0);border-radius:999px;background:#fff;color:var(--sumi,#14161C);text-decoration:none;font-weight:600;font-size:.9rem}
 .dp-tabs{position:sticky;top:59px;z-index:4;display:flex;background:var(--papel,#F6F5F2);border-bottom:1px solid var(--linea,#E2E0DA);margin-top:12px;overflow-x:auto;scrollbar-width:none}
 .dp-tabs button{flex:1;min-width:0;white-space:nowrap;border:0;background:none;padding:14px 4px 12px;font:600 .86rem/1 inherit;font-family:inherit;color:var(--suave,#5E6272);cursor:pointer;border-bottom:2px solid transparent}
 .dp-tabs button[aria-selected=true]{color:var(--sumi,#14161C);border-bottom-color:#9E1B1E}
@@ -225,6 +225,7 @@ function pinta(soloDatos) {
       ${sede ? `<a class="dp-pill" href="https://www.google.com/maps/dir/?api=1&destination=${sede.lat},${sede.lon}" target="_blank" rel="noopener">${ICO.pin}Cómo llegar</a>` : ''}
       ${puedePublicar(d) && window.KB && window.KB.nuevaHistoriaDojo ? `<button type="button" class="btn claro" data-dp-historia style="display:inline-flex;align-items:center;gap:6px">${ICO.hist}Subir historia</button>` : ''}
       ${d.ig ? `<a class="dp-pill" href="https://www.instagram.com/${encodeURIComponent(d.ig)}/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.2" fill="currentColor"/></svg>@${h(d.ig)}</a>` : ''}
+      ${!d.pendiente && window.compartirEnlace ? `<button type="button" class="dp-pill" data-dp-compartir><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>Compartir</button>` : ''}
       ${window.accionesDojo ? window.accionesDojo(d) : ''}
     </div>
     <div class="dp-tabs" role="tablist">${[['muro', 'Muro'], ['info', 'Info'], ['galeria', 'Galería'], ['miembros', 'Miembros']].map(([k, n]) => `<button type="button" role="tab" data-dp-tab="${k}" aria-selected="${TAB === k}">${n}</button>`).join('')}</div>
@@ -462,6 +463,7 @@ function clic(e) {
   if (k.dpCerrar !== undefined) { cierra(); return; }
   if (k.dpLogo !== undefined) { if (window.KB && window.KB.historiaDojo && window.KB.historiaDojo(D.id)) window.KB.verHistoriaDojo(D.id); return; }
   if (k.dpHistoria !== undefined) { window.KB.nuevaHistoriaDojo(D); return; }
+  if (k.dpCompartir !== undefined) { window.compartirEnlace(D.nombre, '', window.enlaceSuburi('d', D.id), 'Enlace del dojo copiado'); return; }
   if (k.dpSinbanner !== undefined) { quitaBanner(); return; }
   if (k.dpTab) { TAB = k.dpTab; p.querySelectorAll('[data-dp-tab]').forEach(b => b.setAttribute('aria-selected', b === t)); pintaCuerpo(); return; }
   if (k.dpPerfil || k.sen) { const id = k.dpPerfil || k.sen; cierra(); if (window.verPerfil) window.verPerfil(id); return; }
