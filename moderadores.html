@@ -524,9 +524,52 @@ if (window.KENDO_VIEJO) {
     return s;
   }
 
+  /* ---------- Conectados ahora ----------
+     La app escribe conectados/{uid} cada 4 minutos mientras alguien la tiene abierta y a la vista.
+     Aquí se escucha solo lo de los últimos 5 minutos, y solo mientras esta pestaña está abierta y la ventana a la vista:
+     al abrirla cuesta 1 lectura por persona conectada (mínimo 1) y después 1 lectura por cada marca nueva.
+     Al cambiar de pestaña o minimizar, se deja de escuchar y no se gasta nada. */
+  const CON_VENTANA = 5 * 60000;
+  let CON = null, CON_ERR = '', CON_PARAR = null, CON_RELOJ = 0;
+  const conMs = d => (d.visto && d.visto.toMillis) ? d.visto.toMillis() : 0;
+  const conActivos = () => (CON || []).filter(x => Date.now() - conMs(x.d) < CON_VENTANA).sort((a, b) => conMs(b.d) - conMs(a.d));
+  function conEscucha() {
+    if (CON_PARAR || TAB !== 'conectados' || document.hidden || !UID) return;
+    CON_ERR = '';
+    CON_PARAR = onSnapshot(query(collection(db, 'conectados'), where('visto', '>=', new Date(Date.now() - CON_VENTANA))), snap => {
+      CON = snap.docs.map(x => ({ id: x.id, d: x.data({ serverTimestamps: 'estimate' }) })); pintaCon();
+    }, e => { CON_ERR = e.code === 'permission-denied' ? 'Sin permiso: falta subir las reglas nuevas de Firestore (ver GUIA).' : (e.code || e.message); conPara(); pintaCon(); });
+    /* cada 30 s se quita de la lista a quien ya pasó los 5 minutos, sin leer nada */
+    CON_RELOJ = setInterval(pintaCon, 30000);
+  }
+  function conPara() { if (CON_PARAR) { CON_PARAR(); CON_PARAR = null; } clearInterval(CON_RELOJ); CON_RELOJ = 0; }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) conPara(); else if (TAB === 'conectados') conEscucha(); });
+  function vistaConectados() {
+    return `<div class="caja"><h2>Conectados ahora</h2>
+      <p class="nota">Personas con la web o la app abierta en los últimos 5 minutos. Se actualiza sola mientras miras esta pestaña.</p>
+      <div id="conLista" style="margin-top:14px"></div></div>`;
+  }
+  function pintaCon() {
+    const el = $('#conLista'); if (TAB !== 'conectados' || !el) return;
+    const l = conActivos(), b = document.querySelector('[data-tab="conectados"]');
+    if (b && CON) { let n = b.querySelector('b'); if (!n) { n = document.createElement('b'); b.appendChild(n); } n.textContent = l.length; }
+    if (CON_ERR) { el.innerHTML = `<p class="err">${h(CON_ERR)}</p>`; return; }
+    if (!CON) { el.innerHTML = '<p class="nota">Buscando…</p>'; return; }
+    if (!l.length) { el.innerHTML = '<p class="vacio">Ahora mismo no hay nadie conectado.</p>'; return; }
+    const cuando = ms => { const m = Math.floor((Date.now() - ms) / 60000); return m < 1 ? 'ahora' : 'hace ' + m + ' min'; };
+    el.innerHTML = `<p class="nota" style="margin-bottom:10px"><b>${l.length}</b> ${l.length === 1 ? 'persona conectada' : 'personas conectadas'}</p>` + l.map(({ id, d }) => `
+      <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--linea)">
+        ${d.foto ? `<img src="${h(d.foto)}" alt="" style="width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none">` : `<span style="width:44px;height:44px;border-radius:50%;background:var(--linea);display:grid;place-items:center;flex:none;font-weight:700">${h((nombreBonito(d.nombre) || '?').charAt(0))}</span>`}
+        <div style="flex:1;min-width:0"><b>${h(nombreBonito(d.nombre) || 'Kendoka')}</b>
+          <p class="meta">${bandera(d.pais)}${h(pais(d.pais))}${d.grado ? ' · ' + h(d.grado) : ''}${d.dojo ? ' · ' + h(d.dojo) : ''}</p></div>
+        <div style="text-align:right;flex:none"><span style="display:inline-flex;align-items:center;gap:6px;font-weight:600"><i style="width:9px;height:9px;border-radius:50%;background:#2E9E5B;display:inline-block"></i>${cuando(conMs(d))}</span>
+          <p class="meta">${d.app ? 'App Android' : 'Web'} · <a href="/#perfil=${encodeURIComponent(id)}" target="_blank" rel="noopener">Ver perfil</a></p></div>
+      </div>`).join('');
+  }
+
   function pinta() {
     const tabs = [['pendiente', 'Dojos por aprobar', DATOS.pendiente.length], ['aprobado', 'Dojos aprobados', DATOS.aprobado.length],
-      ['solicitudes', 'Solicitudes', DATOS.solicitudes.length], ['crear', 'Crear dojo', null], ['perfiles', 'Perfiles', DATOS.perfiles.length], ['roles', 'Roles y grados', null], ['reportes', 'Reportes', gruposReportes().length], ['estadisticas', 'Estadísticas', null]];
+      ['solicitudes', 'Solicitudes', DATOS.solicitudes.length], ['crear', 'Crear dojo', null], ['perfiles', 'Perfiles', DATOS.perfiles.length], ['roles', 'Roles y grados', null], ['reportes', 'Reportes', gruposReportes().length], ['conectados', 'Conectados', CON ? conActivos().length : null], ['estadisticas', 'Estadísticas', null]];
     let cuerpo;
     if (TAB === 'pendiente' || TAB === 'aprobado') cuerpo = DATOS[TAB].length ? DATOS[TAB].map(tarjetaDojo).join('') : `<p class="vacio">${TAB === 'pendiente' ? 'No hay dojos esperando aprobación.' : 'Aún no hay dojos aprobados.'}</p>`;
     else if (TAB === 'solicitudes') cuerpo = DATOS.solicitudes.length ? DATOS.solicitudes.map(tarjetaSol).join('') : '<p class="vacio">No hay solicitudes pendientes.</p>';
@@ -535,8 +578,10 @@ if (window.KENDO_VIEJO) {
     else if (TAB === 'roles') cuerpo = vistaRoles();
     else if (TAB === 'reportes') cuerpo = vistaReportes();
     else if (TAB === 'estadisticas') cuerpo = vistaEstadisticas();
+    else if (TAB === 'conectados') cuerpo = vistaConectados();
     else cuerpo = vistaPerfiles();
     main.innerHTML = `<div class="tabs" role="tablist">${tabs.map(([k, n, c]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${TAB === k}">${n}${c != null ? `<b>${c}</b>` : ''}</button>`).join('')}</div><div class="lista">${cuerpo}</div>`;
+    if (TAB === 'conectados') { pintaCon(); conEscucha(); } else conPara();
     if (TAB === 'crear') { edLogo = crearEditorLogo($('#cLogo'), ''); $('#cSedes').innerHTML = ''; edCrear = crearEditorSedes($('#cSedes'), null); $('#cOk').onclick = crearDojo; }
     if (TAB === 'editar') {
       const { id, d } = EDIT; edLogo = crearEditorLogo($('#cLogo'), d.logo); edCrear = null;
@@ -572,7 +617,7 @@ if (window.KENDO_VIEJO) {
     }
   }
   /* No repintar formularios mientras se escribe */
-  const refresca = () => { if (TAB === 'estadisticas') { const b = document.querySelector('[data-tab="perfiles"] b'); if (b) b.textContent = DATOS.perfiles.length; return; } if (TAB === 'roles' && $('#rLista')) { pintaRoles(); return; } if (TAB !== 'crear' && TAB !== 'editar' && !(TAB === 'perfiles' && PEDIT) && !(TAB === 'perfiles' && document.activeElement && document.activeElement.closest('.caja'))) pinta(); else { const b = document.querySelector('[data-tab="perfiles"] b'); if (b) b.textContent = DATOS.perfiles.length; } };
+  const refresca = () => { if (TAB === 'estadisticas' || TAB === 'conectados') { const b = document.querySelector('[data-tab="perfiles"] b'); if (b) b.textContent = DATOS.perfiles.length; return; } if (TAB === 'roles' && $('#rLista')) { pintaRoles(); return; } if (TAB !== 'crear' && TAB !== 'editar' && !(TAB === 'perfiles' && PEDIT) && !(TAB === 'perfiles' && document.activeElement && document.activeElement.closest('.caja'))) pinta(); else { const b = document.querySelector('[data-tab="perfiles"] b'); if (b) b.textContent = DATOS.perfiles.length; } };
 
   async function crearDojo() {
     const err = t => { $('#cErr').textContent = t; };
@@ -756,7 +801,7 @@ if (window.KENDO_VIEJO) {
   });
 
   A.onAuthStateChanged(auth, async user => {
-    parar.forEach(f => f()); parar = [];
+    parar.forEach(f => f()); parar = []; conPara(); CON = null;
     if (!user) { UID = null; acceso(); return; }
     UID = user.uid;
     main.innerHTML = '<p class="nota">Comprobando permisos…</p>';
