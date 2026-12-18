@@ -313,6 +313,7 @@ $('#feed').onclick=e=>{
   const cm=t.closest('[data-cm]');
   if(cm){const id=isNaN(cm.dataset.cm)?cm.dataset.cm:+cm.dataset.cm;if(abC.has(id)&&!cm.dataset.f)abC.delete(id);else abC.add(id);pintaFeed();
     if(cm.dataset.f){const i=document.querySelector('[data-d="'+id+'"]');if(i)i.focus()}return}
+  if(clicCom(t,false))return;
   const sd=t.closest('[data-send]');if(sd){enviaCom(sd.dataset.send);return}
   const sh=t.closest('[data-sh]');if(sh){compartir(sh.dataset.sh);return}
   const gd=t.closest('[data-gd]');if(gd){alternaGuardado(gd.dataset.gd);return}
@@ -529,7 +530,8 @@ const abC=new Set();let adjP=[];
 const MAX_POST=10;   /* fotos o videos por publicación (carrusel); el mismo número va en firestore.rules */
 const fid=x=>POSTS.find(p=>p.id==x);
 /* ===== Visor de publicación ===== */
-let VISOR=null,VPE=null;   /* VPE: texto mientras se edita la publicación abierta en el visor */
+let VISOR=null,VPE=null,VPR=false;   /* VPR: en el visor se ven las 7 reacciones (si no, solo las que tienen votos) */
+   /* VPE: texto mientras se edita la publicación abierta en el visor */
 /* Guardar publicaciones: se ven luego en «Mi perfil › Guardados» (firebase-app.js las guarda en la nube) */
 function alternaGuardado(id){const p=fid(id);if(!p)return;p.gd=!p.gd;
   if(window.KB&&window.KB.guardarPost)window.KB.guardarPost(p.id,p.gd);
@@ -554,14 +556,14 @@ function pintaVisor(){
   $('#mPostC').innerHTML=`<div class="vp-top"><button type="button" class="ring pfa" data-vp-pf aria-label="Ver el perfil de ${esc(nc(p.autor))}">${av(p.autor)}</button><div><button type="button" class="pfn" data-vp-pf><b>${esc(nc(p.autor))}</b></button><div class="meta">${PAISES[p.pais]||''}${p.tiempo?' · '+p.tiempo:''}${p.editado?' · editado':''}</div></div><button type="button" class="ib gd vp-gd ${p.gd?'on':''}" data-vp-gd aria-pressed="${!!p.gd}" aria-label="${p.gd?'Quitar de Guardados':'Guardar'}">${IC.gd}</button>${mn}<button type="button" class="vp-x" data-vp-x aria-label="Cerrar">×</button></div>
   <div class="vp-in">${md.length?`<div class="vp-media"><div class="vp-tira">${md.map(m=>m.t==='video'?`<video src="${m.u}" controls playsinline preload="metadata"></video>`:`<img src="${m.u}" alt="">`).join('')}</div>${md.length>1?`<span class="vp-n">1/${md.length}</span>`:''}${carCtl(md.length)}</div>`:`<div class="vp-txt">${p.foto?esc(p.foto):ricoTxt(p.texto||'')}</div>`}
   <div class="vp-body">${ed||(md.length&&p.texto?`<p><b>${esc(nc(p.autor))}</b> ${ricoTxt(p.texto)}</p>`:'')}
-    <div class="vp-reac">${REAC.map(r=>`<button type="button" class="vp-r ${p.mia===r.k?'on':''}" data-vp-r="${r.k}" aria-pressed="${p.mia===r.k}" title="${r.n}" style="--rc:${r.c}"><i>${r.kj}</i>${r.n}<span>${(p.r&&p.r[r.k])||0}</span></button>`).join('')}</div>
-    <div class="vp-coms">${(p.c||[]).length?p.c.map(cLine).join(''):'<p class="meta">Aún no hay comentarios.</p>'}</div>
-    <div class="cnew"><input data-vp-d value="${esc(p.draft||'')}" placeholder="Agrega un comentario…" aria-label="Agrega un comentario" maxlength="500" autocomplete="off"><button type="button" class="pbtn" data-vp-send>Publicar</button></div></div></div>`;
+    <div class="vp-reac">${REAC.filter(r=>VPR||((p.r&&p.r[r.k])||0)>0||p.mia===r.k).map(r=>`<button type="button" class="vp-r ${p.mia===r.k?'on':''}" data-vp-r="${r.k}" aria-pressed="${p.mia===r.k}" title="${r.n}" style="--rc:${r.c}"><i>${r.kj}</i>${r.n}<span>${(p.r&&p.r[r.k])||0}</span></button>`).join('')}<button type="button" class="vp-r vp-mas" data-vp-mas aria-expanded="${VPR}">${VPR?'Listo':'＋ Reaccionar'}</button></div>
+    <div class="vp-coms">${(p.c||[]).length?comsHtml(p):'<p class="meta">Aún no hay comentarios.</p>'}</div>
+    ${respBar(p.id)}<div class="cnew"><input data-vp-d value="${esc(p.draft||'')}" placeholder="${phCom(p.id)}" aria-label="Agrega un comentario" maxlength="500" autocomplete="off"><button type="button" class="pbtn" data-vp-send>Publicar</button></div></div></div>`;
   const t=$('#mPostC .vp-tira');if(t){t.scrollLeft=sc;t.onscroll=()=>carAct(t);carAct(t)}
   if(foco){const i=$('#mPostC [data-vp-d]');i.focus();i.setSelectionRange(i.value.length,i.value.length)}
   if(edFoco){const x=$('#mPostC [data-vp-et]');if(x){x.focus({preventScroll:true});try{x.setSelectionRange(edSel,edSel)}catch(_){}}}
 }
-function abreVisor(id){VISOR=id;$('#mPost').hidden=false;pintaVisor()}
+function abreVisor(id){VISOR=id;VPR=false;$('#mPost').hidden=false;pintaVisor()}
 function cierraVisor(){VISOR=null;VPE=null;$('#mPost').hidden=true;$('#mPostC').innerHTML=''}
 $('#mPost').addEventListener('click',e=>{
   if(e.target.id==='mPost'||e.target.closest('[data-vp-x]')){cierraVisor();return}
@@ -575,20 +577,55 @@ $('#mPost').addEventListener('click',e=>{
   if(e.target.closest('[data-vp-es]')){guardaVisor();return}
   if(e.target.closest('[data-vp-gd]')){alternaGuardado(VISOR);return}
   if(e.target.closest('[data-vp-pf]')){const id=VISOR;if(perfilDePost(fid(id))){cierraVisor();irPerfilPost(id)}return}
-  const r=e.target.closest('[data-vp-r]');if(r){window.reacciona(VISOR,r.dataset.vpR);return}
+  if(e.target.closest('[data-vp-mas]')){VPR=!VPR;pintaVisor();return}
+  if(clicCom(e.target,true))return;
+  const r=e.target.closest('[data-vp-r]');if(r){VPR=false;window.reacciona(VISOR,r.dataset.vpR);return}
   if(e.target.closest('[data-vp-send]')){const p=fid(VISOR),i=$('#mPostC [data-vp-d]');if(p&&i){p.draft=i.value;window.enviaCom(VISOR)}}
 });
 $('#mPost').addEventListener('input',e=>{if(e.target.matches('[data-vp-d]')){const p=fid(VISOR);if(p)p.draft=e.target.value}if(e.target.matches('[data-vp-et]'))VPE=e.target.value});
 $('#mPost').addEventListener('keydown',e=>{if(e.target.matches('[data-vp-et]')){if(e.key==='Escape'){e.stopPropagation();VPE=null;pintaVisor()}else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();guardaVisor()}return}
   if(e.key==='Enter'&&e.target.matches('[data-vp-d]')){e.preventDefault();const p=fid(VISOR);if(p){p.draft=e.target.value;window.enviaCom(VISOR)}}});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&VISOR!=null)cierraVisor()});
-const cLine=c=>`<p class="cl"><b>${esc(nc(c.autor))}</b> ${ricoTxt(c.texto)}</p>`;
+/* ===== Respuestas a comentarios (como en Instagram) =====
+   Una respuesta es un comentario más en posts/{id}.c con dos campos extra:
+   r = hora (t) del comentario principal del hilo, ru = uid de la persona a quien se responde.
+   Se muestran debajo de su comentario, con sangría. Con 2 o más respuestas se ocultan tras «Ver las N respuestas». */
+const RESP=new Map();   /* id de publicación → {r, ru, autor, pre}: a quién estoy respondiendo */
+const abR=new Set();    /* hilos con las respuestas abiertas ("idPost:t") */
+function arbolCom(c){const raiz=[],hijos=new Map();
+  c.forEach(x=>{if(x.r!=null&&c.some(y=>y!==x&&y.r==null&&y.t===x.r)){const l=hijos.get(x.r)||[];l.push(x);hijos.set(x.r,l)}else raiz.push(x)});
+  return {raiz,hijos}}
+const cLine=(c,pid,rp)=>`<div class="cl${rp?' cl-r':''}"><p><b>${esc(nc(c.autor))}</b> ${ricoTxt(c.texto)}</p>${pid!=null&&c.t&&c.uid?`<div class="cl-a"><span>${esc(c.tiempo||'')}</span><button type="button" data-resp="${esc(String(pid))}" data-rt="${c.r!=null?c.r:c.t}" data-ru="${esc(String(c.uid))}" data-ra="${esc(c.autor||'')}">Responder</button></div>`:''}</div>`;
+function comsHtml(p){const {raiz,hijos}=arbolCom(p.c||[]);
+  return raiz.map(c=>{const hs=hijos.get(c.t)||[],k=String(p.id)+':'+c.t,ab=hs.length<2||abR.has(k);
+    return cLine(c,p.id)+(hs.length?(ab?`<div class="crs">${hs.map(x=>cLine(x,p.id,1)).join('')}${hs.length>1?`<button type="button" class="vr" data-vr="${esc(k)}">Ocultar respuestas</button>`:''}</div>`
+      :`<button type="button" class="vr" data-vr="${esc(k)}">Ver las ${hs.length} respuestas</button>`):'')}).join('')}
+const respBar=id=>{const r=RESP.get(String(id));return r?`<div class="cresp"><span>Respondiendo a <b>${esc(nc(r.autor))}</b></span><button type="button" data-resp-x="${esc(String(id))}" aria-label="Cancelar respuesta">×</button></div>`:''};
+const phCom=id=>{const r=RESP.get(String(id));return r?'Responde a '+esc(nc(r.autor))+'…':'Agrega un comentario…'};
+/* clic en «Responder», en la × de «Respondiendo a…» o en «Ver las N respuestas». vp = dentro del visor */
+function clicCom(t,vp){
+  const rs=t.closest('[data-resp]');
+  if(rs){const p=fid(rs.dataset.resp);if(!p)return true;const k=String(p.id),ant=RESP.get(k);
+    const r={r:+rs.dataset.rt,ru:rs.dataset.ru,autor:rs.dataset.ra};
+    r.pre=r.autor&&r.autor!==YO.nombre?'@'+nc(r.autor)+' ':'';
+    let d=p.draft||'';if(ant&&ant.pre&&d.startsWith(ant.pre))d=d.slice(ant.pre.length);
+    p.draft=r.pre+d;RESP.set(k,r);abR.add(k+':'+r.r);
+    if(vp){pintaVisor();const i=$('#mPostC [data-vp-d]');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}
+    else{abC.add(p.id);pintaFeed().then(()=>{const i=document.querySelector('[data-d="'+p.id+'"]');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}})}
+    return true}
+  const rx=t.closest('[data-resp-x]');
+  if(rx){const p=fid(rx.dataset.respX);if(!p)return true;const r=RESP.get(String(p.id));
+    if(r&&r.pre&&(p.draft||'').startsWith(r.pre))p.draft=p.draft.slice(r.pre.length);
+    RESP.delete(String(p.id));if(vp)pintaVisor();else pintaFeed();return true}
+  const vr=t.closest('[data-vr]');
+  if(vr){const k=vr.dataset.vr;if(abR.has(k))abR.delete(k);else abR.add(k);if(vp)pintaVisor();else pintaFeed();return true}
+  return false}
 function cmHtml(p){const c=p.c||[],ab=abC.has(p.id),n=c.length;
   const lnk=n?`<button type="button" class="vc" data-cm="${p.id}" aria-expanded="${ab}">${ab?'Ocultar comentarios':(n===1?'Ver el comentario':'Ver los '+n+' comentarios')}</button>`:'';
-  return lnk+(ab?`<div class="cls">${c.map(cLine).join('')}</div>`:'')+`<div class="igtm">${p.tiempo}</div><div class="cnew"><input data-d="${p.id}" value="${esc(p.draft||'')}" placeholder="Agrega un comentario…" aria-label="Agrega un comentario…" maxlength="500" autocomplete="off"><button type="button" class="pbtn" data-send="${p.id}" ${(p.draft||'').trim()?'':'disabled'}>Publicar</button></div>`}
+  return lnk+(ab?`<div class="cls">${comsHtml(p)}</div>`:'')+`<div class="igtm">${p.tiempo}</div>${respBar(p.id)}<div class="cnew"><input data-d="${p.id}" value="${esc(p.draft||'')}" placeholder="${phCom(p.id)}" aria-label="Agrega un comentario…" maxlength="500" autocomplete="off"><button type="button" class="pbtn" data-send="${p.id}" ${(p.draft||'').trim()?'':'disabled'}>Publicar</button></div>`}
 function enviaCom(id){const p=fid(id),tx=(p.draft||'').trim();
   if(!tx){aviso('Escriba su comentario antes de enviarlo');return}
-  (p.c=p.c||[]).push({autor:YO.nombre,pais:YO.pais,tiempo:'Ahora',texto:tx});p.draft='';abC.add(p.id);pintaFeed();aviso('Comentario publicado');
+  const rp=RESP.get(String(p.id));(p.c=p.c||[]).push({autor:YO.nombre,pais:YO.pais,tiempo:'Ahora',texto:tx,...(rp?{r:rp.r}:{})});if(rp){abR.add(String(p.id)+':'+rp.r);RESP.delete(String(p.id))}p.draft='';abC.add(p.id);pintaFeed();aviso('Comentario publicado');
   const i=document.querySelector('[data-d="'+id+'"]');if(i)i.focus()}
 $('#feed').addEventListener('input',e=>{const d=e.target.closest('[data-d]');if(d){const p=fid(d.dataset.d);if(p)p.draft=d.value;const b=d.nextElementSibling;if(b)b.disabled=!d.value.trim()}});
 $('#feed').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-d]')){e.preventDefault();enviaCom(e.target.dataset.d)}});
