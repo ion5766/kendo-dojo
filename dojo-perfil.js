@@ -330,8 +330,12 @@ function pintaCuerpo() {
   /* muro */
   const nuevo = puedeEscribir(d) ? formNuevo(esSensei(d)) : '';
   /* por qué no puede publicar (solo si es de este dojo) */
-  const nota = nuevo || !yo() || typeof YO === 'undefined' || String(YO.dojoId || '') !== String(d.id) || d.pendiente ? ''
-    : `<p class="dp-card meta" style="margin-bottom:12px">${vetado(d) ? 'El sensei desactivó tus publicaciones en este muro.' : 'Podrás publicar en el muro de tu dojo cuando un moderador valide tu grado.'}</p>`;
+  const esMio = typeof YO !== 'undefined' && String(YO.dojoId || '') === String(d.id);
+  const porNombre = !esMio && yo() && miembros(d).some(j => j.id === 'yo');
+  const nota = nuevo || !yo() || typeof YO === 'undefined' || d.pendiente ? ''
+    : esMio ? `<p class="dp-card meta" style="margin-bottom:12px">${vetado(d) ? 'El sensei desactivó tus publicaciones en este muro.' : 'Podrás publicar en el muro de tu dojo cuando un moderador valide tu grado.'}</p>`
+    : porNombre ? `<p class="dp-card meta" style="margin-bottom:12px">¿Entrenas aquí? Para publicar en este muro, ve a «Editar perfil» y elige <b>${h(d.nombre)}</b> de la lista de dojos.</p>`
+    : `<p class="dp-card meta" style="margin-bottom:12px">Solo publican aquí los miembros de este dojo. Si entrenas aquí, elige <b>${h(d.nombre)}</b> como tu dojo en «Editar perfil».</p>`;
   /* las fijadas van arriba (la última fijada primero); el resto, de la más nueva a la más vieja */
   const lista = MURO.slice().sort((a, b) => fijT(b) - fijT(a));
   c.innerHTML = nuevo + nota + (lista.length ? lista.map(htmlPost).join('') : `<div class="dp-vacio"><b>道</b>${esSensei(d) ? 'Publica avisos, fotos, videos o encuestas para tu comunidad.' : puedeEscribir(d) ? 'Aún no hay publicaciones. ¡Comparte la primera con tu dojo!' : 'Aún no hay publicaciones en este dojo.'}</div>`);
