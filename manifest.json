@@ -1,0 +1,14 @@
+{
+  "name": "Suburi – Comunidad de kendokas",
+  "short_name": "Suburi",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1C2939",
+  "theme_color": "#1C2939",
+  "lang": "es",
+  "icons": [
+    { "src": "/icono-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icono-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -103,6 +103,13 @@
 <title>Suburi – Comunidad de kendokas</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FFFFFF">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="/icono-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Suburi">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <!-- Las letras de Google se cargan sin bloquear la página: si Google Fonts tarda o no responde,
      la web se muestra igual con la letra del sistema (antes se quedaba en blanco en algunos celulares). -->
@@ -370,6 +377,7 @@
 <!-- Código de la app: globo.js (dibujo del globo de dojos) y app.js (todo lo demás).
      Son archivos aparte para que el celular los guarde y no tenga que bajarlos en cada visita. -->
 <script>suburiCarga('globo.js');suburiCarga('app.js')</script>
+<script>suburiCarga('app-movil.js')</script>
 <script>
 /* Si el navegador es demasiado antiguo, en vez de una pantalla en blanco mostramos una página sencilla.
    Si la app no termina de cargar (conexión lenta o navegador raro), avisamos con un botón para recargar. */
