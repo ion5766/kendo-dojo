@@ -1537,6 +1537,7 @@ async function iniciar() {
     iniciarCompeticiones({ db, F, parar, uid: () => UID, aviso, msDe });
     iniciarHistorias({ db, F, app, CDN, parar, uid: () => UID, invitado: () => INVITADO, aviso, hace, msDe });
     iniciarSocial({ db, F, parar, uid: () => UID, aviso, hace, msDe });
+    if (!INVITADO) presencia();
     /* el perfil del dojo se carga aparte: si ese archivo fallara, el resto de la app sigue funcionando (y el dojo se abre con la ficha sencilla) */
     import('./dojo-perfil.js').then(m => m.iniciarDojoPerfil({ db, F, app, CDN, parar, uid: () => UID, invitado: () => INVITADO, aviso, hace, msDe }))
       .catch(e => console.warn('perfil del dojo', e));
@@ -1548,6 +1549,26 @@ async function iniciar() {
       Object.keys(REAC_PEND).forEach(enviaReac);   /* reenvía reacciones que quedaron sin confirmar */
       armaPosts(); repinta(); actualizaNotif();
     }, e => aviso(msg(e))));
+  }
+
+  /* ---------- «Conectados ahora» (solo lo ven los moderadores) ----------
+     Mientras la app está a la vista, cada 4 minutos se escribe una marca pequeña en conectados/{uid}
+     (nombre, grado, país, dojo, miniatura). Si la app está en segundo plano no escribe nada.
+     El panel de moderadores solo lee las marcas de los últimos 5 minutos. */
+  function presencia() {
+    if (INVITADO || !UID) return;
+    const uid = UID; let ultima = 0;
+    const marca = () => {
+      if (UID !== uid || INVITADO || document.hidden || Date.now() - ultima < 60000) return;
+      ultima = Date.now();
+      const foto = typeof YO.foto === 'string' && YO.foto.length <= 20000 ? YO.foto : '';
+      setDoc(doc(db, 'conectados', uid), { visto: serverTimestamp(), nombre: String(YO.nombre || '').slice(0, 80), grado: String(YO.grado || '').slice(0, 40),
+        pais: String(YO.pais || '').slice(0, 4), dojo: String(YO.dojo || '').slice(0, 120), foto, app: ES_APP }).catch(() => { ultima = 0; });
+    };
+    const vis = () => { if (!document.hidden) marca(); };
+    marca(); const t = setInterval(marca, 240000);
+    document.addEventListener('visibilitychange', vis);
+    parar.push(() => { clearInterval(t); document.removeEventListener('visibilitychange', vis); });
   }
 
   /* ---------- modo invitado: ve todo, pero no puede interactuar ----------
