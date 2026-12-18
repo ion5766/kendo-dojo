@@ -7,6 +7,8 @@
      { tipo: 'enc',  dojo, post }  → encuesta nueva en el muro de un dojo
      { tipo: 'menc', post [, t] }  → te mencionaron con @ en una publicación
                                      (o en un comentario, si viene t)
+     { tipo: 'resp', post, t }     → respondiste a un comentario → a su autor
+                                     (usa el mismo ajuste de aviso que las menciones)
      { tipo: 'post', post }        → publicación nueva  → a quienes te siguen
      { tipo: 'like', post }        → reaccionaste a una publicación → a su autor
      { tipo: 'seg',  a }           → empezaste a seguir a «a» → a esa persona
@@ -112,11 +114,12 @@ export default async function handler(req, res) {
       const s = await db.doc(`posts/${b.post}`).get();
       if (!s.exists) return res.status(404).json({ error: 'No existe' });
       const x = s.data();
-      let texto, lista, cuando, clavePart;
+      let texto, lista, cuando, clavePart, respondido = null;
       if (b.t != null) {
         const c = (x.c || []).find(c => c && c.uid === yo && c.t === Number(b.t));
         if (!c) return res.status(404).json({ error: 'No existe' });
         texto = c.texto; lista = c.m; cuando = Number(c.t) || 0; clavePart = `${b.post}_c${c.t}`;
+        respondido = typeof c.ru === 'string' ? c.ru : null;   /* a esa persona le llega el aviso de «resp» */
       } else {
         if (x.uid !== yo) return res.status(403).json({ error: 'No es tuya' });
         texto = x.texto; lista = x.menc; cuando = msDe(x.creado); clavePart = b.post;
@@ -124,7 +127,8 @@ export default async function handler(req, res) {
       /* la hora de un comentario la pone el teléfono: no se aceptan horas del futuro */
       if (Date.now() - cuando > RECIENTE_MS || cuando > Date.now() + RECIENTE_MS) return res.json({ ok: true, viejo: true });
       /* solo se avisa a quien de verdad aparece nombrado con @ en el texto */
-      const uids = [...new Set((Array.isArray(lista) ? lista : []).filter(u => id(u) && u !== yo))].slice(0, 10);
+      const uids = [...new Set((Array.isArray(lista) ? lista : []).filter(u => id(u) && u !== yo && u !== respondido))].slice(0, 10);
+      if (!uids.length) return res.json({ ok: true, enviados: 0 });
       const docs = uids.length ? await db.getAll(...uids.map(u => db.doc(`usuarios/${u}`))) : [];
       destinos = docs.filter(d => d.exists && nombra(texto, d.data().nombre)).map(d => d.id);
       const u = await db.doc(`usuarios/${yo}`).get();
@@ -132,6 +136,21 @@ export default async function handler(req, res) {
       cuerpo = corta(texto, 150);
       url = '/#post=' + encodeURIComponent(b.post); tag = 'menc-' + b.post; pref = 'menc';
       clave = 'menc_' + clavePart;
+    } else if (b.tipo === 'resp' && id(b.post) && b.t != null) {
+      const s = await db.doc(`posts/${b.post}`).get();
+      if (!s.exists) return res.status(404).json({ error: 'No existe' });
+      const lista = s.data().c || [];
+      const c = lista.find(c => c && c.uid === yo && c.t === Number(b.t));
+      if (!c) return res.status(404).json({ error: 'No existe' });
+      /* debe ser una respuesta de verdad: a otra persona que comentó en esa misma publicación */
+      if (!id(c.ru) || c.ru === yo || !lista.some(o => o && o.uid === c.ru)) return res.json({ ok: true, sinResp: true });
+      const cuando = Number(c.t) || 0;
+      if (Date.now() - cuando > RECIENTE_MS || cuando > Date.now() + RECIENTE_MS) return res.json({ ok: true, viejo: true });
+      destinos = [c.ru];
+      titulo = (await miNombre()) + ' respondió a tu comentario';
+      cuerpo = corta(c.texto, 150);
+      url = '/#post=' + encodeURIComponent(b.post); tag = 'resp-' + b.post; pref = 'menc';
+      clave = `resp_${b.post}_c${c.t}`;
     } else if (b.tipo === 'post' && id(b.post)) {
       const s = await db.doc(`posts/${b.post}`).get();
       if (!s.exists) return res.status(404).json({ error: 'No existe' });
