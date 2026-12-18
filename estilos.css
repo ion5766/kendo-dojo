@@ -75,6 +75,8 @@ h2{font-family:"Shippori Mincho",serif;font-size:1.7rem;font-weight:800;color:va
 .pn-quien{display:none;flex:1;min-width:0;line-height:1.25}
 .pn-quien b{display:block;font-size:.95rem}
 .pn-quien small{color:#6B6E78;font-size:.78rem}
+.pn-vis{display:inline-block;border:1px solid #D8D5CC;background:transparent;color:#6B6E78;font-family:inherit;font-size:.78rem;line-height:1.2;border-radius:999px;padding:3px 10px;margin-top:3px;cursor:pointer;min-height:0;width:auto}
+.pn-vis[aria-pressed="true"]{border-color:var(--rojo);color:var(--rojo);font-weight:600}
 .nuevo.pn .pn-cuerpo{display:none;margin-top:10px}
 .nuevo.pn.abierto .pn-cuerpo{display:block}
 .nuevo.pn.abierto .pn-abre,.nuevo.pn.abierto .pn-ic{display:none}

@@ -324,18 +324,22 @@ $('#publicar').onclick=async()=>{
   const t=$('#txt').value.trim();
   if(!t&&!adjP.length){aviso('Escriba algo antes de publicar');$('#txt').focus();return}
   const b=$('#publicar');if(b.disabled)return;b.disabled=true;const bt=b.textContent;b.textContent='Publicando…';
-  try{if(adjP.length)b.textContent='Recortando fotos…';await DB.publicar(t,await recLista(),n=>{b.textContent=n})}
+  try{if(adjP.length)b.textContent='Recortando fotos…';await DB.publicar(t,await recLista(),n=>{b.textContent=n},{soloPerfil:PN_SOLO})}
   catch(er){b.disabled=false;b.textContent=bt;if(!er||!er.avisado)aviso('No se pudo publicar: '+((er&&(er.code||er.message))||'error'));return}
   b.disabled=false;b.textContent=bt;
-  adjP.forEach(a=>URL.revokeObjectURL(a.u));adjP=[];pintaPrevP();$('#txt').value='';pintaFeed();aviso('Publicación realizada');pnCierra();
+  adjP.forEach(a=>URL.revokeObjectURL(a.u));adjP=[];pintaPrevP();$('#txt').value='';const fueSolo=PN_SOLO;pnVis(false);pintaFeed();if(typeof pintaPerfil==='function')pintaPerfil();aviso(fueSolo?'Publicado solo en tu perfil':'Publicación realizada');pnCierra();
 };
+/* Quién ve la publicación: toda la comunidad (sale en Inicio) o solo en mi perfil (no sale en Inicio) */
+let PN_SOLO=false;
+function pnVis(v){PN_SOLO=!!v;const b=$('#pnVis');if(!b)return;b.setAttribute('aria-pressed',PN_SOLO?'true':'false');b.textContent=PN_SOLO?'Solo en mi perfil ▾':'Visible para toda la comunidad ▾'}
+if($('#pnVis'))$('#pnVis').onclick=()=>pnVis(!PN_SOLO);
 /* Cuadro de publicar compacto: se abre al tocarlo y se cierra al publicar o cancelar */
 function pnPinta(){const n=(typeof YO!=='undefined'&&YO.nombre)||'';$('#pnAv').innerHTML=n?av(n):'';$('#pnQuien b').textContent=nc(n);
   $('#pnAbre').textContent=innerWidth<480||!n?'¿Qué entrenaste hoy?':'¿Qué entrenaste hoy, '+n.split(' ')[0]+'?'}
 function pnAbre(foco){pnPinta();$('#pNuevo').classList.add('abierto');if(foco!==false)setTimeout(()=>$('#txt').focus({preventScroll:true}),30)}
 function pnCierra(){$('#pNuevo').classList.remove('abierto')}
 $('#pnAbre').onclick=()=>pnAbre();
-$('#pnNo').onclick=()=>{adjP.forEach(a=>URL.revokeObjectURL(a.u));adjP=[];pintaPrevP();$('#txt').value='';pnCierra()};
+$('#pnNo').onclick=()=>{adjP.forEach(a=>URL.revokeObjectURL(a.u));adjP=[];pintaPrevP();$('#txt').value='';pnVis(false);pnCierra()};
 $('#txt').addEventListener('focus',()=>{if(!$('#pNuevo').classList.contains('abierto'))pnAbre(false)});
 pnPinta();setTimeout(pnPinta,1500);
 
@@ -1477,7 +1481,7 @@ pintaPerfil=async function(){
       panel=`${propio?`<div class="igp-ordb"><button type="button" class="btn claro sm" data-or-ini>${IC_PIN}Ordenar y destacar fotos</button></div>`:''}<div class="igp-grid">${o.fij.map(p=>celPost(p,true)).join('')}${o.resto.map(p=>celPost(p,false)).join('')}</div>`}
     else panel=vacio('道','Aún no hay fotos ni videos')}
   else if(PTAB==='muro')panel=pTexto.length?`<div class="pf-muro">${pTexto.map(p=>{const n=TOTAL(p),c=(p.c||[]).length;
-    return `<button type="button" class="pf-mu" data-pf-post="${p.id}"><p>${esc(p.texto||'')}</p><span class="meta">${[p.tiempo,n?n+(n===1?' reacción':' reacciones'):'',c?c+(c===1?' comentario':' comentarios'):'',p.editado?'editado':''].filter(Boolean).join(' · ')}</span></button>`}).join('')}</div>`:vacio('書',propio?'Aún no escribiste nada. Lo que publiques sin foto ni video aparecerá aquí.':'Aún no hay publicaciones escritas');
+    return `<button type="button" class="pf-mu" data-pf-post="${p.id}"><p>${esc(p.texto||'')}</p><span class="meta">${[p.tiempo,n?n+(n===1?' reacción':' reacciones'):'',c?c+(c===1?' comentario':' comentarios'):'',p.editado?'editado':'',p.soloPerfil?'solo en el perfil':''].filter(Boolean).join(' · ')}</span></button>`}).join('')}</div>`:vacio('書',propio?'Aún no escribiste nada. Lo que publiques sin foto ni video aparecerá aquí.':'Aún no hay publicaciones escritas');
   else if(PTAB==='guardados'){const gs=POSTS.filter(p=>p.gd);
     panel=gs.length?`<div class="igp-grid">${gs.map(p=>celPost(p,false)).join('')}</div>`:vacio('印','Aún no guardaste nada. Toca el marcador de una publicación para guardarla aquí. Solo tú ves tus guardados.')}
   else if(PTAB==='foro')panel=temas.length?`<div class="igp-lista">${temas.map(t=>`<button type="button" class="pf-tema" data-pf-tema="${t.id}"><span class="cat">${t.cat}</span><b>${esc(t.titulo)}</b><span class="meta">${t.tiempo} · ${t.coms.length} ${t.coms.length===1?'comentario':'comentarios'}</span></button>`).join('')}</div>`:vacio('和','Aún no hay temas');

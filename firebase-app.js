@@ -58,6 +58,11 @@ function hace(ms) {
 const css = document.createElement('style');
 css.textContent = `
 .fb-cap{position:fixed;top:0;right:0;bottom:0;left:0;z-index:9999;background:#F6F5F2;display:flex;padding:20px;overflow:auto}
+.fb-cap.con-video{background:#111}
+.fb-video{position:fixed;top:0;left:0;width:100%;height:100%;object-fit:cover;z-index:0;opacity:0;transition:opacity .8s;pointer-events:none}
+.fb-cap.con-video .fb-video{opacity:1}
+.fb-cap.con-video::before{content:"";position:fixed;top:0;right:0;bottom:0;left:0;z-index:1;background:rgba(0,0,0,.45);pointer-events:none}
+.fb-cap .fb-caja{position:relative;z-index:2}
 .fb-caja{margin:auto;width:100%;max-width:440px;background:var(--papel);border:1px solid var(--linea);border-radius:10px;padding:28px 24px;box-shadow:none}
 .fb-top{display:flex;align-items:center;gap:12px;margin-bottom:18px}
 .fb-top .sello{color:#fff}
@@ -137,7 +142,30 @@ function capaAbre(html) {
   if (!capa) { capa = document.createElement('div'); capa.className = 'fb-cap'; document.body.appendChild(capa); }
   capa.innerHTML = `<div class="fb-caja" role="dialog" aria-modal="true" aria-label="Suburi">
     <div class="fb-top"><span class="sello" aria-hidden="true">剣</span><h2>Suburi<small>La comunidad de kendokas</small></h2></div>${html}</div>`;
+  capa.classList.remove('con-video');
   capa.hidden = false;
+}
+/* Video de fondo SOLO en la pantalla de entrar. Archivo: fondo/login.mp4 (corto, sin sonido, ligero).
+   No se carga si la persona pidió menos animaciones o tiene activado el ahorro de datos.
+   Si el archivo no existe, la pantalla se ve igual que siempre. */
+function ponVideoFondo() {
+  if (!capa) return;
+  try {
+    /* solo en celular (o en la app): en computadora la pantalla se ve como siempre */
+    if (!ES_APP && !(window.matchMedia && matchMedia('(max-width: 820px)').matches)) return;
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (navigator.connection && navigator.connection.saveData) return;
+  } catch (e) {}
+  const v = document.createElement('video');
+  v.className = 'fb-video'; v.muted = true; v.defaultMuted = true; v.loop = true; v.autoplay = true; v.playsInline = true;
+  v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true'); v.preload = 'auto';
+  v.addEventListener('canplay', () => { if (v.parentNode === capa) capa.classList.add('con-video'); }, { once: true });
+  v.addEventListener('error', () => { capa.classList.remove('con-video'); v.remove(); }, true);
+  const src = document.createElement('source'); src.src = 'fondo/login.mp4'; src.type = 'video/mp4';
+  src.addEventListener('error', () => { capa.classList.remove('con-video'); v.remove(); });
+  v.appendChild(src);
+  capa.insertBefore(v, capa.firstChild);
+  const pl = v.play(); if (pl && pl.catch) pl.catch(() => {});
 }
 /* ¿Estamos dentro del navegador de otra app (Facebook, Instagram, TikTok…)? Ahí Google no deja entrar. */
 /* ¿Estamos dentro de la app Suburi para Android/iPhone (hecha con Capacitor)? Ahí Google se abre con la cuenta del teléfono. */
@@ -266,6 +294,7 @@ async function iniciar() {
       <button type="button" class="btn claro" id="fbInv">Entrar como invitado (solo mirar)</button>
       <p class="fb-err" id="fbErr" role="alert">${h(err || '')}</p>
       <p class="fb-nota" style="text-align:center">Al entrar aceptas los <a href="/privacidad" target="_blank" rel="noopener">términos de uso y la política de privacidad</a>.</p>`);
+    ponVideoFondo();
     e$('#fbInv').onclick = () => { try { localStorage.setItem(INV_KEY, '1'); } catch (e) {} entrarInvitado(); };
     const err$ = t => { e$('#fbErr').textContent = t; };
     const datos = () => [e$('#fbMail').value.trim(), e$('#fbPass').value];
@@ -630,7 +659,7 @@ async function iniciar() {
         tiempo: hace(d.creado && d.creado.toMillis ? d.creado.toMillis() : 0),
         texto: d.texto || '', foto: null, media: d.media || [], r, mia: reac[UID] || null,
         c: (d.c || []).filter(c => !bloqueado(c.uid)).map(c => { const cu = USERS[c.uid]; return { ...c, autor: (cu && cu.nombre) || c.autor, pais: (cu && cu.pais) || c.pais, tiempo: hace(c.t) }; }),
-        editado: !!d.editado, draft: a.draft, gd: GUARDADOS ? GUARDADOS.has(String(id)) : !!a.gd
+        editado: !!d.editado, soloPerfil: !!d.soloPerfil, draft: a.draft, gd: GUARDADOS ? GUARDADOS.has(String(id)) : !!a.gd
       };
     });
     POSTS.splice(0, POSTS.length, ...lista);
@@ -1656,14 +1685,15 @@ async function iniciar() {
   });
 
   /* ---------- reemplazar la capa de datos DB ---------- */
-  DB.feed = async () => POSTS;
+  DB.feed = async () => POSTS.filter(p => !p.soloPerfil);   /* «solo en mi perfil» no sale en Inicio */
   /* Firebase Storage (solo para los videos del muro; se carga la primera vez que se usa) */
   let STP = null;
   const storageP = async () => { if (!STP) { const S = await import(CDN + 'firebase-storage.js'); STP = { S, st: S.getStorage(app) }; } return STP; };
   const MAX_VIDEO = 100 * 1024 * 1024;
   const falla = t => { aviso(t); const e = new Error(t); e.avisado = true; return e; };
 
-  DB.publicar = async (texto, media, progreso) => {
+  DB.publicar = async (texto, media, progreso, opc) => {
+    const soloPerfil = !!(opc && opc.soloPerfil);   /* true: sale en mi perfil pero no en Inicio */
     const lista = media || [];
     if (!texto && !lista.length) throw falla('Escribe algo o agrega una foto');
     const nFotos = lista.filter(m => m.t !== 'video').length;
@@ -1698,10 +1728,10 @@ async function iniciar() {
       if (progreso) progreso('Publicando…');
       const ref = await addDoc(collection(db, 'posts'), {
         uid: UID, autor: YO.nombre, pais: YO.pais, texto: texto.slice(0, 2000), media: fotos, reac: {}, c: [], creado: serverTimestamp(),
-        menc: uidsMencionados(texto)
+        menc: uidsMencionados(texto), ...(soloPerfil ? { soloPerfil: true } : {})
       });
       avisaMenc({ post: ref.id }, texto);
-      if (window.KB && window.KB.avisar) window.KB.avisar({ tipo: 'post', post: ref.id });   /* aviso push a quienes me siguen */
+      if (!soloPerfil && window.KB && window.KB.avisar) window.KB.avisar({ tipo: 'post', post: ref.id });   /* aviso push a quienes me siguen */
       return { id: ref.id };
     } catch (e) {
       /* si algo falló, se borran los videos que ya se habían subido */
