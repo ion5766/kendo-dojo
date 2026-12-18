@@ -588,10 +588,21 @@ $('#feed').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('
 /* ===== Encuadre de fotos antes de publicar (como en Instagram) =====
    Todas las fotos de una publicación comparten un formato: Cuadrado 1:1, Vertical 4:5 u Horizontal 16:9.
    Cada foto se encuadra por separado tocándola: arrastrar para mover; pellizcar, rueda o barra para acercar.
-   «Foto entera» la deja completa con franjas blancas. Al publicar cada foto se recorta (1080 px de ancho)
+   «Foto entera» la deja completa; el espacio que sobra se rellena con la misma foto desenfocada
+   (como Instagram y TikTok), o con negro o blanco si se elige. Al publicar cada foto se recorta (1080 px de ancho)
    y se guarda la proporción en la foto (campo r), así el carrusel del inicio sale con ese formato. */
 const FMT=[['c','Cuadrado',1],['v','Vertical',4/5],['h','Horizontal',16/9]],ZMAX=4;
-let FMT_P='c',REC=null;
+let FMT_P='c',FONDO_P='des',REC=null;
+const FONDOS=[['des','Desenfocado'],['negro','Negro'],['blanco','Blanco']];
+/* fondo desenfocado: la foto se achica muchísimo y se vuelve a agrandar (funciona en todos los navegadores) */
+function recFondo(a,W,H){const cov=(w,h)=>{const w0=a.img.naturalWidth,h0=a.img.naturalHeight,k=Math.max(w/w0,h/h0);return[(w-w0*k)/2,(h-h0*k)/2,w0*k,h0*k]};
+  let src=a.img,sw=0,sh=0;
+  for(const lado of [10,40]){const c=document.createElement('canvas');c.width=Math.max(2,Math.round(lado*Math.min(1,W/H)));c.height=Math.max(2,Math.round(lado*Math.min(1,H/W)));
+    const g=c.getContext('2d');g.imageSmoothingQuality='high';if(src===a.img)g.drawImage(a.img,...cov(c.width,c.height));else g.drawImage(src,0,0,sw,sh,0,0,c.width,c.height);src=c;sw=c.width;sh=c.height}
+  return src}
+function recPintaFondo(g,a,W,H){
+  if(FONDO_P==='des'){g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';const f=recFondo(a,W,H);g.drawImage(f,0,0,f.width,f.height,0,0,W,H);g.fillStyle='rgba(0,0,0,.22)';g.fillRect(0,0,W,H)}
+  else{g.fillStyle=FONDO_P==='negro'?'#000':'#fff';g.fillRect(0,0,W,H)}}
 const arP=()=>(FMT.find(f=>f[0]===FMT_P)||FMT[0])[2];
 const icFmt=r=>`<i class="rec-fi" style="aspect-ratio:${r}" aria-hidden="true"></i>`;
 function recImg(a){if(a.img||a.t==='video'||a.mala)return Promise.resolve(a.img||null);
@@ -602,7 +613,7 @@ function recGeo(a,W,H){const w0=a.img.naturalWidth,h0=a.img.naturalHeight,cov=Ma
   const cx=cl(a.c.cx,W/k,w0),cy=cl(a.c.cy,H/k,h0);
   return{x:W/2-cx*w0*k,y:H/2-cy*h0*k,w:w0*k,h:h0*k,z,zmin,cx,cy}}
 function recCanvas(a,W){const H=Math.round(W/arP()),c=document.createElement('canvas');c.width=W;c.height=H;
-  const g=c.getContext('2d'),q=recGeo(a,W,H);g.fillStyle='#fff';g.fillRect(0,0,W,H);g.imageSmoothingQuality='high';g.drawImage(a.img,q.x,q.y,q.w,q.h);return c}
+  const g=c.getContext('2d'),q=recGeo(a,W,H);recPintaFondo(g,a,W,H);g.imageSmoothingQuality='high';g.drawImage(a.img,q.x,q.y,q.w,q.h);return c}
 const pintaPrevP=()=>{const fotos=adjP.some(a=>a.t!=='video');
   const bar=fotos?`<div class="rec-bar"><span>Formato</span>${FMT.map(f=>`<button type="button" class="${f[0]===FMT_P?'on':''}" data-fmt="${f[0]}" aria-pressed="${f[0]===FMT_P}">${icFmt(f[2])}${f[1]}</button>`).join('')}<small>Toca una foto para encuadrarla</small></div>`:'';
   $('#pPrev').innerHTML=bar+adjP.map((a,i)=>`<div class="pv" style="aspect-ratio:${fotos?arP():1}">${a.t==='video'?`<video src="${a.u}" muted playsinline></video>`:`<button type="button" class="pv-ed" data-rec="${i}" aria-label="Encuadrar la foto ${i+1}"><img src="${a.th||a.u}" alt=""><i class="pv-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></svg></i></button>`}<button type="button" data-q="${i}" aria-label="Quitar archivo">×</button></div>`).join('');
@@ -615,9 +626,9 @@ async function recLista(){const r=adjP.some(a=>a.t!=='video')?+arP().toFixed(4):
   return out}
 function abreRec(i){let m=$('#mRec');
   if(!m){m=document.createElement('div');m.id='mRec';m.className='rec';m.hidden=true;m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-label','Encuadrar fotos');document.body.appendChild(m);recEventos(m)}
-  REC={i,fmt:FMT_P,antes:adjP.map(a=>a.c?{...a.c}:null)};m.hidden=false;pintaRec()}
+  REC={i,fmt:FMT_P,fondo:FONDO_P,antes:adjP.map(a=>a.c?{...a.c}:null)};m.hidden=false;pintaRec()}
 function cierraRec(ok){const m=$('#mRec');if(!m||!REC)return;
-  if(!ok){FMT_P=REC.fmt;adjP.forEach((a,k)=>{if(REC.antes[k])a.c=REC.antes[k]})}
+  if(!ok){FMT_P=REC.fmt;FONDO_P=REC.fondo;adjP.forEach((a,k)=>{if(REC.antes[k])a.c=REC.antes[k]})}
   REC=null;m.hidden=true;m.innerHTML='';adjP.forEach(a=>a.th=null);pintaPrevP()}
 function pintaRec(){const m=$('#mRec');if(!REC)return;if(REC.i>=adjP.length)REC.i=adjP.length-1;if(REC.i<0){cierraRec(true);return}
   const a=adjP[REC.i],n=adjP.length;
@@ -627,13 +638,15 @@ function pintaRec(){const m=$('#mRec');if(!REC)return;if(REC.i>=adjP.length)REC.
     <div class="rec-marco" style="--ar:${arP()}">${a.t==='video'?`<video src="${a.u}" muted playsinline autoplay loop></video><p class="rec-nota">Los videos se ajustan solos al formato</p>`:a.mala?`<p class="rec-nota">Esta foto no se puede encuadrar en este navegador; se publicará tal cual.</p>`:`<img alt="" draggable="false"><span class="rec-grid" aria-hidden="true"></span>`}</div>
     ${n>1?`<button type="button" class="car-f sig" data-rnav="1" aria-label="Foto siguiente"${REC.i<n-1?'':' hidden'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>`:''}</div>
   ${a.t==='video'||a.mala?'':`<div class="rec-ctl"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M16 16l5 5"/></svg><input type="range" min="0" max="1000" value="0" data-rz aria-label="Acercar o alejar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6M16 16l5 5"/></svg></div>
-  <div class="rec-bts"><button type="button" class="btn claro sm" data-rfit>Foto entera</button><button type="button" class="btn claro sm" data-rfill>Llenar el marco</button></div>`}
+  <div class="rec-bts"><button type="button" class="btn claro sm" data-rfit>Foto entera</button><button type="button" class="btn claro sm" data-rfill>Llenar el marco</button></div>
+  <div class="rec-fondo" role="group" aria-label="Fondo cuando la foto no llena el marco"><span>Fondo</span>${FONDOS.map(f=>`<button type="button" class="${f[0]===FONDO_P?'on':''}" data-rfondo="${f[0]}" aria-pressed="${f[0]===FONDO_P}"><i class="rec-fm ${f[0]}" aria-hidden="true"></i>${f[1]}</button>`).join('')}</div>`}
   ${n>1?`<div class="rec-tira">${adjP.map((x,k)=>`<button type="button" class="${k===REC.i?'on':''}" data-rsel="${k}" aria-label="Foto ${k+1}" style="aspect-ratio:${arP()}">${x.t==='video'?`<video src="${x.u}" muted playsinline></video>`:`<img src="${x.th||x.u}" alt="">`}</button>`).join('')}</div>`:''}
   <p class="rec-ayuda">${a.t==='video'||a.mala?'':'Arrastra la foto para moverla. Pellizca, usa la rueda del ratón o la barra para acercar.'} El formato es el mismo para todas las fotos.</p></div>`;
   recImg(a).then(i=>{if(i&&REC&&adjP[REC.i]===a){const im=m.querySelector('.rec-marco img');if(im)im.src=a.u;recDibuja()}else if(!i&&REC&&adjP[REC.i]===a&&!m.querySelector('.rec-nota'))pintaRec()})}
 function recDibuja(){const m=$('#mRec');if(!REC)return;const a=adjP[REC.i];if(!a||!a.img)return;
   const mc=m.querySelector('.rec-marco'),im=mc&&mc.querySelector('img');if(!im)return;
   const q=recGeo(a,mc.clientWidth,mc.clientHeight);a.c={cx:q.cx,cy:q.cy,z:q.z};
+  const fk=FONDO_P+'|'+arP();if(mc.dataset.fk!==fk){mc.dataset.fk=fk;const W=Math.round(mc.clientWidth/2)||200,H=Math.round(W/arP()),c=document.createElement('canvas');c.width=W;c.height=H;recPintaFondo(c.getContext('2d'),a,W,H);mc.style.backgroundImage='url('+c.toDataURL('image/jpeg',.8)+')'}
   Object.assign(im.style,{left:q.x+'px',top:q.y+'px',width:q.w+'px',height:q.h+'px'});
   const r=m.querySelector('[data-rz]');if(r&&document.activeElement!==r)r.value=Math.round(1000*Math.log(q.z/q.zmin)/Math.log(ZMAX/q.zmin)||0);
   const tb=m.querySelector('[data-rsel="'+REC.i+'"] img');if(tb){clearTimeout(REC.tt);REC.tt=setTimeout(()=>{if(REC&&adjP[REC.i]===a){a.th=recCanvas(a,240).toDataURL('image/jpeg',.8);tb.src=a.th}},250)}}
@@ -651,7 +664,8 @@ function recEventos(m){
     const s=t.closest('[data-rsel]');if(s){REC.i=+s.dataset.rsel;pintaRec();return}
     const a=REC&&adjP[REC.i];if(!a||!a.img)return;
     if(t.closest('[data-rfit]')){a.c={cx:.5,cy:.5,z:0};recDibuja();return}
-    if(t.closest('[data-rfill]')){a.c={cx:.5,cy:.5,z:1};recDibuja()}});
+    if(t.closest('[data-rfill]')){a.c={cx:.5,cy:.5,z:1};recDibuja();return}
+    const fo=t.closest('[data-rfondo]');if(fo){FONDO_P=fo.dataset.rfondo;adjP.forEach(x=>x.th=null);pintaRec()}});
   m.addEventListener('input',e=>{if(!e.target.matches('[data-rz]')||!REC)return;const a=adjP[REC.i];if(!a||!a.img)return;
     const mc=m.querySelector('.rec-marco'),q=recGeo(a,mc.clientWidth,mc.clientHeight);
     a.c={...a.c,z:q.zmin*Math.pow(ZMAX/q.zmin,e.target.value/1000)};recDibuja()});
