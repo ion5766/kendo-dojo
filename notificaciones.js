@@ -4,6 +4,7 @@
    - Mensajes directos nuevos
    - Historias nuevas de tu dojo
    - Encuestas nuevas de tu dojo
+   - Menciones con @ y respuestas a tus comentarios
    - Publicaciones nuevas de quien sigues, nuevos seguidores y reacciones a tus publicaciones
    - Artículos nuevos del Mercado y torneos nuevos (de cualquier persona)
    Al entrar, si este dispositivo aún no tiene los avisos activados, sale una tarjeta para activarlos.
@@ -25,7 +26,7 @@ let M = null;              // firebase-messaging (web), se carga solo si hace fa
 let caja = null;           // tarjeta de ajustes dentro de «Notificaciones»
 let ocupado = false;
 let oyentesNativos = false;
-const TIPOS = [['msj', 'Mensajes'], ['menc', 'Cuando me mencionan con @'], ['post', 'Publicaciones de quienes sigo'], ['seg', 'Nuevos seguidores'],
+const TIPOS = [['msj', 'Mensajes'], ['menc', 'Menciones con @ y respuestas a mis comentarios'], ['post', 'Publicaciones de quienes sigo'], ['seg', 'Nuevos seguidores'],
   ['like', 'Reacciones a mis publicaciones'], ['venta', 'Artículos nuevos en el Mercado'], ['torneo', 'Torneos nuevos'],
   ['hist', 'Historias de mi dojo'], ['enc', 'Encuestas de mi dojo']];
 const VIEJOS = ['msj', 'menc', 'hist', 'enc'];   /* los que aceptan las reglas antiguas de Firestore */
