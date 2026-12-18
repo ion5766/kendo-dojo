@@ -49,7 +49,25 @@
     var q=location.search.replace(/([?&])r=\d+&?/,'$1').replace(/[?&]$/,'');
     location.replace(location.pathname+(q?q+'&':'?')+'r='+Date.now()+location.hash);
   };
-  var m=/[?&]r=(\d+)/.exec(location.search), R=m?'?r='+m[1]:'';
+  var m=/[?&]r=(\d+)/.exec(location.search);
+  /* Si la página estuvo más de 1 minuto en segundo plano (celular bloqueado, otra app…) y luego se recarga,
+     también se piden los archivos con un número nuevo: así la recarga nunca espera a una descarga que
+     quedó atascada mientras la pestaña estaba congelada (antes se quedaba en negro «Cargando…»). */
+  if(!m) try{
+    var fr=+sessionStorage.getItem('suburiFresca')||0;
+    sessionStorage.removeItem('suburiFresca');
+    if(fr && +new Date()-fr<6*3600000) m=[0,String(fr)];
+  }catch(e){}
+  var R=m?'?r='+m[1]:'';
+  try{
+    var oculta=0;
+    document.addEventListener('visibilitychange',function(){
+      if(document.hidden){ oculta=+new Date(); return; }
+      if(oculta && +new Date()-oculta>60000) try{ sessionStorage.setItem('suburiFresca',String(+new Date())); }catch(e){}
+    });
+    /* Chrome del celular congela la pestaña al dejarla en segundo plano */
+    document.addEventListener('freeze',function(){ try{ sessionStorage.setItem('suburiFresca',String(+new Date())); }catch(e){} });
+  }catch(e){}
   /* Escribe en la página la etiqueta de un archivo de la app, en el mismo sitio donde está la llamada.
      Si el archivo no se puede bajar, lo anota para que el aviso de error diga cuál falta. */
   window.suburiCarga=function(f){
@@ -62,10 +80,21 @@
     var pre=['globo.js','app.js'];
     for(var j=0;j<pre.length;j++){ var l=document.createElement('link'); l.rel='preload'; l.as='script'; l.href=pre[j]+R; document.head.appendChild(l); }
   }catch(e){}
+  /* Firebase (desde gstatic). Si cambias la versión (const V en firebase-app.js), cámbiala aquí también. */
+  var FB='https://www.gstatic.com/firebasejs/11.10.0/', FBMODS=['firebase-app.js','firebase-auth.js','firebase-firestore.js','firebase-storage.js','firebase-messaging.js'];
+  /* Precarga: el celular pide los archivos de la app a la vez, en lugar de uno tras otro (con el mismo número que se usará) */
+  window.suburiPrecarga=function(){
+    if(window.KENDO_VIEJO) return;
+    try{
+      var lst=MODS.slice(0,8).concat([FB+FBMODS[0],FB+FBMODS[1],FB+FBMODS[2]]);
+      for(var k=0;k<lst.length;k++){ var p=document.createElement('link'); p.rel='modulepreload'; if(/^https:/.test(lst[k])) p.crossOrigin='anonymous'; p.href=lst[k]+R; document.head.appendChild(p); }
+    }catch(e){}
+  };
   if(!m) return;
   try{
     var map={imports:{}},base=location.href.replace(/[?#].*$/,'').replace(/[^\/]*$/,'');
     for(var i=0;i<MODS.length;i++){ map.imports[base+MODS[i]]=base+MODS[i]+'?r='+m[1]; map.imports['./'+MODS[i]]=base+MODS[i]+'?r='+m[1]; }
+    for(var n=0;n<FBMODS.length;n++) map.imports[FB+FBMODS[n]]=FB+FBMODS[n]+'?r='+m[1];
     var sc=document.createElement('script'); sc.type='importmap'; sc.textContent=JSON.stringify(map);
     document.currentScript.parentNode.insertBefore(sc,document.currentScript.nextSibling);
   }catch(e){}
@@ -81,20 +110,9 @@
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&family=Shippori+Mincho:wght@700;800&display=swap">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&family=Shippori+Mincho:wght@700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;700&family=Shippori+Mincho:wght@700;800&display=swap" rel="stylesheet"></noscript>
-<!-- Precarga: el celular pide todos los archivos de la app a la vez, en lugar de uno tras otro.
-     Si cambias la versión de Firebase (const V en firebase-app.js), cámbiala aquí también. -->
+<!-- Precarga de los archivos de la app y de Firebase (la lista está en suburiPrecarga, más arriba). -->
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
-<link rel="modulepreload" href="firebase-app.js">
-<link rel="modulepreload" href="firebase-config.js">
-<link rel="modulepreload" href="datos-kendo.js">
-<link rel="modulepreload" href="tiendas.js">
-<link rel="modulepreload" href="competiciones.js">
-<link rel="modulepreload" href="historias.js">
-<link rel="modulepreload" href="social.js">
-<link rel="modulepreload" href="dojo-perfil.js">
-<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js">
-<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js">
-<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js">
+<script>suburiPrecarga()</script>
 <!-- Conexiones que Firebase usará enseguida (base de datos e inicio de sesión) -->
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
