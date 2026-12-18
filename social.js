@@ -208,6 +208,10 @@ const visibles = () => [...CHATS.values()].filter(c => !bloq(otroDe(c)));
 function marcaBoton() {
   const n = visibles().filter(sinLeer).length;
   botones.forEach(b => { const s = b.querySelector('.nf-num'); s.hidden = !n; s.textContent = n > 99 ? '99+' : n; b.setAttribute('aria-label', n ? `Mensajes: ${n} sin leer` : 'Mensajes'); });
+  /* Contador en la pestaña del navegador: «(3) Suburi – …». Sin mensajes nuevos vuelve al título normal */
+  const base = document.title.replace(/^\(\d+\+?\)\s*/, '');
+  const t = n ? `(${n > 99 ? '99+' : n}) ${base}` : base;
+  if (document.title !== t) document.title = t;
 }
 function ponBotones() {
   if (botones.length) return;

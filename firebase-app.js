@@ -239,7 +239,8 @@ async function iniciar() {
       <button type="button" class="fb-lnk" id="fbOlvido">Olvidé mi contraseña</button>
       <div class="fb-o">o</div>
       <button type="button" class="btn claro" id="fbInv">Entrar como invitado (solo mirar)</button>
-      <p class="fb-err" id="fbErr" role="alert">${h(err || '')}</p>`);
+      <p class="fb-err" id="fbErr" role="alert">${h(err || '')}</p>
+      <p class="fb-nota" style="text-align:center">Al entrar aceptas los <a href="/privacidad" target="_blank" rel="noopener">términos de uso y la política de privacidad</a>.</p>`);
     e$('#fbInv').onclick = () => { try { localStorage.setItem(INV_KEY, '1'); } catch (e) {} entrarInvitado(); };
     const err$ = t => { e$('#fbErr').textContent = t; };
     const datos = () => [e$('#fbMail').value.trim(), e$('#fbPass').value];

@@ -17,6 +17,7 @@ Esta carpeta tiene todo lo necesario:
 | `historias.js` | Historias del Inicio (duran 24 horas, como en Instagram) |
 | `social.js` | Seguir a otros kendokas y mensajes directos |
 | `actualiza.js` | Actualización automática: quien tenga la web o la app abierta pasa sola a la última versión cuando subes cambios |
+| `privacidad.html` | Términos de uso y política de privacidad. Se abre en `https://suburi-app.vercel.app/privacidad` (es la dirección que pide Google Play) |
 | `musica/` | Música de las historias. Para añadir una canción: sube el .mp3 a esta carpeta y agrega una línea en `musica/lista.json` con el nombre del archivo, el título y la categoría. Las categorías salen en el orden en que aparecen en ese archivo. El nombre del archivo (sin .mp3) puede tener hasta 30 letras, mejor sin espacios ni tildes |
 | `mapa-paises.js` | Contornos de los países para el mapa de dojos (archivo generado, no se edita) |
 | `firestore.rules` | Reglas de seguridad de la base de datos |
@@ -310,3 +311,24 @@ Cuánto cuesta: **nada extra.** Quien toca el enlace va directo a la app sin lee
 2. Para ver la tarjeta sin mandarla: pega el enlace en https://www.opengraph.xyz o en el depurador de Facebook (https://developers.facebook.com/tools/debug/).
 3. **WhatsApp guarda la vista previa de cada enlace durante un tiempo.** Si ya habías compartido `suburi-app.vercel.app` antes de este cambio, puede seguir saliendo sin foto unos días. Para comprobar al instante, comparte `https://suburi-app.vercel.app/?v=2` (cualquier número nuevo sirve).
 4. Si cambias la foto de perfil, la tarjeta de ese perfil se actualiza en unas horas.
+
+---
+
+## Términos y privacidad, y contador de mensajes en la pestaña
+
+- **Página de términos y privacidad** (`privacidad.html`): explica las reglas de la comunidad, qué datos guarda Suburi (cuenta, perfil con edad, fotos, certificados, mensajes, avisos push, ubicación del dojo), quién los ve, qué servicios se usan (Firebase, Vercel) y **cómo pedir que se borre la cuenta**. Se abre desde **Ajustes → Términos de uso y privacidad** y desde la pantalla para entrar.
+- **Contador en la pestaña**: si tienes mensajes directos sin leer, la pestaña del navegador dice, por ejemplo, «(3) Suburi – Comunidad de kendokas». Al leerlos vuelve al título normal.
+
+### Pasos (una sola vez)
+
+1. Abre `privacidad.html` y cambia **las dos veces** que dice `ESCRIBE-AQUI-TU-CORREO` por tu correo de contacto (busca esa palabra; están juntas al final).
+2. Sube a GitHub `privacidad.html`, `index.html`, `social.js`, `firebase-app.js` y `GUIA.md`. No hay que tocar Firebase ni las reglas.
+3. En **Google Play Console**:
+   - **Política → Contenido de la app → Política de privacidad**: pega `https://suburi-app.vercel.app/privacidad`.
+   - **Seguridad de los datos → Eliminación de datos**: en «URL para solicitar que se borre la cuenta» pega `https://suburi-app.vercel.app/privacidad#borrar`.
+
+### Probar
+
+1. Abre `https://suburi-app.vercel.app/privacidad`: debe verse la página, con tu correo al final.
+2. Pide a alguien que te escriba un mensaje directo mientras tienes Suburi abierto en otra pestaña: la pestaña debe decir «(1) Suburi…». Abre el chat y el número desaparece.
+
