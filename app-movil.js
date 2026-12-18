@@ -112,7 +112,7 @@
     y0 = null; activo = false;
     if (ocupado || e.touches.length !== 1) return;
     var p = e.target.closest && e.target.closest('.pagina');
-    if (!p || p.scrollTop > 0 || e.target.closest('.modal,[role=dialog],textarea,input,select,.igm')) return;
+    if (!p || p.scrollTop > 0 || e.target.closest('.modal,[role=dialog],textarea,input,select,.igm,canvas,#gMapa,.leaflet-container,[data-no-ptr]')) return;
     pag = p; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0;
   }, { passive: true });
   pistas.addEventListener('touchmove', function (e) {

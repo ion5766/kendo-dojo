@@ -1327,3 +1327,6 @@ button.ring.pfa:focus-visible,.pfn:focus-visible{outline:2px solid var(--rojo);o
 .cresp button{border:0;background:none;font-size:1.2rem;line-height:1;padding:2px 6px;cursor:pointer;color:var(--suave)}
 .vp .cresp+.cnew{border-top:0;padding-top:0;margin-top:6px}
 .vp-mas{color:var(--suave);border-style:dashed}
+
+/* Logo de Suburi (el mismo icono de la app) en lugar del cuadrado rojo con 剣 */
+.sello{background:url(/icono-192.png) center/cover no-repeat!important;color:transparent!important;font-size:0!important;border-radius:9px!important;box-shadow:none!important}
