@@ -61,8 +61,20 @@ css.textContent = `
 .fb-cap.con-video{background:#111}
 .fb-video{position:fixed;top:0;left:0;width:100%;height:100%;object-fit:cover;z-index:0;opacity:0;transition:opacity .8s;pointer-events:none}
 .fb-cap.con-video .fb-video{opacity:1}
-.fb-cap.con-video::before{content:"";position:fixed;top:0;right:0;bottom:0;left:0;z-index:1;background:rgba(0,0,0,.45);pointer-events:none}
+.fb-cap.con-video::before{content:"";position:fixed;top:0;right:0;bottom:0;left:0;z-index:1;background:linear-gradient(rgba(0,0,0,.15),rgba(0,0,0,.35) 35%,rgba(0,0,0,.75));pointer-events:none}
 .fb-cap .fb-caja{position:relative;z-index:2}
+/* con video: el cuadro se vuelve transparente y baja, para que el video se vea */
+.fb-cap.con-video{padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+.fb-cap.con-video .fb-caja{background:transparent;border:0;margin:auto auto 0;padding:8px 6px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.fb-cap.con-video .fb-top{margin-bottom:10px}
+.fb-cap.con-video .fb-top h2,.fb-cap.con-video .fb-top small,.fb-cap.con-video label,.fb-cap.con-video .fb-o,.fb-cap.con-video .fb-nota,.fb-cap.con-video .fb-nota a,.fb-cap.con-video .fb-lnk{color:#fff}
+.fb-cap.con-video .fb-o:before,.fb-cap.con-video .fb-o:after{background:rgba(255,255,255,.45)}
+.fb-cap.con-video .fb-err{color:#FFC2C2}
+.fb-cap.con-video label{margin:8px 0 3px}
+.fb-cap.con-video input{min-height:44px;background:rgba(255,255,255,.92);border-color:transparent;text-shadow:none}
+.fb-cap.con-video .btn{text-shadow:none;margin-top:10px}
+.fb-cap.con-video .btn.claro{background:rgba(255,255,255,.92);border-color:transparent}
+.fb-cap.con-video .fb-o{margin:12px 0 2px}
 .fb-caja{margin:auto;width:100%;max-width:440px;background:var(--papel);border:1px solid var(--linea);border-radius:10px;padding:28px 24px;box-shadow:none}
 .fb-top{display:flex;align-items:center;gap:12px;margin-bottom:18px}
 .fb-top .sello{color:#fff}
