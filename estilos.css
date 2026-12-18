@@ -1332,3 +1332,14 @@ button.ring.pfa:focus-visible,.pfn:focus-visible{outline:2px solid var(--rojo);o
 
 /* Logo de Suburi (el mismo icono de la app) en lugar del cuadrado rojo con 剣 */
 .sello{background:url(/icono-192.png) center/cover no-repeat!important;color:transparent!important;font-size:0!important;border-radius:9px!important;box-shadow:none!important}
+
+/* Cuadro de publicar en celular: todo en una fila, sin que «Publicar» se salga */
+.nuevo.pn .acc{flex-wrap:nowrap;min-width:0}
+.pn-foto{white-space:nowrap;flex:none}
+.nuevo.pn .pn-der{flex:0 1 auto;min-width:0;justify-content:flex-end}
+@media(max-width:600px){
+  .nuevo.pn .acc{gap:6px}
+  .pn-foto-tx{display:none}
+  .pn-foto{padding:8px}
+  .nuevo.pn .pn-der .btn,.nuevo.pn .acc .btn.claro{min-height:44px;padding:0 14px;white-space:nowrap;min-width:0}
+}
