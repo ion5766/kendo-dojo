@@ -791,7 +791,7 @@ async function iniciar() {
   function armaDojos() {
     const m = new Map();
     const conv = (id, d) => ({ id, nombre: d.nombre, desc: d.desc || '', ubic: d.ubic || '', pais: d.pais || '', lon: d.lon, lat: d.lat,
-      direccion: d.direccion || '', sedes: d.sedes || [], logo: d.logo || '', ig: d.ig || '', autor: (USERS[d.uid] && USERS[d.uid].nombre) || d.autor || '', uid: d.uid, creadoPorMod: !!d.creadoPorMod, fotos: d.fotos || [], pendiente: d.estado !== 'aprobado', admins: d.admins || [],
+      direccion: d.direccion || '', sedes: d.sedes || [], logo: d.logo || '', ig: d.ig || '', autor: (USERS[d.uid] && USERS[d.uid].nombre) || d.autor || '', uid: d.uid, creadoPorMod: !!d.creadoPorMod, fotos: d.fotos || [], pendiente: d.estado !== 'aprobado', admins: d.admins || [], vetados: d.vetados || [],
       t: d.creado && d.creado.toMillis ? d.creado.toMillis() : 0 });
     DOJOS_OK.forEach(({ id, d }) => m.set(id, conv(id, d)));
     DOJOS_MIOS.forEach(({ id, d }) => m.set(id, conv(id, d)));
