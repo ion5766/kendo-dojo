@@ -694,14 +694,17 @@ async function iniciar() {
       if (d.uid !== UID) return;
       const resumen = (d.texto || (d.media && d.media.length ? 'tu foto' : '')).slice(0, 40);
       Object.entries(d.reac || {}).forEach(([u, k]) => { if (u !== UID) ev.push({ id: `r:${id}:${u}:${k}`, post: id, uid: u, tipo: 'reac', k, resumen, t: 0 }); });
-      (d.c || []).forEach(c => { if (c.uid !== UID) ev.push({ id: `c:${id}:${c.uid}:${c.t}`, post: id, uid: c.uid, tipo: 'com', texto: c.texto, autor: c.autor, resumen, t: c.t || 0 }); });
+      (d.c || []).forEach(c => { if (c.uid !== UID) ev.push({ id: `c:${id}:${c.uid}:${c.t}`, post: id, uid: c.uid, tipo: 'com', resp: c.ru === UID, texto: c.texto, autor: c.autor, resumen, t: c.t || 0 }); });
     });
     /* menciones (@tu nombre) en publicaciones y comentarios de otros */
     const meNombra = (tx, lista) => (Array.isArray(lista) && lista.includes(UID)) || (window.meMenciona && window.meMenciona(tx, YO.nombre));
     RAW_POSTS.forEach(({ id, d }) => {
       if (d.uid !== UID && meNombra(d.texto, d.menc)) ev.push({ id: `m:${id}:${d.uid}`, post: id, uid: d.uid, tipo: 'menc', donde: 'post', texto: d.texto, autor: d.autor, t: msDe(d.creado) || 0 });
       if (d.uid === UID) return;   /* en mis publicaciones ya llega el aviso del comentario */
-      (d.c || []).forEach(c => { if (c.uid !== UID && meNombra(c.texto, c.m)) ev.push({ id: `mc:${id}:${c.uid}:${c.t}`, post: id, uid: c.uid, tipo: 'menc', donde: 'com', texto: c.texto, autor: c.autor, t: c.t || 0 }); });
+      (d.c || []).forEach(c => {
+        /* respuestas a mis comentarios en publicaciones de otros */
+        if (c.uid !== UID && c.ru === UID) { ev.push({ id: `rc:${id}:${c.uid}:${c.t}`, post: id, uid: c.uid, tipo: 'com', resp: true, texto: c.texto, autor: c.autor, t: c.t || 0 }); return; }
+        if (c.uid !== UID && meNombra(c.texto, c.m)) ev.push({ id: `mc:${id}:${c.uid}:${c.t}`, post: id, uid: c.uid, tipo: 'menc', donde: 'com', texto: c.texto, autor: c.autor, t: c.t || 0 }); });
     });
     /* invitaciones y staff de torneos (competiciones.js) */
     if (window.KB && window.KB.eventosTorneos) ev.push(...window.KB.eventosTorneos());
@@ -715,6 +718,7 @@ async function iniciar() {
   const textoDe = e => {
     if (e.tipo === 'torneo' || e.tipo === 'historia' || e.tipo === 'sigue') return e.html;
     if (e.tipo === 'menc') return `<b>${h(NC(nombreDe(e)))}</b> te mencionó en ${e.donde === 'com' ? 'un comentario' : 'una publicación'}: «${h((e.texto || '').replace(/\s+/g, ' ').slice(0, 80))}»`;
+    if (e.tipo === 'com' && e.resp) return `<b>${h(NC(nombreDe(e)))}</b> respondió a tu comentario: «${h((e.texto || '').replace(/\s+/g, ' ').slice(0, 80))}»`;
     if (e.tipo === 'com') return `<b>${h(NC(nombreDe(e)))}</b> comentó tu publicación: «${h((e.texto || '').slice(0, 80))}»`;
     const r = REAC.find(x => x.k === e.k);
     return `<b>${h(NC(nombreDe(e)))}</b> reaccionó ${r ? r.kj + ' ' + h(r.n) : ''} a tu publicación${e.resumen ? ' «' + h(e.resumen) + '»' : ''}`;
@@ -1815,12 +1819,19 @@ async function iniciar() {
   const enviaComOrig = window.enviaCom;
   window.enviaCom = function (id) {
     const p = fid(id), tx = p && (p.draft || '').trim();
+    /* ¿es una respuesta a otro comentario? (app.js: RESP). Se lee antes de que enviaComOrig la borre */
+    const rp = p && typeof RESP !== 'undefined' ? RESP.get(String(p.id)) : null;
     enviaComOrig(id);
     if (!p || !tx || !UID) return;
     const t = Date.now(), m = uidsMencionados(tx);
+    const resp = rp && rp.ru && typeof rp.r === 'number' && isFinite(rp.r) ? { r: rp.r, ru: String(rp.ru) } : null;
     updateDoc(doc(db, 'posts', String(p.id)), {
-      c: arrayUnion({ uid: UID, autor: YO.nombre, pais: YO.pais, texto: tx.slice(0, 500), t, ...(m.length ? { m } : {}) })
-    }).then(() => avisaMenc({ post: String(p.id), t }, tx), e => aviso(msg(e)));
+      c: arrayUnion({ uid: UID, autor: YO.nombre, pais: YO.pais, texto: tx.slice(0, 500), t, ...(m.length ? { m } : {}), ...(resp || {}) })
+    }).then(() => {
+      /* a quien respondo le llega «respondió a tu comentario» (no además «te mencionó») */
+      if (m.some(u => !resp || u !== resp.ru)) avisaMenc({ post: String(p.id), t }, tx);
+      if (resp && resp.ru !== UID && window.KB && window.KB.avisar) window.KB.avisar({ tipo: 'resp', post: String(p.id), t });
+    }, e => aviso(msg(e)));
   };
 
   /* Botón «Editar perfil» */
