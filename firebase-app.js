@@ -171,8 +171,38 @@ const PISTA_BRAVE = ES_BRAVE ? ' Si usas Brave y sigue fallando, toca el león (
 const msg = e => (ERR[e && e.code] || ('Error: ' + (e && (e.code || e.message) || 'desconocido'))) + (e && !/^auth\/(invalid|wrong|user-not|weak|missing|email-already|too-many)/.test(e.code || '') ? PISTA_BRAVE : '');
 
 /* ============================================================ */
+/* VIGILANTE DE CARGA. Si la app se queda trabada en «Conectando…» o «Cargando tu perfil…» (pasa en Chrome
+   del celular cuando la pestaña estuvo congelada y una descarga quedó atascada), la página se recarga sola
+   UNA vez pidiendo todo con un número nuevo; si vuelve a trabarse, muestra el botón «Reintentar».
+   Solo actúa cuando lleva 15 s sin terminar de bajar nada (si el celular está lento pero avanza, espera). */
+let VIGILA = null;
+function vigila(etapa) {
+  clearInterval(VIGILA);
+  if (!etapa) return;
+  const ini = Date.now(); let quieto = ini, nAnt = -1;
+  VIGILA = setInterval(() => {
+    if (document.hidden) { quieto = Date.now(); return; }   /* en segundo plano no cuenta */
+    let n = 0; try { n = performance.getEntriesByType('resource').length; } catch (e) {}
+    const ahora = Date.now();
+    if (n !== nAnt) { nAnt = n; quieto = ahora; }
+    if (ahora - quieto < 15000 && ahora - ini < 60000) return;
+    clearInterval(VIGILA);
+    let ya = 0; try { ya = +sessionStorage.getItem('suburiReint2') || 0; } catch (e) {}
+    if (Date.now() - ya > 120000) {
+      try { sessionStorage.setItem('suburiReint2', String(Date.now())); sessionStorage.setItem('suburiSeguro', '1'); } catch (e) {}
+      capaAbre('<p class="fb-nota">Reintentando…</p>');
+      if (window.suburiRecarga) window.suburiRecarga(); else location.reload();
+      return;
+    }
+    capaAbre(`<p class="fb-err">La página está tardando en cargar (${etapa}). Revisa tu conexión y toca Reintentar.</p>
+      <button type="button" class="btn rojo" onclick="window.suburiRecarga?suburiRecarga():location.reload()">Reintentar</button>
+      <p class="fb-nota">Si sigue igual, apaga el WiFi (o activa y desactiva el modo avión) unos segundos y vuelve a abrir la página.</p>`);
+  }, 1000);
+}
+
 async function iniciar() {
   capaAbre('<p class="fb-nota">Conectando…</p>');
+  vigila('conectando');
 
   const [{ initializeApp }, A, F] = await Promise.all([
     import(CDN + 'firebase-app.js'),
@@ -195,12 +225,7 @@ async function iniciar() {
     ? A.initializeAuth(app, { persistence: [A.browserLocalPersistence, A.inMemoryPersistence], popupRedirectResolver: A.browserPopupRedirectResolver })
     : A.getAuth(app);
   let AUTH_LISTO = false;
-  setTimeout(() => {
-    if (AUTH_LISTO) return;
-    if (!SEGURO) { try { sessionStorage.setItem('suburiSeguro', '1'); } catch (e) {} if (window.suburiRecarga) window.suburiRecarga(); else location.reload(); return; }
-    capaAbre(`<p class="fb-err">No se pudo conectar. Revisa tu conexión a internet y vuelve a intentar.</p>
-      <button type="button" class="btn rojo" onclick="window.suburiRecarga?suburiRecarga():location.reload()">Reintentar</button>`);
-  }, 10000);
+  /* (si el inicio de sesión no responde, el vigilante de arriba recarga en modo seguro) */
   /* AHORRO DE LECTURAS: Firestore guarda una copia de los datos en el navegador (IndexedDB).
      Al recargar, al volver a abrir la app o cuando actualiza.js trae una versión nueva, Firebase solo
      cobra lo que cambió desde la última vez (si no pasaron más de 30 minutos), en vez de volver a leer todo.
@@ -1820,7 +1845,7 @@ async function iniciar() {
   /* Vuelta de Google tras entrar «redirigiendo» (cuando el navegador bloquea la ventana) */
   if (A.getRedirectResult && !ES_APP) A.getRedirectResult(auth).catch(e => { if (e && e.code !== 'auth/no-auth-event') pantallaAcceso(msg(e)); });
   A.onAuthStateChanged(auth, async user => {
-    AUTH_LISTO = true;
+    AUTH_LISTO = true; vigila(null);
     parar.forEach(f => f()); parar = []; PF_GEN++;
     if (user) { INVITADO = false; document.body.classList.remove('invitado'); try { localStorage.removeItem(INV_KEY); } catch (e) {} }
     if (!user) {
@@ -1834,8 +1859,9 @@ async function iniciar() {
     UID = user.uid; cargaPend();
     if (e$('#fbQuien')) e$('#fbQuien').textContent = user.email || '';
     capaAbre('<p class="fb-nota">Cargando tu perfil…</p>');
+    vigila('cargando tu perfil');
     try {
-      const s = await getDoc(doc(db, 'usuarios', UID));
+      const s = await getDoc(doc(db, 'usuarios', UID)).finally(() => vigila(null));
       if (s.exists()) { aplicaYo(s.data()); entrar(); }
       else pantallaPerfil(null, false);
     } catch (e) { pantallaAcceso(msg(e)); }
@@ -1849,6 +1875,7 @@ if (window.KENDO_VIEJO) {
   console.info('Suburi: modo demostración. Rellena firebase-config.js para conectar Firebase.');
 } else {
   iniciar().catch(e => {
+    vigila(null);
     console.error(e);
     const sinRed = navigator.onLine === false || /fetch|network|load|import/i.test(String(e && e.message));
     capaAbre(`<p class="fb-err">${sinRed ? 'No se pudo conectar. Revisa tu conexión a internet.' : 'Tu navegador no pudo cargar la app. Prueba actualizándolo o usa Chrome, Safari o Firefox.'}</p>
