@@ -1,9 +1,10 @@
 /* ============================================================
    PERFIL DEL DOJO
    Al tocar un dojo se abre su página: portada, logo, datos, sedes con horarios y mapa,
-   y cuatro pestañas: Muro (avisos y encuestas del sensei), Info, Galería (fotos y videos) y Miembros.
-   Solo los senseis del dojo (y los moderadores) publican; los miembros votan las encuestas;
-   los invitados solo miran.
+   y cuatro pestañas: Muro (publicaciones del dojo), Info, Galería (fotos y videos) y Miembros.
+   En el muro publican los senseis y también los miembros del dojo (avisos, fotos y videos; las
+   encuestas solo el sensei). El sensei puede borrar cualquier publicación, fijar hasta 3 arriba
+   y bloquear a alguien del muro; cada miembro puede borrar las suyas. Los invitados solo miran.
    Datos: dojos/{id}/muro/{pid}  y  dojos/{id}/muro/{pid}/votos/{uid}
    Portada (banner): dojos/{id}/portada/p  ·  Historias del dojo: las maneja historias.js
    Videos: Firebase Storage en dojos/{id}/...
@@ -106,6 +107,12 @@ a.dp-pill,button.dp-pill{cursor:pointer;font-family:inherit;display:inline-flex;
 .dp-post .dp-pcab div{flex:1;min-width:0}
 .dp-post .dp-pcab b{display:block}
 .dp-post .dp-pcab small{color:var(--suave,#5E6272)}
+.dp-pacc{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.dp-autor{border:0;background:none;padding:0;cursor:pointer;flex:none;border-radius:50%}
+.dp-autor .av{width:40px;height:40px}
+.dp-fij{border-color:#C9A227;box-shadow:inset 3px 0 0 #C9A227}
+.dp-fijt{margin:0 0 8px;font-size:.76rem;font-weight:700;color:#8A6D12}
+.dp-vet{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--linea,#E2E0DA)}
 .dp-x{border:0;background:none;color:var(--suave,#5E6272);font-size:.8rem;cursor:pointer;text-decoration:underline}
 .dp-tx{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;margin:0 0 8px}
 .dp-media{display:grid;gap:4px;border-radius:10px;overflow:hidden;margin-top:6px}
@@ -153,6 +160,14 @@ const esSensei = d => !!(yo() && d && (d.admins || []).includes(yo()));
    los moderadores únicamente pueden eliminar publicaciones (moderación) */
 const puedePublicar = d => esSensei(d);
 const puedeBorrar = d => esSensei(d) || ES_MOD === true;
+/* miembros del dojo: su perfil tiene este dojo y su grado no está por validar */
+const esMiembro = d => !!(yo() && d && !d.pendiente && typeof YO !== 'undefined' && String(YO.dojoId || '') === String(d.id) && !YO.verif);
+const vetado = d => !!(yo() && d && (d.vetados || []).includes(yo()));
+/* escriben en el muro: los senseis y los miembros no bloqueados */
+const puedeEscribir = d => esSensei(d) || (esMiembro(d) && !vetado(d));
+const puedeBorrarPost = (d, p) => puedeBorrar(d) || !!(p && yo() && p.uid === yo());
+const MAX_FIJ = 3;
+const fijT = p => (p.fijado ? (C.msDe(p.fijado) || 1) : 0);
 async function compruebaMod() {
   if (ES_MOD !== null || !yo()) return;
   ES_MOD = false;
@@ -296,9 +311,12 @@ function pintaCuerpo() {
   }
   if (TAB === 'miembros') {
     const mbs = miembros(d).sort((a, b) => gvL(b.grado) - gvL(a.grado) || String(a.nombre).localeCompare(String(b.nombre), 'es'));
-    c.innerHTML = mbs.length ? `<div class="dp-mbs">${mbs.map(j => { const s = (d.admins || []).includes(j.uid || (j.id === 'yo' ? yo() : j.id));
+    const vet = esSensei(d) ? (d.vetados || []) : [];
+    const bloq = vet.length ? `<div class="dp-card"><h3>Bloqueados del muro</h3><p class="meta" style="margin:0 0 8px">No pueden publicar en el muro del dojo. Sí pueden verlo.</p>${vet.map(u => { const j = persona(u);
+      return `<div class="dp-vet"><span>${h(NC((j && j.nombre) || 'Kendoka'))}</span><button type="button" class="dp-x" data-dp-desveta="${h(u)}">Desbloquear</button></div>`; }).join('')}</div>` : '';
+    c.innerHTML = bloq + (mbs.length ? `<div class="dp-mbs">${mbs.map(j => { const s = (d.admins || []).includes(j.uid || (j.id === 'yo' ? yo() : j.id));
       return `<button type="button" class="dp-per" data-dp-perfil="${h(String(j.id))}">${avatar(j.nombre)}<span><b>${h(NC(j.nombre))}${j.id === 'yo' ? ' <small>(Tú)</small>' : ''}${s ? '<span class="dp-tag">Sensei</span>' : ''}</b><small>${h(j.grado || '')}</small></span><span class="dp-kj" aria-hidden="true">${typeof kanjiGrado === 'function' ? kanjiGrado(j.grado || '') : ''}</span></button>`; }).join('')}</div>`
-      : `<div class="dp-vacio"><b>門</b>Aún no hay kendokas de este dojo en Suburi.<br>Cuando alguien elija este dojo en su perfil, aparecerá aquí.</div>`;
+      : `<div class="dp-vacio"><b>門</b>Aún no hay kendokas de este dojo en Suburi.<br>Cuando alguien elija este dojo en su perfil, aparecerá aquí.</div>`);
     return;
   }
   if (TAB === 'galeria') {
@@ -306,16 +324,27 @@ function pintaCuerpo() {
     c.innerHTML = l.length ? `<div class="dp-gal">${l.map((m, i) => m.t === 'video'
       ? `<button type="button" data-dp-video="${i}" aria-label="Ver video">${m.poster ? `<img src="${m.poster}" alt="" loading="lazy">` : ''}<span class="dp-play">▶</span></button>`
       : `<button type="button" data-pf-foto="${h(m.u)}" aria-label="Ver foto"><img src="${m.u}" alt="" loading="lazy"></button>`).join('')}</div>`
-      : `<div class="dp-vacio"><b>写</b>Aún no hay fotos ni videos.${puedePublicar(d) ? '<br>Publica la primera desde el Muro.' : ''}</div>`;
+      : `<div class="dp-vacio"><b>写</b>Aún no hay fotos ni videos.${puedeEscribir(d) ? '<br>Publica la primera desde el Muro.' : ''}</div>`;
     return;
   }
   /* muro */
-  const nuevo = puedePublicar(d) ? formNuevo() : '';
-  c.innerHTML = nuevo + (MURO.length ? MURO.map(htmlPost).join('') : `<div class="dp-vacio"><b>道</b>${puedePublicar(d) ? 'Publica avisos, fotos, videos o encuestas para tu comunidad.' : 'El sensei aún no ha publicado nada.'}</div>`);
+  const nuevo = puedeEscribir(d) ? formNuevo(esSensei(d)) : '';
+  /* por qué no puede publicar (solo si es de este dojo) */
+  const nota = nuevo || !yo() || typeof YO === 'undefined' || String(YO.dojoId || '') !== String(d.id) || d.pendiente ? ''
+    : `<p class="dp-card meta" style="margin-bottom:12px">${vetado(d) ? 'El sensei desactivó tus publicaciones en este muro.' : 'Podrás publicar en el muro de tu dojo cuando un moderador valide tu grado.'}</p>`;
+  /* las fijadas van arriba (la última fijada primero); el resto, de la más nueva a la más vieja */
+  const lista = MURO.slice().sort((a, b) => fijT(b) - fijT(a));
+  c.innerHTML = nuevo + nota + (lista.length ? lista.map(htmlPost).join('') : `<div class="dp-vacio"><b>道</b>${esSensei(d) ? 'Publica avisos, fotos, videos o encuestas para tu comunidad.' : puedeEscribir(d) ? 'Aún no hay publicaciones. ¡Comparte la primera con tu dojo!' : 'Aún no hay publicaciones en este dojo.'}</div>`);
   if (nuevo) montaNuevo();
 }
 function htmlPost(p) {
-  const a = persona(p.uid), nom = (a && a.nombre) || p.autor || 'Sensei';
+  const a = persona(p.uid), nom = (a && a.nombre) || p.autor || 'Kendoka';
+  const deSensei = (D.admins || []).includes(p.uid), gestiona = puedeBorrar(D);
+  const acc = [
+    gestiona ? `<button type="button" class="dp-x" data-dp-fijar="${h(p.id)}">${p.fijado ? 'Desfijar' : 'Fijar'}</button>` : '',
+    esSensei(D) && !deSensei && p.uid !== yo() ? `<button type="button" class="dp-x" data-dp-veta="${h(p.uid)}">Bloquear</button>` : '',
+    puedeBorrarPost(D, p) ? `<button type="button" class="dp-x" data-dp-borrar="${h(p.id)}">Eliminar</button>` : ''
+  ].join('');
   const media = (p.media || []);
   const mh = media.length ? `<div class="dp-media n${Math.min(4, media.length)}">${media.map(m => m.t === 'video'
     ? `<video src="${h(m.u)}" ${m.poster ? `poster="${m.poster}"` : ''} controls playsinline preload="metadata"></video>`
@@ -330,17 +359,18 @@ function htmlPost(p) {
       return `<button type="button" class="dp-op ${mio === i ? 'mio' : ''}" data-dp-voto="${h(p.id)}|${i}" ${abierta ? '' : 'disabled'}>${ver ? `<i class="dp-bar2" style="width:${pc}%"></i>` : ''}<span>${h(o)}</span>${ver ? `<em>${pc}%</em>` : ''}</button>`; }).join('')}
       <p class="dp-encp">${es.tx ? `<span class="dp-est ${es.e}">${h(es.tx)}</span> ` : ''}${tot} ${tot === 1 ? 'voto' : 'votos'}${!abierta ? '' : mio !== undefined ? ' · Toca otra opción para cambiar tu voto' : yo() ? ' · Solo votan los miembros del dojo' : ''}</p></div>`;
   }
-  return `<article class="dp-card dp-post"><div class="dp-pcab">${avatar(nom)}<div><b>${h(NC(nom))}</b><small>${p.tipo === 'encuesta' ? (estadoEnc(p).e === 'cerrada' ? 'Encuesta finalizada · ' : 'Encuesta · ') : ''}${h(C.hace(p.t))}</small></div>
-    ${puedeBorrar(D) ? `<button type="button" class="dp-x" data-dp-borrar="${h(p.id)}">Eliminar</button>` : ''}</div>
+  return `<article class="dp-card dp-post${p.fijado ? ' dp-fij' : ''}">${p.fijado ? '<p class="dp-fijt">📌 Fijada por el sensei</p>' : ''}<div class="dp-pcab"><button type="button" class="dp-autor" data-dp-perfil="${h(String((a && a.id) || p.uid))}" aria-label="Ver perfil de ${h(NC(nom))}">${avatar(nom)}</button><div><b>${h(NC(nom))}${deSensei ? '<span class="dp-tag">Sensei</span>' : ''}</b><small>${p.tipo === 'encuesta' ? (estadoEnc(p).e === 'cerrada' ? 'Encuesta finalizada · ' : 'Encuesta · ') : ''}${h(C.hace(p.t))}</small></div>
+    ${acc ? `<span class="dp-pacc">${acc}</span>` : ''}</div>
     ${p.texto ? `<p class="dp-tx">${window.ricoTxt ? window.ricoTxt(p.texto) : h(p.texto)}</p>` : ''}${mh}${enc}</article>`;
 }
 
-/* ---------- publicar (solo senseis y moderadores) ---------- */
+/* ---------- publicar (senseis y miembros del dojo; las encuestas solo el sensei) ---------- */
 let NUEVO = { modo: 'aviso', media: [], ops: ['', ''], ini: '', fin: '' };
-function formNuevo() {
+function formNuevo(sensei) {
+  if (!sensei) NUEVO.modo = 'aviso';
   const enc = NUEVO.modo === 'encuesta';
   return `<div class="dp-card dp-nuevo" id="dpNuevo">
-    <textarea id="dpTx" maxlength="2000" placeholder="${enc ? 'Pregunta de la encuesta (ej.: ¿Qué día prefieren el keiko extra?)' : 'Escribe un aviso para tu comunidad…'}" aria-label="Texto">${h(NUEVO.texto || '')}</textarea>
+    <textarea id="dpTx" maxlength="2000" placeholder="${enc ? 'Pregunta de la encuesta (ej.: ¿Qué día prefieren el keiko extra?)' : (sensei ? 'Escribe un aviso para tu comunidad…' : 'Comparte algo con tu dojo: fotos del keiko, un logro, una idea…')}" aria-label="Texto">${h(NUEVO.texto || '')}</textarea>
     ${enc ? `<div class="dp-ops">${NUEVO.ops.map((o, i) => `<label for="dpOp${i}">Opción ${i + 1}</label><input type="text" id="dpOp${i}" data-dp-op="${i}" maxlength="80" value="${h(o)}">`).join('')}
       ${NUEVO.ops.length < 6 ? '<button type="button" class="dp-x" data-dp-masop style="margin-top:8px">+ Añadir opción</button>' : ''}</div>
       <div class="dp-fechas"><label>Empieza el<input type="date" id="dpIni" data-dp-fecha="ini" min="${hoyISO()}" value="${h(NUEVO.ini)}"></label>
@@ -349,7 +379,7 @@ function formNuevo() {
     ${!enc && NUEVO.media.length ? `<div class="dp-prev">${NUEVO.media.map((m, i) => `<div>${m.t === 'video' ? `<video src="${m.url}" muted playsinline></video>` : `<img src="${m.u}" alt="">`}<button type="button" data-dp-quita="${i}" aria-label="Quitar">×</button></div>`).join('')}</div>` : ''}
     <div class="dp-fila">
       ${enc ? '' : `<label class="btn claro" style="cursor:pointer">${ICO.foto}Fotos o video<input type="file" id="dpArch" accept="image/*,video/*" multiple hidden></label>`}
-      <button type="button" class="btn claro" data-dp-modo>${enc ? 'Volver a aviso' : ICO.enc + 'Encuesta'}</button>
+      ${sensei ? `<button type="button" class="btn claro" data-dp-modo>${enc ? 'Volver a aviso' : ICO.enc + 'Encuesta'}</button>` : ''}
       <span class="dp-esp"></span>
       <button type="button" class="btn rojo" id="dpPub">Publicar</button></div>
     <p class="dp-err" id="dpErr" role="alert"></p></div>`;
@@ -380,7 +410,8 @@ function montaNuevo() {
 }
 async function publicar(ev) {
   const b = ev.target, err = t => { const e = $q('#dpErr'); if (e) e.textContent = t; };
-  const d = D, texto = String(NUEVO.texto || '').trim().slice(0, 2000), enc = NUEVO.modo === 'encuesta';
+  const d = D, texto = String(NUEVO.texto || '').trim().slice(0, 2000), enc = NUEVO.modo === 'encuesta' && esSensei(d);
+  if (!puedeEscribir(d)) return err('No puedes publicar en el muro de este dojo.');
   const ops = NUEVO.ops.map(o => String(o || '').trim()).filter(Boolean);
   if (enc && !texto) return err('Escribe la pregunta de la encuesta.');
   if (enc && ops.length < 2) return err('La encuesta necesita al menos 2 opciones.');
@@ -435,6 +466,22 @@ async function borrar(pid) {
     await C.F.deleteDoc(C.F.doc(C.db, 'dojos', D.id, 'muro', pid)); C.aviso('Publicación eliminada');
   } catch (e) { C.aviso('No se pudo eliminar: ' + (e.code || e.message)); }
 }
+async function fijar(pid) {
+  const d = D, p = MURO.find(x => x.id === pid); if (!d || !p) return;
+  if (!p.fijado && MURO.filter(x => x.fijado).length >= MAX_FIJ) { C.aviso('Puedes fijar hasta ' + MAX_FIJ + ' publicaciones. Desfija otra primero.'); return; }
+  try { await C.F.updateDoc(C.F.doc(C.db, 'dojos', d.id, 'muro', pid), { fijado: p.fijado ? C.F.deleteField() : C.F.serverTimestamp() }); C.aviso(p.fijado ? 'Publicación desfijada' : 'Publicación fijada arriba'); }
+  catch (e) { C.aviso('No se pudo cambiar: ' + (e.code || e.message)); }
+}
+async function veta(uid, si) {
+  const d = D; if (!d || !uid || !esSensei(d)) return;
+  const j = persona(uid), nom = NC((j && j.nombre) || 'esta persona');
+  if (si && !confirm('¿Bloquear a ' + nom + ' del muro del dojo? Ya no podrá publicar aquí (sus publicaciones no se borran; puedes eliminarlas tú). Lo puedes desbloquear en la pestaña Miembros.')) return;
+  try {
+    await C.F.updateDoc(C.F.doc(C.db, 'dojos', d.id), { vetados: si ? C.F.arrayUnion(uid) : C.F.arrayRemove(uid) });
+    const l = new Set(d.vetados || []); si ? l.add(uid) : l.delete(uid); d.vetados = [...l];
+    C.aviso(si ? nom + ' ya no puede publicar en el muro' : nom + ' puede volver a publicar'); pintaCuerpo();
+  } catch (e) { C.aviso('No se pudo cambiar: ' + (e.code || e.message)); }
+}
 async function votar(pid, op) {
   if (!yo()) return;
   const d = D, soy = (typeof YO !== 'undefined' && String(YO.dojoId || '') === String(d.id)) || esSensei(d);
@@ -472,6 +519,9 @@ function clic(e) {
   if (k.dpMasop !== undefined) { if (NUEVO.ops.length < 6) NUEVO.ops.push(''); pintaCuerpo(); const u = $q('#dpOp' + (NUEVO.ops.length - 1)); if (u) u.focus(); return; }
   if (k.dpQuita) { const [m] = NUEVO.media.splice(+k.dpQuita, 1); if (m && m.url) URL.revokeObjectURL(m.url); pintaCuerpo(); return; }
   if (k.dpBorrar) { borrar(k.dpBorrar); return; }
+  if (k.dpFijar) { fijar(k.dpFijar); return; }
+  if (k.dpVeta) { veta(k.dpVeta, true); return; }
+  if (k.dpDesveta) { veta(k.dpDesveta, false); return; }
   if (k.dpVoto) { const [pid, i] = k.dpVoto.split('|'); votar(pid, +i); return; }
   if (k.dpVideo) { verVideo(+k.dpVideo); return; }
 }
